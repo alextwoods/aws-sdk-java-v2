@@ -206,6 +206,9 @@
         <lakeformations3accessgrants.version>1.4.3</lakeformations3accessgrants.version>
 
         <skip.unit.tests>${skipTests}</skip.unit.tests>
+        <!-- Passed to every surefire fork. The dev profile sets it to true to shorten the few load and soak tests
+             whose duration is the thing under test (see TestDurations in test-utils); CI runs them at full length. -->
+        <awssdk.test.shortDurations>false</awssdk.test.shortDurations>
         <v2.migration.tests.skip>true</v2.migration.tests.skip>
         <integTestSourceDirectory>${project.basedir}/src/it/java</integTestSourceDirectory>
         <javadoc.resourcesDir>${session.executionRootDirectory}</javadoc.resourcesDir>
@@ -324,6 +327,9 @@
                             <include>**/*TestCase.java</include>
                         </includes>
                         <skipTests>${skip.unit.tests}</skipTests>
+                        <systemPropertyVariables>
+                            <awssdk.test.shortDurations>${awssdk.test.shortDurations}</awssdk.test.shortDurations>
+                        </systemPropertyVariables>
                     </configuration>
                     <!-- No provider dependency: surefire auto-detects the JUnit Platform provider (JUnit Jupiter, Vintage
                          and, through testng-engine, the TestNG TCK tests) and aligns its launcher with the project's
@@ -982,9 +988,12 @@
         <profile>
             <!-- Fast local verification of a single module: keeps checkstyle and unit tests, skips checks that CI
                  still runs (spotbugs, dependency analysis, japicmp, javadoc, jacoco), and runs test classes in
-                 parallel forks. CI keeps using the default build. Usage: mvn verify -pl :<module> -P dev -->
+                 parallel forks. CI keeps using the default build. Usage: mvn verify -pl :<module> -P dev
+                 It also sets awssdk.test.shortDurations, which shortens the few load and soak tests whose duration is
+                 the thing under test; CI runs them at full length. -->
             <id>dev</id>
             <properties>
+                <awssdk.test.shortDurations>true</awssdk.test.shortDurations>
                 <spotbugs.skip>true</spotbugs.skip>
                 <mdep.analyze.skip>true</mdep.analyze.skip>
                 <japicmp.skip>true</japicmp.skip>
