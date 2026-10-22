@@ -34,6 +34,7 @@ import software.amazon.awssdk.identity.spi.AwsCredentialsIdentity;
 import software.amazon.awssdk.identity.spi.IdentityProvider;
 import software.amazon.awssdk.metrics.MetricPublisher;
 import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.retries.api.BackoffStrategy;
 import software.amazon.awssdk.services.protocolrestjson.ProtocolRestJsonAsyncClient;
 import software.amazon.awssdk.services.protocolrestjson.model.EventStreamOperationRequest;
 import software.amazon.awssdk.services.protocolrestjson.model.EventStreamOperationResponseHandler;
@@ -59,7 +60,8 @@ public class AsyncEventStreamingCoreMetricsTest extends BaseAsyncCoreMetricsTest
                                             .credentialsProvider(MockIdentityProviderUtil.mockIdentityProvider())
                                             .endpointOverride(URI.create("http://localhost:" + wireMock.port()))
                                             .overrideConfiguration(c -> c.addMetricPublisher(mockPublisher)
-                                                                         .retryStrategy(b -> b.maxAttempts(MAX_ATTEMPTS)))
+                                                                         .retryStrategy(b -> b.maxAttempts(MAX_ATTEMPTS)
+                                                                                              .backoffStrategy(BackoffStrategy.retryImmediately())))
                                             .build();
     }
 

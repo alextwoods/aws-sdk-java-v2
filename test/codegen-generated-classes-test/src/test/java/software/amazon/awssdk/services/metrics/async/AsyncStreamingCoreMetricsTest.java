@@ -29,6 +29,7 @@ import org.mockito.junit.MockitoJUnitRunner;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.metrics.MetricPublisher;
 import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.retries.api.BackoffStrategy;
 import software.amazon.awssdk.services.protocolrestjson.ProtocolRestJsonAsyncClient;
 import software.amazon.awssdk.services.protocolrestjson.model.StreamingInputOperationRequest;
 import software.amazon.awssdk.services.testutil.MockIdentityProviderUtil;
@@ -54,7 +55,8 @@ public class AsyncStreamingCoreMetricsTest extends BaseAsyncCoreMetricsTest {
                                             .credentialsProvider(MockIdentityProviderUtil.mockIdentityProvider())
                                             .endpointOverride(URI.create("http://localhost:" + wireMock.port()))
                                             .overrideConfiguration(c -> c.addMetricPublisher(mockPublisher)
-                                                                         .retryStrategy(b -> b.maxAttempts(MAX_ATTEMPTS)))
+                                                                         .retryStrategy(b -> b.maxAttempts(MAX_ATTEMPTS)
+                                                                                              .backoffStrategy(BackoffStrategy.retryImmediately())))
                                             .build();
     }
 

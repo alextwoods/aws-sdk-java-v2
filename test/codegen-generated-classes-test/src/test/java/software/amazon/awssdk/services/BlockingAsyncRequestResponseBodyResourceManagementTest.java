@@ -48,6 +48,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import org.apache.commons.lang.RandomStringUtils;
 import org.junit.jupiter.api.AfterEach;
@@ -156,7 +157,8 @@ public class BlockingAsyncRequestResponseBodyResourceManagementTest {
         }
 
         public void shutdown() throws InterruptedException {
-            group.shutdownGracefully().await();
+            // No quiet period: the default 2 s quiet period only delays the test.
+            group.shutdownGracefully(0, 5, TimeUnit.SECONDS).await();
             serverSock.close();
         }
 

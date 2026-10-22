@@ -22,6 +22,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
@@ -33,6 +34,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import org.junit.AfterClass;
+import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -42,6 +45,8 @@ import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.internal.metrics.SdkErrorType;
 import software.amazon.awssdk.core.metrics.CoreMetric;
 import software.amazon.awssdk.http.HttpMetric;
+import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
+import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.metrics.MetricCollection;
 import software.amazon.awssdk.metrics.MetricPublisher;
 import software.amazon.awssdk.services.metrics.ApiCallDurationAssertions;
@@ -54,16 +59,35 @@ public abstract class BaseAsyncCoreMetricsTest {
     private static final String EXTENDED_REQUEST_ID = "extended-id";
     static final int MAX_RETRIES = 2;
     static final int MAX_ATTEMPTS = MAX_RETRIES + 1;
-    public static final Duration FIXED_DELAY = Duration.ofMillis(500);
+    public static final Duration FIXED_DELAY = Duration.ofMillis(100);
+    /**
+     * Upper bound for the metrics to be published after the future completes (publishing is asynchronous).
+     */
+    private static final long PUBLISH_TIMEOUT_MILLIS = 5_000;
+
+    /**
+     * Holds a reference to the shared Netty event loop group for the whole class, so closing each test's client does not
+     * shut the group down and wait out its 2 second quiet period.
+     */
+    private static SdkAsyncHttpClient eventLoopKeepAlive;
+
+    @BeforeClass
+    public static void keepEventLoopAlive() {
+        eventLoopKeepAlive = NettyNioAsyncHttpClient.create();
+    }
+
+    @AfterClass
+    public static void releaseEventLoop() {
+        eventLoopKeepAlive.close();
+    }
 
     @Test
     public void apiCall_operationSuccessful_addsMetrics() {
         stubSuccessfulResponse();
         callable().get().join();
-        addDelayIfNeeded();
 
         ArgumentCaptor<MetricCollection> collectionCaptor = ArgumentCaptor.forClass(MetricCollection.class);
-        verify(publisher()).publish(collectionCaptor.capture());
+        verify(publisher(), timeout(PUBLISH_TIMEOUT_MILLIS)).publish(collectionCaptor.capture());
         MetricCollection capturedCollection = collectionCaptor.getValue();
 
         verifySuccessfulApiCallCollection(capturedCollection);
@@ -82,10 +106,9 @@ public abstract class BaseAsyncCoreMetricsTest {
     public void apiCall_allRetryAttemptsFailedOf500() {
         stubErrorResponse();
         assertThatThrownBy(() -> callable().get().join()).hasCauseInstanceOf(EmptyModeledException.class);
-        addDelayIfNeeded();
 
         ArgumentCaptor<MetricCollection> collectionCaptor = ArgumentCaptor.forClass(MetricCollection.class);
-        verify(publisher()).publish(collectionCaptor.capture());
+        verify(publisher(), timeout(PUBLISH_TIMEOUT_MILLIS)).publish(collectionCaptor.capture());
 
         MetricCollection capturedCollection = collectionCaptor.getValue();
         verifyFailedApiCallCollection(capturedCollection);
@@ -98,10 +121,9 @@ public abstract class BaseAsyncCoreMetricsTest {
     public void apiCall_allRetryAttemptsFailedOfNetworkError() {
         stubNetworkError();
         assertThatThrownBy(() -> callable().get().join()).hasCauseInstanceOf(SdkClientException.class);
-        addDelayIfNeeded();
 
         ArgumentCaptor<MetricCollection> collectionCaptor = ArgumentCaptor.forClass(MetricCollection.class);
-        verify(publisher()).publish(collectionCaptor.capture());
+        verify(publisher(), timeout(PUBLISH_TIMEOUT_MILLIS)).publish(collectionCaptor.capture());
 
         MetricCollection capturedCollection = collectionCaptor.getValue();
         verifyFailedApiCallCollection(capturedCollection);
@@ -125,10 +147,9 @@ public abstract class BaseAsyncCoreMetricsTest {
     public void apiCall_firstAttemptFailedRetrySucceeded() {
         stubSuccessfulRetry();
         callable().get().join();
-        addDelayIfNeeded();
 
         ArgumentCaptor<MetricCollection> collectionCaptor = ArgumentCaptor.forClass(MetricCollection.class);
-        verify(publisher()).publish(collectionCaptor.capture());
+        verify(publisher(), timeout(PUBLISH_TIMEOUT_MILLIS)).publish(collectionCaptor.capture());
 
         MetricCollection capturedCollection = collectionCaptor.getValue();
         verifyApiCallCollection(capturedCollection);
@@ -148,10 +169,9 @@ public abstract class BaseAsyncCoreMetricsTest {
     public void apiCall_apiAttempt_ttfbSeparateFromResponseBody() {
         stubDelayedSuccessfulResponse();
         callable().get().join();
-        addDelayIfNeeded();
 
         ArgumentCaptor<MetricCollection> collectionCaptor = ArgumentCaptor.forClass(MetricCollection.class);
-        verify(publisher()).publish(collectionCaptor.capture());
+        verify(publisher(), timeout(PUBLISH_TIMEOUT_MILLIS)).publish(collectionCaptor.capture());
 
         MetricCollection capturedCollection = collectionCaptor.getValue();
         List<Duration> ttfbValues =
@@ -160,9 +180,9 @@ public abstract class BaseAsyncCoreMetricsTest {
                               .collect(Collectors.toList());
 
         assertThat(ttfbValues).isNotEmpty();
-        // Reading the entire body will take 1s, ensure the actual time is less than that.
+        // Reading the entire body will take 500 ms, ensure the actual time is less than that.
         for (Duration ttfb : ttfbValues) {
-            assertThat(ttfb).isBetween(Duration.ofMillis(0), Duration.ofMillis(999));
+            assertThat(ttfb).isBetween(Duration.ofMillis(0), Duration.ofMillis(499));
         }
     }
 
@@ -170,10 +190,9 @@ public abstract class BaseAsyncCoreMetricsTest {
     public void apiCall_apiAttempt_ttlbIncludesReadingFullResponse() {
         stubDelayedSuccessfulResponse();
         callable().get().join();
-        addDelayIfNeeded();
 
         ArgumentCaptor<MetricCollection> collectionCaptor = ArgumentCaptor.forClass(MetricCollection.class);
-        verify(publisher()).publish(collectionCaptor.capture());
+        verify(publisher(), timeout(PUBLISH_TIMEOUT_MILLIS)).publish(collectionCaptor.capture());
 
         MetricCollection capturedCollection = collectionCaptor.getValue();
         List<Duration> ttlbValues =
@@ -182,9 +201,9 @@ public abstract class BaseAsyncCoreMetricsTest {
                               .collect(Collectors.toList());
 
         assertThat(ttlbValues).isNotEmpty();
-        // Reading the entire body will take 1s, TTLB should be greater than that.
+        // Reading the entire body will take 500 ms, TTLB should be greater than that.
         for (Duration ttlb : ttlbValues) {
-            assertThat(ttlb).isGreaterThan(Duration.ofMillis(1000));
+            assertThat(ttlb).isGreaterThan(Duration.ofMillis(500));
         }
     }
 
@@ -193,10 +212,9 @@ public abstract class BaseAsyncCoreMetricsTest {
     public void apiCall_apiAttempt_throughputCalculatedCorrectly() {
         stubSuccessfulResponse();
         callable().get().join();
-        addDelayIfNeeded();
 
         ArgumentCaptor<MetricCollection> collectionCaptor = ArgumentCaptor.forClass(MetricCollection.class);
-        verify(publisher()).publish(collectionCaptor.capture());
+        verify(publisher(), timeout(PUBLISH_TIMEOUT_MILLIS)).publish(collectionCaptor.capture());
 
         MetricCollection capturedCollection = collectionCaptor.getValue();
 
@@ -208,17 +226,6 @@ public abstract class BaseAsyncCoreMetricsTest {
 
             double expectedThroughput = (2.0 / ttlb.minus(ttfb).toNanos()) * Duration.ofSeconds(1).toNanos();
             assertThat(attemptMetrics.metricValues(CoreMetric.READ_THROUGHPUT).get(0)).isEqualTo(expectedThroughput);
-        }
-    }
-
-    /**
-     * Adds delay after calling CompletableFuture.join to wait for publisher to get metrics.
-     */
-    void addDelayIfNeeded() {
-        try {
-            Thread.sleep(1000);
-        } catch (InterruptedException ie) {
-            ie.printStackTrace();
         }
     }
 
@@ -310,8 +317,8 @@ public abstract class BaseAsyncCoreMetricsTest {
                                            .withHeader("x-amz-request-id", REQUEST_ID)
                                            .withHeader("x-amz-id-2", EXTENDED_REQUEST_ID)
                                            .withBody("{}")
-                                           // response will be sent in 2 chunks with delay of 500ms between each chunk
-                                           .withChunkedDribbleDelay(2, 1000)));
+                                           // response will be sent in 2 chunks over 500 ms
+                                           .withChunkedDribbleDelay(2, 500)));
     }
 
     void stubErrorResponse() {

@@ -47,6 +47,7 @@ import software.amazon.awssdk.core.retry.RetryMode;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.protocolrestjson.ProtocolRestJsonClient;
 import software.amazon.awssdk.services.protocolrestjson.ProtocolRestJsonClientBuilder;
+import software.amazon.awssdk.testutils.TestDurations;
 
 /**
  * Tests that the ADAPTIVE2 mode behaves as designed. The setup is an API that is rate limited, and a single client is used by
@@ -71,7 +72,8 @@ public class Adaptive2ModeCorrectnessTest {
                                          .retryStrategy(RetryMode.ADAPTIVE_V2))
             .build();
 
-        int totalRequests = 250;
+        // 250 requests, or 100 when awssdk.test.shortDurations is set (dev profile). The assertions are percentages.
+        int totalRequests = TestDurations.select(250, 100);
         for (int i = 0; i < totalRequests; ++i) {
             executor.execute(callAllTypes(client));
         }
@@ -107,7 +109,7 @@ public class Adaptive2ModeCorrectnessTest {
     public void setup() {
         successful = new AtomicInteger(0);
         failed = new AtomicInteger(0);
-        wireMock = new WireMockServer(wireMockConfig()
+        wireMock = new WireMockServer(wireMockConfig().dynamicPort()
                                           .extensions(RateLimiterResponseTransformer.class));
         wireMock.start();
     }

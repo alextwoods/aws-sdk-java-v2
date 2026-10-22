@@ -23,6 +23,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static software.amazon.awssdk.retries.api.BackoffStrategy.retryImmediately;
 
 import com.github.tomakehurst.wiremock.junit.WireMockRule;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
@@ -36,6 +37,7 @@ import org.junit.Test;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.awscore.client.builder.AwsClientBuilder;
+import software.amazon.awssdk.awscore.retry.AwsRetryStrategy;
 import software.amazon.awssdk.core.SdkSystemSetting;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.retry.RetryMode;
@@ -43,6 +45,7 @@ import software.amazon.awssdk.profiles.ProfileFile;
 import software.amazon.awssdk.profiles.ProfileFileSystemSetting;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.retries.StandardRetryStrategy;
+import software.amazon.awssdk.retries.api.RetryStrategy;
 import software.amazon.awssdk.services.protocolrestjson.model.AllTypesResponse;
 import software.amazon.awssdk.testutils.EnvironmentVariableHelper;
 import software.amazon.awssdk.utils.StringInputStream;
@@ -68,7 +71,7 @@ public abstract class ClientRetryModeTestSuite<ClientT, BuilderT extends AwsClie
     @Test
     public void legacyRetryModeIsFourAttempts() {
         stubThrottlingResponse();
-        ClientT client = clientBuilder().overrideConfiguration(o -> o.retryStrategy(RetryMode.LEGACY))
+        ClientT client = clientBuilder().overrideConfiguration(o -> o.retryStrategy(immediate(RetryMode.LEGACY)))
                                         .build();
         assertThatThrownBy(() -> callAllTypes(client)).isInstanceOf(SdkException.class);
         verifyRequestCount(4);
@@ -77,7 +80,7 @@ public abstract class ClientRetryModeTestSuite<ClientT, BuilderT extends AwsClie
     @Test
     public void standardRetryModeIsThreeAttempts() {
         stubThrottlingResponse();
-        ClientT client = clientBuilder().overrideConfiguration(o -> o.retryStrategy(RetryMode.STANDARD)).build();
+        ClientT client = clientBuilder().overrideConfiguration(o -> o.retryStrategy(immediate(RetryMode.STANDARD))).build();
         assertThatThrownBy(() -> callAllTypes(client)).isInstanceOf(SdkException.class);
         verifyRequestCount(3);
     }
@@ -89,7 +92,11 @@ public abstract class ClientRetryModeTestSuite<ClientT, BuilderT extends AwsClie
                                                                             "retry_mode = standard"))
                                              .type(ProfileFile.Type.CONFIGURATION)
                                              .build();
-        stubThrottlingResponse();
+        // A retryable non-throttling error: the profile's standard mode makes 3 attempts, and a 500 avoids
+        // the throttling backoff. A retryStrategy configurator could remove the backoff, but it would add the
+        // configurator path (covered by retryStrategyConfigurator_usesRetryModeFromClientProfile) to this
+        // test of profile resolution.
+        stubRetryableErrorResponse();
         ClientT client = clientBuilder().overrideConfiguration(o -> o.defaultProfileFile(profileFile)
                                                                      .defaultProfileName("foo")).build();
         assertThatThrownBy(() -> callAllTypes(client)).isInstanceOf(SdkException.class);
@@ -101,7 +108,7 @@ public abstract class ClientRetryModeTestSuite<ClientT, BuilderT extends AwsClie
         stubThrottlingResponse();
 
         ExecutorService executor = Executors.newFixedThreadPool(51);
-        ClientT client = clientBuilder().overrideConfiguration(o -> o.retryStrategy(RetryMode.LEGACY)).build();
+        ClientT client = clientBuilder().overrideConfiguration(o -> o.retryStrategy(immediate(RetryMode.LEGACY))).build();
         for (int i = 0; i < 51; ++i) {
             executor.execute(() -> assertThatThrownBy(() -> callAllTypes(client)).isInstanceOf(SdkException.class));
         }
@@ -117,7 +124,7 @@ public abstract class ClientRetryModeTestSuite<ClientT, BuilderT extends AwsClie
         stubThrottlingResponse();
 
         ExecutorService executor = Executors.newFixedThreadPool(51);
-        ClientT client = clientBuilder().overrideConfiguration(o -> o.retryStrategy(RetryMode.STANDARD)).build();
+        ClientT client = clientBuilder().overrideConfiguration(o -> o.retryStrategy(immediate(RetryMode.STANDARD))).build();
 
         for (int i = 0; i < 51; ++i) {
             executor.execute(() -> assertThatThrownBy(() -> callAllTypes(client)).isInstanceOf(SdkException.class));
@@ -240,6 +247,18 @@ public abstract class ClientRetryModeTestSuite<ClientT, BuilderT extends AwsClie
                                  .endpointOverride(URI.create("http://localhost:" + wireMock.port()));
     }
 
+    /**
+     * The AWS retry strategy for {@code mode} without backoff delays. The attempt counts and the token bucket, which these
+     * tests check, do not depend on the delays.
+     */
+    private static RetryStrategy immediate(RetryMode mode) {
+        return AwsRetryStrategy.forRetryMode(mode)
+                               .toBuilder()
+                               .backoffStrategy(retryImmediately())
+                               .throttlingBackoffStrategy(retryImmediately())
+                               .build();
+    }
+
     protected abstract BuilderT newClientBuilder();
 
     protected abstract AllTypesResponse callAllTypes(ClientT client);
@@ -251,5 +270,10 @@ public abstract class ClientRetryModeTestSuite<ClientT, BuilderT extends AwsClie
     private void stubThrottlingResponse() {
         stubFor(post(anyUrl())
                     .willReturn(aResponse().withStatus(429)));
+    }
+
+    private void stubRetryableErrorResponse() {
+        stubFor(post(anyUrl())
+                    .willReturn(aResponse().withStatus(500)));
     }
 }

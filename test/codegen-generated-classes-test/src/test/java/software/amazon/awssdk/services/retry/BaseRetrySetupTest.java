@@ -23,12 +23,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -58,7 +61,11 @@ import software.amazon.awssdk.utils.StringInputStream;
 
 public abstract class BaseRetrySetupTest<ClientT, BuilderT extends AwsClientBuilder<BuilderT, ClientT>> {
 
-    protected WireMockServer wireMock = new WireMockServer(0);
+    /**
+     * One server per test class, reset before each scenario. Bound explicitly to the IPv4 loopback address, which the clients
+     * also use, so another process cannot hold the same ephemeral port on a different address.
+     */
+    protected static WireMockServer wireMock;
 
     protected abstract BuilderT newClientBuilder();
 
@@ -67,7 +74,7 @@ public abstract class BaseRetrySetupTest<ClientT, BuilderT extends AwsClientBuil
     @ParameterizedTest(name = "{index} {0}")
     @MethodSource("allScenarios")
     public void testAllScenarios(RetryScenario scenario) {
-        stubThrottlingResponse();
+        stubRetryableErrorResponse();
         setupScenarioBefore(scenario);
         ClientT client = setupClientBuilder(scenario).build();
         List<SdkPlugin> requestPlugins = setupRequestPlugins(scenario);
@@ -160,7 +167,7 @@ public abstract class BaseRetrySetupTest<ClientT, BuilderT extends AwsClientBuil
             StaticCredentialsProvider.create(AwsBasicCredentials.create("akid", "skid"));
         return newClientBuilder().credentialsProvider(credentialsProvider)
                                  .region(Region.US_EAST_1)
-                                 .endpointOverride(URI.create("http://localhost:" + wireMock.port()));
+                                 .endpointOverride(URI.create("http://127.0.0.1:" + wireMock.port()));
     }
 
     private void setupScenarioBefore(RetryScenario scenario) {
@@ -169,15 +176,25 @@ public abstract class BaseRetrySetupTest<ClientT, BuilderT extends AwsClientBuil
         }
     }
 
-    @BeforeEach
-    private void beforeEach() {
+    @BeforeAll
+    static void startWireMock() {
+        wireMock = new WireMockServer(WireMockConfiguration.options().dynamicPort().bindAddress("127.0.0.1"));
         wireMock.start();
     }
 
-    @AfterEach
-    private void afterEach() {
-        System.clearProperty("aws.retryMode");
+    @AfterAll
+    static void stopWireMock() {
         wireMock.stop();
+    }
+
+    @BeforeEach
+    void resetWireMock() {
+        wireMock.resetAll();
+    }
+
+    @AfterEach
+    void clearRetryModeProperty() {
+        System.clearProperty("aws.retryMode");
     }
 
     private static int expectedCount(RetryMode mode) {
@@ -197,9 +214,15 @@ public abstract class BaseRetrySetupTest<ClientT, BuilderT extends AwsClientBuil
         wireMock.verify(count, anyRequestedFor(anyUrl()));
     }
 
-    private void stubThrottlingResponse() {
+    /**
+     * A retryable, non-throttling error. These tests check how the retry mode is resolved and how many attempts it makes,
+     * which is the same for 500 and 429 in every mode; a 500 avoids the much longer throttling backoff (and the adaptive
+     * modes' rate limiting) on a path whose backoff cannot be replaced without bypassing the setup under test.
+     * Throttling behavior is covered by {@link ClientRetryModeTestSuite}.
+     */
+    private void stubRetryableErrorResponse() {
         wireMock.stubFor(post(anyUrl())
-                             .willReturn(aResponse().withStatus(429)));
+                             .willReturn(aResponse().withStatus(500)));
     }
 
     /**
