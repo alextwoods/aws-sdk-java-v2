@@ -387,11 +387,15 @@ public class NettyNioAsyncHttpClientWireMockTest {
                                                                .withStatus(500)
                                                                .withFault(Fault.RANDOM_DATA_THEN_CLOSE)));
 
-        customClient.execute(AsyncExecuteRequest.builder()
-                                                .request(request)
-                                                .requestContentPublisher(createProvider(""))
-                                                .responseHandler(recorder).build());
+        CompletableFuture<Void> executeFuture =
+            customClient.execute(AsyncExecuteRequest.builder()
+                                                    .request(request)
+                                                    .requestContentPublisher(createProvider(""))
+                                                    .responseHandler(recorder).build());
 
+        // Wait for the request to finish (it fails on the random data); before the channel is acquired, its pool attribute
+        // is also null, so verifyChannelRelease alone could pass before the request has even started.
+        executeFuture.handle((r, t) -> null).get(5, TimeUnit.SECONDS);
         verifyChannelRelease(channel);
         assertThat(channel.isShutdown()).isTrue();
 
