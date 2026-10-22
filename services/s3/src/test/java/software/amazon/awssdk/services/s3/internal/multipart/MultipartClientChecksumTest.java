@@ -61,14 +61,15 @@ import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 
 class MultipartClientChecksumTest {
     private static final WireMockServer wireMock = new WireMockServer(wireMockConfig().dynamicPort());
-    private static final long FILE_SIZE = 16 * 1024 * 1024L;
+    private static final long PART_SIZE = 1024 * 1024L;
+    private static final long FILE_SIZE = 2 * PART_SIZE;
     private static Path testFile;
     private ChecksumCapturingInterceptor checksumCapturingInterceptor;
     private S3AsyncClient multipartS3;
 
     @BeforeAll
     public static void setup() throws IOException {
-        testFile = Files.createTempFile("16mib", ".dat");
+        testFile = Files.createTempFile("2mib", ".dat");
         writeTestFile(testFile, FILE_SIZE);
         wireMock.start();
     }
@@ -91,6 +92,8 @@ class MultipartClientChecksumTest {
                                    .overrideConfiguration(c -> c.addExecutionInterceptor(checksumCapturingInterceptor))
                                    .region(Region.US_EAST_1)
                                    .multipartEnabled(true)
+                                   .multipartConfiguration(c -> c.minimumPartSizeInBytes(PART_SIZE)
+                                                                 .thresholdInBytes(PART_SIZE))
                                    .forcePathStyle(true)
                                    .build();
     }
@@ -185,7 +188,7 @@ class MultipartClientChecksumTest {
 
     private void stubSuccessfulResponses() {
         stubCreateMpuSuccessfulResponse();
-        stubSuccessfulUploadParts(2); // 16 MB File Size / 8 MB Default Part Size
+        stubSuccessfulUploadParts(2); // 2 MiB File Size / 1 MiB Part Size
         stubCompleteMpuSuccessfulResponse();
     }
 

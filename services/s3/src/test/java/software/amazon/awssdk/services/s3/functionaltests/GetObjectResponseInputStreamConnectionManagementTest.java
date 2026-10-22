@@ -437,8 +437,9 @@ class GetObjectResponseInputStreamConnectionManagementTest {
                 // Unblock the transformer so the server sends the response.
                 releaseResponse.countDown();
 
-                // Brief wait for the CRT native layer to process the connection closure
-                Thread.sleep(500);
+                // Brief wait for the CRT native layer to process the connection closure. A slower release is still
+                // tolerated: the head call below waits up to the connectionAcquisitionTimeout for the connection.
+                Thread.sleep(100);
 
                 // Verify the pool recovered — if the connection leaked or is in a dirty state,
                 // this times out at the connectionAcquisitionTimeout (5s).
