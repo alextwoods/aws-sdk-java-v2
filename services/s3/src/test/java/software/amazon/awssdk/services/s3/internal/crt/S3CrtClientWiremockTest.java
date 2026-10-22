@@ -74,6 +74,7 @@ import software.amazon.awssdk.metrics.MetricCollection;
 import software.amazon.awssdk.metrics.MetricPublisher;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
+import software.amazon.awssdk.services.s3.crt.S3CrtRetryConfiguration;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
@@ -213,7 +214,7 @@ public class S3CrtClientWiremockTest {
     }
 
     @Test
-    public void toBlockingInputStream_requestFailedMidwayDueToIoError_shouldThrowException() {
+    public void toBlockingInputStream_requestFailedMidwayDueToIoError_shouldThrowException(WireMockRuntimeInfo wiremock) {
         HttpHeaders httpHeaders = new HttpHeaders(new HttpHeader("content-length", "12345676"),
                                                   new HttpHeader("etag", E_TAG));
         stubFor(head(anyUrl()).willReturn(aResponse().withStatus(200)
@@ -232,16 +233,31 @@ public class S3CrtClientWiremockTest {
                     .whenScenarioStateIs("first request")
                     .willReturn(aResponse()
                                     .withFault(Fault.RANDOM_DATA_THEN_CLOSE)));
-        ResponseInputStream<GetObjectResponse> stream = s3AsyncClient.getObject(
-                                                                         r -> r.bucket(BUCKET).key(KEY), AsyncResponseTransformer.toBlockingInputStream())
-                                                                     .join();
-        byte[] buffer = new byte[1024 * 8];
-        assertThatThrownBy(() -> stream.read(buffer, 0, buffer.length))
-            .satisfies(throwable -> {
-                assertThat(throwable).isInstanceOf(SdkClientException.class);
-                SdkClientException exception = (SdkClientException) throwable;
-                assertThat(exception.getMessage()).contains("Failed to send the request");
-            });
+        // CRT retries the failed part with backoff (about 9 s with the default retries); the failure surfaced to the reader
+        // is the same without retries.
+        try (S3AsyncClient noRetryClient = S3AsyncClient.crtBuilder()
+                                                        .region(Region.US_EAST_1)
+                                                        .minimumPartSizeInBytes(10L)
+                                                        .initialReadBufferSizeInBytes(5L)
+                                                        .endpointOverride(URI.create("http://localhost:" + wiremock.getHttpPort()))
+                                                        .credentialsProvider(
+                                                            StaticCredentialsProvider.create(
+                                                                AwsBasicCredentials.create("key", "secret")))
+                                                        .retryConfiguration(S3CrtRetryConfiguration.builder()
+                                                                                                   .numRetries(0)
+                                                                                                   .build())
+                                                        .build()) {
+            ResponseInputStream<GetObjectResponse> stream =
+                noRetryClient.getObject(r -> r.bucket(BUCKET).key(KEY), AsyncResponseTransformer.toBlockingInputStream())
+                             .join();
+            byte[] buffer = new byte[1024 * 8];
+            assertThatThrownBy(() -> stream.read(buffer, 0, buffer.length))
+                .satisfies(throwable -> {
+                    assertThat(throwable).isInstanceOf(SdkClientException.class);
+                    SdkClientException exception = (SdkClientException) throwable;
+                    assertThat(exception.getMessage()).contains("Failed to send the request");
+                });
+        }
     }
 
     @Test

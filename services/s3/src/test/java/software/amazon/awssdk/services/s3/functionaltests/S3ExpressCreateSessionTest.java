@@ -44,6 +44,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.SdkRequest;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.exception.ApiCallTimeoutException;
@@ -60,6 +61,7 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3AsyncClientBuilder;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3ClientBuilder;
+import software.amazon.awssdk.services.s3.model.CreateSessionRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.Protocol;
 import software.amazon.awssdk.services.s3.model.S3Exception;
@@ -82,7 +84,11 @@ public class S3ExpressCreateSessionTest extends BaseRuleSetClientTest {
     private static final String DEFAULT_BUCKET = "s3expressformat--use1-az1--x-s3";
     private static final String DEFAULT_KEY = "foo.txt";
     private static final String GET_BODY = "Hello world!";
-    private static final int DEFAULT_API_CALL_TIMEOUT_VALUE_MILLIS = 10000;
+    private static final Duration DEFAULT_API_CALL_TIMEOUT = Duration.ofSeconds(10);
+    /**
+     * Explicit API call timeout for the delayed-retry scenario (the client default is 10 seconds).
+     */
+    private static final long RETRY_WITH_DELAYS_API_CALL_TIMEOUT_MILLIS = 1000;
 
     private static final String CREATE_SESSION_RESPONSE = String.format(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
@@ -108,27 +114,28 @@ public class S3ExpressCreateSessionTest extends BaseRuleSetClientTest {
         createClientAndCallGetObject(null, ClientType.SYNC, wm);
     }
 
+    /**
+     * The default CreateSession API call timeout (10 seconds) is set on the CreateSession request. Waiting for it to fire
+     * would take 10 seconds; that the request-level timeout fires and propagates is covered by
+     * {@link #when_clientApiCallTimeoutConfigured_andResponseIsDelayed_timeoutExceptionIsPropagated}, which uses the same
+     * request-level setting.
+     */
     @Test
-    public void when_clientDefaultIsUsed_andResponseIsDelayed_timeoutExceptionIsPropagated(WireMockRuntimeInfo wm) {
-        Integer delayResponseTimeInMillis = 10000;
+    public void when_clientDefaultIsUsed_createSessionUsesDefaultApiCallTimeout(WireMockRuntimeInfo wm) {
         stubFor(get(urlMatching("/.*session")).willReturn(aResponse().withStatus(200)
-                                                                     .withBody(CREATE_SESSION_RESPONSE)
-                                                                     .withFixedDelay(delayResponseTimeInMillis)));
-        assertThatThrownBy(() -> createClientAndCallGetObject(null, ClientType.SYNC, wm))
-            .isInstanceOf(ApiCallTimeoutException.class)
-            .hasMessageContaining(String.valueOf(DEFAULT_API_CALL_TIMEOUT_VALUE_MILLIS));
+                                                                     .withBody(CREATE_SESSION_RESPONSE)));
+        CreateSessionCapturingInterceptor createSessionInterceptor = new CreateSessionCapturingInterceptor();
+        createClientAndCallGetObject(null, ClientType.SYNC, wm, createSessionInterceptor);
+        assertCreateSessionApiCallTimeout(createSessionInterceptor, DEFAULT_API_CALL_TIMEOUT);
     }
 
     @Test
-    public void when_asyncClientDefaultIsUsed_andResponseIsDelayed_timeoutExceptionIsPropagated(WireMockRuntimeInfo wm) {
-        Integer delayResponseTimeInMillis = 10000;
+    public void when_asyncClientDefaultIsUsed_createSessionUsesDefaultApiCallTimeout(WireMockRuntimeInfo wm) {
         stubFor(get(urlMatching("/.*session")).willReturn(aResponse().withStatus(200)
-                                                                     .withBody(CREATE_SESSION_RESPONSE)
-                                                                     .withFixedDelay(delayResponseTimeInMillis)));
-        assertThatThrownBy(() -> createClientAndCallGetObject(null, ClientType.ASYNC, wm))
-            .isInstanceOf(CompletionException.class)
-            .hasMessageContaining(String.valueOf(DEFAULT_API_CALL_TIMEOUT_VALUE_MILLIS))
-            .hasCauseInstanceOf(ApiCallTimeoutException.class);
+                                                                     .withBody(CREATE_SESSION_RESPONSE)));
+        CreateSessionCapturingInterceptor createSessionInterceptor = new CreateSessionCapturingInterceptor();
+        createClientAndCallGetObject(null, ClientType.ASYNC, wm, createSessionInterceptor);
+        assertCreateSessionApiCallTimeout(createSessionInterceptor, DEFAULT_API_CALL_TIMEOUT);
     }
 
     @Test
@@ -155,12 +162,17 @@ public class S3ExpressCreateSessionTest extends BaseRuleSetClientTest {
         }
     }
 
+    /**
+     * The API call timeout spans all CreateSession attempts: no single attempt exceeds it, but the retries together do.
+     * Uses an explicit 1 s timeout (attempts of 550/500/500 ms) instead of the 10 s default (5500/5000/5000 ms).
+     */
     @Test
-    public void when_asyncClientDefaultIsUsed_andResponseHasRetryableErrorWithDelays_timeoutExceptionIsPropagated(WireMockRuntimeInfo wm) {
+    public void when_asyncClientApiCallTimeoutConfigured_andResponseHasRetryableErrorWithDelays_timeoutExceptionIsPropagated(
+        WireMockRuntimeInfo wm) {
         stubForaResponseWithDelayedRetryableException();
-        assertThatThrownBy(() -> createClientAndCallGetObject(null, ClientType.ASYNC, wm))
+        assertThatThrownBy(() -> createClientAndCallGetObject(RETRY_WITH_DELAYS_API_CALL_TIMEOUT_MILLIS, ClientType.ASYNC, wm))
             .isInstanceOf(CompletionException.class)
-            .hasMessageContaining(String.valueOf(DEFAULT_API_CALL_TIMEOUT_VALUE_MILLIS))
+            .hasMessageContaining(String.valueOf(RETRY_WITH_DELAYS_API_CALL_TIMEOUT_MILLIS))
             .hasCauseInstanceOf(ApiCallTimeoutException.class);
     }
 
@@ -168,6 +180,17 @@ public class S3ExpressCreateSessionTest extends BaseRuleSetClientTest {
         return Stream.of(
             Arguments.of(1000L),
             Arguments.of(5000L)
+        );
+    }
+
+    /**
+     * Timeouts for the test that waits for the timeout to fire (the response is delayed 500 ms beyond it). The other tests
+     * finish before their timeout and keep {@link #apiCallTimeoutValues()}, which leaves room for their retries.
+     */
+    private static Stream<Arguments> delayedResponseApiCallTimeoutValues() {
+        return Stream.of(
+            Arguments.of(500L),
+            Arguments.of(1000L)
         );
     }
 
@@ -182,7 +205,7 @@ public class S3ExpressCreateSessionTest extends BaseRuleSetClientTest {
     }
 
     @ParameterizedTest
-    @MethodSource("apiCallTimeoutValues")
+    @MethodSource("delayedResponseApiCallTimeoutValues")
     public void when_clientApiCallTimeoutConfigured_andResponseIsDelayed_timeoutExceptionIsPropagated(Long apiCallTimeoutValue,
                                                                                                       WireMockRuntimeInfo wm) {
         Integer delayResponseTimeInMillis = apiCallTimeoutValue.intValue() + 500;
@@ -224,12 +247,15 @@ public class S3ExpressCreateSessionTest extends BaseRuleSetClientTest {
     }
 
     private void createClientAndCallGetObject(Long apiCallTimeoutValue, ClientType clientType,
-                                              WireMockRuntimeInfo wm) {
+                                              WireMockRuntimeInfo wm, ExecutionInterceptor... additionalInterceptors) {
         GetObjectRequest getObjectRequest = GetObjectRequest.builder().bucket(DEFAULT_BUCKET).key(DEFAULT_KEY).build();
         ClientOverrideConfiguration.Builder overrideConfiguration =
             ClientOverrideConfiguration.builder()
                                        .addExecutionInterceptor(CAPTURING_INTERCEPTOR)
                                        .addExecutionInterceptor(PATH_STYLE_INTERCEPTOR);
+        for (ExecutionInterceptor interceptor : additionalInterceptors) {
+            overrideConfiguration.addExecutionInterceptor(interceptor);
+        }
         if (apiCallTimeoutValue != null) {
             overrideConfiguration.apiCallTimeout(Duration.ofMillis(apiCallTimeoutValue));
         }
@@ -240,6 +266,12 @@ public class S3ExpressCreateSessionTest extends BaseRuleSetClientTest {
             S3AsyncClient s3Client = s3AsyncClient(overrideConfiguration.build(), wm);
             s3Client.getObject(getObjectRequest, AsyncResponseTransformer.toBytes()).join();
         }
+    }
+
+    private static void assertCreateSessionApiCallTimeout(CreateSessionCapturingInterceptor interceptor, Duration expected) {
+        assertThat(interceptor.createSessionRequest).isNotNull();
+        assertThat(interceptor.createSessionRequest.overrideConfiguration()).isPresent();
+        assertThat(interceptor.createSessionRequest.overrideConfiguration().get().apiCallTimeout()).contains(expected);
     }
 
     private enum ClientType {
@@ -253,17 +285,17 @@ public class S3ExpressCreateSessionTest extends BaseRuleSetClientTest {
                                               .inScenario("retriesWithDelay")
                                               .willSetStateTo("second")
                                               .whenScenarioStateIs(Scenario.STARTED)
-                                              .willReturn(errorResponse.withFixedDelay(5500)));
+                                              .willReturn(errorResponse.withFixedDelay(550)));
         stubFor(get(urlMatching("/.*session")).atPriority(1)
                                               .inScenario("retriesWithDelay")
                                               .whenScenarioStateIs("second")
                                               .willSetStateTo("third")
-                                              .willReturn(errorResponse.withFixedDelay(5000)));
+                                              .willReturn(errorResponse.withFixedDelay(500)));
         stubFor(get(urlMatching("/.*session")).atPriority(1)
                                               .inScenario("retriesWithDelay")
                                               .whenScenarioStateIs("third")
                                               .willSetStateTo("finish")
-                                              .willReturn(errorResponse.withFixedDelay(5000)));
+                                              .willReturn(errorResponse.withFixedDelay(500)));
     }
 
     private S3Client s3Client(ClientOverrideConfiguration overrideConfiguration, WireMockRuntimeInfo wm) {
@@ -327,6 +359,21 @@ public class S3ExpressCreateSessionTest extends BaseRuleSetClientTest {
             return sdkHttpRequest.toBuilder().host("localhost")
                                  .encodedPath(SdkHttpUtils.appendUri(bucket, sdkHttpRequest.encodedPath()))
                                  .build();
+        }
+    }
+
+    /**
+     * Captures the CreateSession request the S3 Express identity cache sends through the client.
+     */
+    private static final class CreateSessionCapturingInterceptor implements ExecutionInterceptor {
+        private volatile CreateSessionRequest createSessionRequest;
+
+        @Override
+        public void beforeExecution(Context.BeforeExecution context, ExecutionAttributes executionAttributes) {
+            SdkRequest request = context.request();
+            if (request instanceof CreateSessionRequest) {
+                createSessionRequest = (CreateSessionRequest) request;
+            }
         }
     }
 

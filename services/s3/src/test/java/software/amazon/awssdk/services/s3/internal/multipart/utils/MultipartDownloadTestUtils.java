@@ -16,16 +16,23 @@
 package software.amazon.awssdk.services.s3.internal.multipart.utils;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.findAll;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlMatching;
-import static com.github.tomakehurst.wiremock.client.WireMock.verify;
+import static org.assertj.core.api.Assertions.assertThat;
 
+import com.github.tomakehurst.wiremock.http.QueryParameter;
+import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import software.amazon.awssdk.services.s3.utils.AsyncResponseTransformerTestSupplier;
 
 public class MultipartDownloadTestUtils {
@@ -79,12 +86,24 @@ public class MultipartDownloadTestUtils {
         return String.format("bytes %d-%d/%d", start, end, total);
     }
 
+    /**
+     * Verifies that parts 1 to {@code amountOfPartToTest} were each requested at least once and part
+     * {@code amountOfPartToTest + 1} never was. Reads the request journal once (one verify per part is quadratic in the
+     * number of parts).
+     */
     public void verifyCorrectAmountOfRequestsMade(int amountOfPartToTest) {
-        String urlTemplate = ".*partNumber=%d.*";
-        for (int i = 1; i <= amountOfPartToTest; i++) {
-            verify(getRequestedFor(urlMatching(String.format(urlTemplate, i))));
+        List<LoggedRequest> partRequests = findAll(getRequestedFor(urlMatching(".*partNumber=.*")));
+        Set<Integer> requestedParts = new HashSet<>();
+        for (LoggedRequest request : partRequests) {
+            QueryParameter partNumber = request.queryParameter("partNumber");
+            if (partNumber.isPresent()) {
+                partNumber.values().forEach(value -> requestedParts.add(Integer.parseInt(value)));
+            }
         }
-        verify(0, getRequestedFor(urlMatching(String.format(urlTemplate, amountOfPartToTest + 1))));
+
+        Set<Integer> expectedParts = IntStream.rangeClosed(1, amountOfPartToTest).boxed().collect(Collectors.toSet());
+        assertThat(requestedParts).as("requested part numbers").containsAll(expectedParts);
+        assertThat(requestedParts).as("requested part numbers").doesNotContain(amountOfPartToTest + 1);
     }
 
     public static String errorBody(String errorCode, String errorMessage) {

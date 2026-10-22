@@ -55,6 +55,7 @@ import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.retries.api.BackoffStrategy;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
@@ -95,7 +96,10 @@ public class S3MultipartClientGetObjectRetryBehaviorWiremockTest {
                                        .httpClientBuilder(NettyNioAsyncHttpClient.builder().maxConcurrency(100).connectionAcquisitionTimeout(Duration.ofSeconds(100)))
                                        .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create("key", "secret")))
                                        .overrideConfiguration(
-                                           o -> o.retryStrategy(b -> b.maxAttempts(MAX_ATTEMPTS)))
+                                           // The tests check which responses are retried and how often, not the delays.
+                                           o -> o.retryStrategy(b -> b.maxAttempts(MAX_ATTEMPTS)
+                                                                      .backoffStrategy(BackoffStrategy.retryImmediately())
+                                                                      .throttlingBackoffStrategy(BackoffStrategy.retryImmediately())))
                                        .build();
     }
 

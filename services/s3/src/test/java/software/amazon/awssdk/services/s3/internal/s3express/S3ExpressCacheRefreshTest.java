@@ -89,25 +89,28 @@ class S3ExpressCacheRefreshTest {
             @Override
             public SessionCredentials answer(InvocationOnMock invocation) {
                 i++;
-                CreateSessionResponse sessionResponse = createSessionResponse(i, Instant.now().plus(Duration.ofSeconds(10)));
+                CreateSessionResponse sessionResponse = createSessionResponse(i, Instant.now().plus(Duration.ofSeconds(3)));
                 return sessionResponse.credentials();
             }
         });
 
         CachedS3ExpressCredentials cache = CachedS3ExpressCredentials.builder(identitySupplier)
                                                                          .key(KEY)
-                                                                         .prefetchTime(Duration.ofSeconds(2))
+                                                                         .prefetchTime(Duration.ofSeconds(1))
                                                                          .staleTime(Duration.ofMillis(100))
                                                                          .build();
 
-
+        // Credentials expire 3 s after they are fetched: prefetch at +2 s, stale at +2.9 s, and NonBlocking's background
+        // refresh 1 s after the prefetch time (+3 s). The second get (0.3 s) is before the prefetch time; the third (3.2 s)
+        // is after the first credentials went stale, so it sees the second credentials whether the background refresh or
+        // the get itself fetched them; the fourth (3.5 s) is well before the second credentials' prefetch time (5 s or later).
         List<SessionCredentials> sessionCredentials = new ArrayList<>();
         sessionCredentials.add(cache.get());
-        Thread.sleep(1 * 1000);
+        Thread.sleep(300);
         sessionCredentials.add(cache.get());
-        Thread.sleep(10 * 1000);
+        Thread.sleep(2_900);
         sessionCredentials.add(cache.get());
-        Thread.sleep(2 * 1000);
+        Thread.sleep(300);
         sessionCredentials.add(cache.get());
 
         verify(identitySupplier, times(2)).apply(KEY);
@@ -128,22 +131,24 @@ class S3ExpressCacheRefreshTest {
             public SessionCredentials answer(InvocationOnMock invocation) {
                 sequenceNumber++;
                 CreateSessionResponse sessionResponse = createSessionResponse(sequenceNumber,
-                                                                              Instant.now().plus(Duration.ofSeconds(1)));
+                                                                              Instant.now().plus(Duration.ofMillis(250)));
                 return sessionResponse.credentials();
             }
         });
         CachedS3ExpressCredentials cache = CachedS3ExpressCredentials.builder(identitySupplier)
                                                                      .key(KEY)
-                                                                     .prefetchTime(Duration.ofMillis(200))
-                                                                     .staleTime(Duration.ofMillis(40))
+                                                                     .prefetchTime(Duration.ofMillis(100))
+                                                                     .staleTime(Duration.ofMillis(20))
                                                                      .build();
         SessionCredentials sessionCredentials = null;
-        int numGets = 20;
-        int minimumRefreshesExpectedWithMargin = 15;;
+        // Each get happens after the previous credentials went stale (250 ms expiration, 20 ms stale time), so every get
+        // should refresh.
+        int numGets = 8;
+        int minimumRefreshesExpectedWithMargin = 5;
 
         for (int i = 0; i < numGets; i++) {
             sessionCredentials = cache.get();
-            Thread.sleep(1000);
+            Thread.sleep(300);
         }
         assertThat(sessionCredentials).isNotNull();
         int responseSequenceNumber = parseSequenceNumber(sessionCredentials.accessKeyId());
