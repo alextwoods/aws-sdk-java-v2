@@ -28,6 +28,7 @@ import com.github.tomakehurst.wiremock.junit.WireMockRule;
 import java.io.ByteArrayInputStream;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
+import org.junit.After;
 import org.junit.Rule;
 import org.junit.Test;
 import software.amazon.awssdk.core.exception.ApiCallAttemptTimeoutException;
@@ -51,6 +52,19 @@ public abstract class SdkAsyncHttpClientApiCallAttemptTimeoutTestSuite {
     private AmazonAsyncHttpClient httpClient;
 
     protected abstract SdkAsyncHttpClient createSdkAsyncHttpClient();
+
+    /**
+     * Closing the {@link AmazonAsyncHttpClient} closes its client configuration, which closes the {@link SdkAsyncHttpClient}
+     * it was built with. Without this, the HTTP client leaks into later test classes in the same JVM (for Netty, it keeps a
+     * reference to the shared event loop group).
+     */
+    @After
+    public void closeClient() {
+        if (httpClient != null) {
+            httpClient.close();
+            httpClient = null;
+        }
+    }
 
     @Test
     public void slowApiAttempt_ThrowsApiCallAttemptTimeoutException() {
