@@ -19,23 +19,38 @@ import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
+import com.github.tomakehurst.wiremock.common.FileSource;
+import com.github.tomakehurst.wiremock.extension.Parameters;
+import com.github.tomakehurst.wiremock.extension.ResponseDefinitionTransformer;
+import com.github.tomakehurst.wiremock.http.Request;
+import com.github.tomakehurst.wiremock.http.ResponseDefinition;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import com.google.common.util.concurrent.RateLimiter;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
+import software.amazon.awssdk.testutils.TestDurations;
 import software.amazon.awssdk.testutils.retry.RetryableTest;
+import software.amazon.awssdk.utils.BinaryUtils;
+import software.amazon.awssdk.utils.Md5Utils;
 
 
 /**
@@ -50,25 +65,40 @@ public class BatchingEfficiencyUnderLoadTest {
 
     @RegisterExtension
     static WireMockExtension wireMock = WireMockExtension.newInstance()
-                                                         .options(wireMockConfig().dynamicPort())
+                                                         .options(wireMockConfig().dynamicPort()
+                                                                                  .extensions(new SuccessfulBatchTransformer()))
                                                          .configureStaticDsl(true)
                                                          .build();
 
-    private SqsAsyncClient client;
+    /**
+     * One client for the class: closing it shuts down the shared Netty event loop group, which waits a 2 second quiet
+     * period.
+     */
+    private static SqsAsyncClient client;
+    private ScheduledExecutorService scheduledExecutor;
     private SqsAsyncBatchManager batchManager;
 
-    @BeforeEach
-    void setUp() {
+    @BeforeAll
+    static void createClient() {
         client = SqsAsyncClient.builder()
                                .endpointOverride(URI.create("http://localhost:" + wireMock.getPort()))
                                .checksumValidationEnabled(false)
                                .credentialsProvider(StaticCredentialsProvider.create(
                                    AwsBasicCredentials.create("key", "secret")))
                                .build();
+    }
 
+    @AfterAll
+    static void closeClient() {
+        client.close();
+    }
+
+    @BeforeEach
+    void setUp() {
+        scheduledExecutor = Executors.newScheduledThreadPool(10);
         batchManager = SqsAsyncBatchManager.builder()
                                            .client(client)
-                                           .scheduledExecutor(Executors.newScheduledThreadPool(10))
+                                           .scheduledExecutor(scheduledExecutor)
                                            .overrideConfiguration(config -> config
                                                .sendRequestFrequency(Duration.ofMillis(SEND_FREQUENCY_MILLIS))
                                                .maxBatchSize(MAX_BATCH_SIZE))
@@ -78,7 +108,15 @@ public class BatchingEfficiencyUnderLoadTest {
     @AfterEach
     void tearDown() {
         batchManager.close();
-        client.close();
+        scheduledExecutor.shutdownNow();
+    }
+
+    /**
+     * The number of messages for a load scenario: 2 seconds at {@code rateLimit}, or 1 second when
+     * {@code awssdk.test.shortDurations} is set (dev profile). The assertions are ratios, so they hold for both.
+     */
+    private static int messageCount(int rateLimit) {
+        return TestDurations.select(rateLimit * 2, rateLimit);
     }
 
     /**
@@ -88,7 +126,7 @@ public class BatchingEfficiencyUnderLoadTest {
     void sendMessage_whenHighLoadScenario_shouldEfficientlyBatchMessages() throws Exception {
         int expectedBatchSize = 25; // more than double the actual max of 10
         int rateLimit = 1000 / SEND_FREQUENCY_MILLIS * expectedBatchSize;
-        int messageCount = rateLimit * 2; // run it for 2 seconds
+        int messageCount = messageCount(rateLimit);
         runThroughputTest(messageCount, rateLimit);
 
         // Then: Verify messages were efficiently batched
@@ -130,7 +168,7 @@ public class BatchingEfficiencyUnderLoadTest {
     void sendMessage_whenMediumLoadScenario_shouldCreateHalfSizeBatches() throws Exception {
         int expectedBatchSize = 5;
         int rateLimit = 1000 / SEND_FREQUENCY_MILLIS * expectedBatchSize;
-        int messageCount = rateLimit * 2; // run it for 2 seconds
+        int messageCount = messageCount(rateLimit);
         runThroughputTest(messageCount, rateLimit);
 
         // Then: Verify batches were roughly half max size
@@ -161,7 +199,7 @@ public class BatchingEfficiencyUnderLoadTest {
     void sendMessage_whenLowLoadScenario_shouldCreateSmallBatches() throws Exception {
         int expectedBatchSize = 1;
         int rateLimit = 1000 / SEND_FREQUENCY_MILLIS * expectedBatchSize;
-        int messageCount = rateLimit * 2; // run it for 2 seconds
+        int messageCount = messageCount(rateLimit);
         runThroughputTest(messageCount, rateLimit);
 
         // Then: Verify batches were roughly half max size
@@ -188,11 +226,12 @@ public class BatchingEfficiencyUnderLoadTest {
     }
 
     private void runThroughputTest(int messageCount, int rateLimit) throws InterruptedException {
-        // Given: SQS returns success for batch requests
+        // Given: SQS returns success for every entry of the batch requests (so the batch manager has no pending
+        // messages to wait for on close)
         stubFor(post(anyUrl())
                     .willReturn(aResponse()
                                     .withStatus(200)
-                                    .withBody("{\"Successful\": []}")));
+                                    .withTransformers(SuccessfulBatchTransformer.NAME)));
 
         // When: Send rateLimit messages per second concurrently (using 50 threads)
         ExecutorService executor = Executors.newFixedThreadPool(CONCURRENT_THREADS);
@@ -220,5 +259,57 @@ public class BatchingEfficiencyUnderLoadTest {
         
         // Wait for batch manager to flush all pending batches
         Thread.sleep(SEND_FREQUENCY_MILLIS * 3);
+    }
+
+    /**
+     * Answers a SendMessageBatch request with a successful result for each of its entries.
+     */
+    public static final class SuccessfulBatchTransformer extends ResponseDefinitionTransformer {
+        static final String NAME = "successful-batch";
+
+        // Entries are flat JSON objects; the message bodies in this test are numbers.
+        private static final Pattern ENTRY = Pattern.compile("\\{[^{}]*\\}");
+        private static final Pattern ID = Pattern.compile("\"Id\"\\s*:\\s*\"([^\"]*)\"");
+        private static final Pattern MESSAGE_BODY = Pattern.compile("\"MessageBody\"\\s*:\\s*\"([^\"]*)\"");
+
+        @Override
+        public ResponseDefinition transform(Request request, ResponseDefinition responseDefinition, FileSource files,
+                                            Parameters parameters) {
+            StringBuilder successful = new StringBuilder();
+            Matcher entry = ENTRY.matcher(request.getBodyAsString());
+            while (entry.find()) {
+                String id = firstGroup(ID, entry.group());
+                if (id == null) {
+                    continue;
+                }
+                String body = firstGroup(MESSAGE_BODY, entry.group());
+                String md5 = BinaryUtils.toHex(Md5Utils.computeMD5Hash(
+                    (body == null ? "" : body).getBytes(StandardCharsets.UTF_8)));
+                if (successful.length() > 0) {
+                    successful.append(',');
+                }
+                successful.append("{\"Id\":\"").append(id)
+                          .append("\",\"MessageId\":\"m-").append(id)
+                          .append("\",\"MD5OfMessageBody\":\"").append(md5).append("\"}");
+            }
+            return ResponseDefinitionBuilder.like(responseDefinition)
+                                            .withBody("{\"Successful\":[" + successful + "],\"Failed\":[]}")
+                                            .build();
+        }
+
+        private static String firstGroup(Pattern pattern, String input) {
+            Matcher matcher = pattern.matcher(input);
+            return matcher.find() ? matcher.group(1) : null;
+        }
+
+        @Override
+        public String getName() {
+            return NAME;
+        }
+
+        @Override
+        public boolean applyGlobally() {
+            return false;
+        }
     }
 }
