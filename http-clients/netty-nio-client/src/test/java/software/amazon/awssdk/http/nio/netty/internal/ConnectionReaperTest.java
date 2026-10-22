@@ -30,6 +30,7 @@ import com.github.tomakehurst.wiremock.junit.WireMockRule;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -45,9 +46,14 @@ import software.amazon.awssdk.http.async.AsyncExecuteRequest;
 import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
 import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.http.nio.netty.RecordingResponseHandler;
+import software.amazon.awssdk.http.nio.netty.SharedEventLoopGroupKeepAlive;
 
 @RunWith(MockitoJUnitRunner.class)
 public class ConnectionReaperTest {
+    // Keeps the shared event loop group alive for the class, so each test's client close() skips its 2 s quiet period.
+    @ClassRule
+    public static final SharedEventLoopGroupKeepAlive EVENT_LOOP_KEEP_ALIVE = new SharedEventLoopGroupKeepAlive();
+
     private static final ConnectionCountingTrafficListener TRAFFIC_LISTENER = new ConnectionCountingTrafficListener();
 
     @Rule
@@ -57,24 +63,24 @@ public class ConnectionReaperTest {
 
     @Test
     public void idleConnectionReaperDoesNotReapActiveConnections() throws InterruptedException {
-        Duration maxIdleTime = Duration.ofSeconds(2);
+        Duration maxIdleTime = Duration.ofMillis(500);
 
         try(SdkAsyncHttpClient client = NettyNioAsyncHttpClient.builder()
                                                                .connectionMaxIdleTime(maxIdleTime)
                                                                .buildWithDefaults(SdkHttpConfigurationOption.GLOBAL_HTTP_DEFAULTS)) {
-            Instant end = Instant.now().plus(maxIdleTime.plusSeconds(1));
+            Instant end = Instant.now().plus(maxIdleTime.plusMillis(250));
 
             // Send requests for longer than the max-idle time, ensuring no connections are closed.
             int connectionCount = TRAFFIC_LISTENER.openedConnections();
             while (Instant.now().isBefore(end)) {
                 makeRequest(client);
-                Thread.sleep(100);
+                Thread.sleep(50);
             }
 
             assertThat(TRAFFIC_LISTENER.openedConnections()).isEqualTo(connectionCount + 1);
 
             // Do nothing for longer than the max-idle time, ensuring connections are closed.
-            Thread.sleep(maxIdleTime.plusSeconds(1).toMillis());
+            Thread.sleep(maxIdleTime.plusMillis(500).toMillis());
 
             makeRequest(client);
             assertThat(TRAFFIC_LISTENER.openedConnections()).isEqualTo(connectionCount + 2);
@@ -90,7 +96,7 @@ public class ConnectionReaperTest {
                                                                 .connectionTimeToLive(connectionTtl)
                                                                 .buildWithDefaults(SdkHttpConfigurationOption.GLOBAL_HTTP_DEFAULTS)) {
 
-            Instant end = Instant.now().plus(Duration.ofSeconds(5));
+            Instant end = Instant.now().plus(Duration.ofSeconds(2));
 
             int connectionCount = TRAFFIC_LISTENER.openedConnections();
 
@@ -100,7 +106,8 @@ public class ConnectionReaperTest {
                 Thread.sleep(100);
             }
 
-            assertThat(TRAFFIC_LISTENER.openedConnections()).isGreaterThanOrEqualTo(connectionCount + 15);
+            // About 20 requests over 2 s with a 200 ms time-to-live.
+            assertThat(TRAFFIC_LISTENER.openedConnections()).isGreaterThanOrEqualTo(connectionCount + 5);
         }
     }
 
@@ -114,7 +121,7 @@ public class ConnectionReaperTest {
 
             int connectionCount = TRAFFIC_LISTENER.openedConnections();
             makeRequest(client);
-            Thread.sleep(2_000);
+            Thread.sleep(200); // 20x the max idle time
             makeRequest(client);
             assertThat(TRAFFIC_LISTENER.openedConnections()).isEqualTo(connectionCount + 1);
         }

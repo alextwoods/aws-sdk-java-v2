@@ -39,7 +39,9 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -51,18 +53,38 @@ import software.amazon.awssdk.http.nio.netty.internal.MockChannel;
 import software.amazon.awssdk.http.nio.netty.internal.UnusedChannelExceptionHandler;
 
 public class MultiplexedChannelRecordTest {
-    private EventLoopGroup loopGroup;
+    /**
+     * The idle timeout used by the idle tests. The record checks for idleness at a fixed rate of at least 1 second on the
+     * channel's event loop; the tests trigger that check by advancing the {@link EmbeddedChannel}'s clock instead of waiting
+     * for it, and only wait in real time for the idleness itself ({@code closeIfIdle} compares wall-clock times).
+     */
+    private static final int IDLE_TIMEOUT_MILLIS = 200;
+
+    /**
+     * Real time to stay idle before triggering the check, so the connection is idle for longer than the timeout.
+     */
+    private static final int IDLE_WAIT_MILLIS = IDLE_TIMEOUT_MILLIS * 2;
+
+    private static EventLoopGroup loopGroup;
     private MockChannel channel;
+
+    @BeforeAll
+    public static void setupLoopGroup() {
+        loopGroup = new NioEventLoopGroup(4);
+    }
+
+    @AfterAll
+    public static void teardownLoopGroup() {
+        loopGroup.shutdownGracefully(0, 5, TimeUnit.SECONDS).awaitUninterruptibly();
+    }
 
     @BeforeEach
     public void setup() throws Exception {
-        loopGroup = new NioEventLoopGroup(4);
         channel = new MockChannel();
     }
 
     @AfterEach
     public void teardown() {
-        loopGroup.shutdownGracefully().awaitUninterruptibly();
         channel.close();
     }
 
@@ -83,17 +105,15 @@ public class MultiplexedChannelRecordTest {
 
         assertThat(channel.isOpen()).isTrue();
 
-        Thread.sleep(1_000);
-        channel.runPendingTasks();
+        runIdleCheck(channel, 5);
 
         assertThat(channel.isOpen()).isTrue();
     }
 
     @Test
     public void recordsWithoutReservedStreamsAreClosedAfterTimeout() throws InterruptedException {
-        int idleTimeoutMillis = 1000;
         EmbeddedChannel channel = newHttp2Channel();
-        MultiplexedChannelRecord record = new MultiplexedChannelRecord(channel, 1, Duration.ofMillis(idleTimeoutMillis));
+        MultiplexedChannelRecord record = new MultiplexedChannelRecord(channel, 1, Duration.ofMillis(IDLE_TIMEOUT_MILLIS));
 
         Promise<Channel> streamPromise = channel.eventLoop().newPromise();
         record.acquireStream(streamPromise);
@@ -107,17 +127,16 @@ public class MultiplexedChannelRecordTest {
 
         assertThat(channel.isOpen()).isTrue();
 
-        Thread.sleep(idleTimeoutMillis * 2);
-        channel.runPendingTasks();
+        Thread.sleep(IDLE_WAIT_MILLIS);
+        runIdleCheck(channel, 1);
 
         assertThat(channel.isOpen()).isFalse();
     }
 
     @Test
     public void recordsWithReservedStreamsAreNotClosedAfterTimeout() throws InterruptedException {
-        int idleTimeoutMillis = 1000;
         EmbeddedChannel channel = newHttp2Channel();
-        MultiplexedChannelRecord record = new MultiplexedChannelRecord(channel, 2, Duration.ofMillis(idleTimeoutMillis));
+        MultiplexedChannelRecord record = new MultiplexedChannelRecord(channel, 2, Duration.ofMillis(IDLE_TIMEOUT_MILLIS));
 
         Promise<Channel> streamPromise = channel.eventLoop().newPromise();
         Promise<Channel> streamPromise2 = channel.eventLoop().newPromise();
@@ -134,21 +153,21 @@ public class MultiplexedChannelRecordTest {
 
         assertThat(channel.isOpen()).isTrue();
 
-        Thread.sleep(idleTimeoutMillis * 2);
-        channel.runPendingTasks();
+        Thread.sleep(IDLE_WAIT_MILLIS);
+        runIdleCheck(channel, 1);
 
         assertThat(channel.isOpen()).isTrue();
     }
 
     @Test
     public void acquireRequestResetsCloseTimer() throws InterruptedException {
-        int idleTimeoutMillis = 1000;
         EmbeddedChannel channel = newHttp2Channel();
-        MultiplexedChannelRecord record = new MultiplexedChannelRecord(channel, 2, Duration.ofMillis(idleTimeoutMillis));
+        MultiplexedChannelRecord record = new MultiplexedChannelRecord(channel, 2, Duration.ofMillis(IDLE_TIMEOUT_MILLIS));
 
+        // 20 acquisitions, 20 ms apart, span twice the idle timeout; each one must reset the idle timer.
         for (int i = 0; i < 20; ++i) {
-            Thread.sleep(idleTimeoutMillis / 10);
-            channel.runPendingTasks();
+            Thread.sleep(IDLE_TIMEOUT_MILLIS / 10);
+            runIdleCheck(channel, 1);
 
             Promise<Channel> streamPromise = channel.eventLoop().newPromise();
             assertThat(record.acquireStream(streamPromise)).isTrue();
@@ -163,20 +182,19 @@ public class MultiplexedChannelRecordTest {
 
         assertThat(channel.isOpen()).isTrue();
 
-        Thread.sleep(idleTimeoutMillis * 2);
-        channel.runPendingTasks();
+        Thread.sleep(IDLE_WAIT_MILLIS);
+        runIdleCheck(channel, 1);
 
         assertThat(channel.isOpen()).isFalse();
     }
 
     @Test
     public void idleTimerDoesNotApplyBeforeFirstChannelIsCreated() throws InterruptedException {
-        int idleTimeoutMillis = 1000;
         EmbeddedChannel channel = newHttp2Channel();
-        MultiplexedChannelRecord record = new MultiplexedChannelRecord(channel, 2, Duration.ofMillis(idleTimeoutMillis));
+        MultiplexedChannelRecord record = new MultiplexedChannelRecord(channel, 2, Duration.ofMillis(IDLE_TIMEOUT_MILLIS));
 
-        Thread.sleep(idleTimeoutMillis * 2);
-        channel.runPendingTasks();
+        Thread.sleep(IDLE_WAIT_MILLIS);
+        runIdleCheck(channel, 1);
 
         assertThat(channel.isOpen()).isTrue();
     }
@@ -408,6 +426,14 @@ public class MultiplexedChannelRecordTest {
             exceptionCaught = cause;
             ctx.fireExceptionCaught(cause);
         }
+    }
+
+    /**
+     * Advances the channel's clock so the record's scheduled idle check (period: at least 1 second) is due, and runs it.
+     */
+    private static void runIdleCheck(EmbeddedChannel channel, long seconds) {
+        channel.advanceTimeBy(seconds, TimeUnit.SECONDS);
+        channel.runPendingTasks();
     }
 
     private EmbeddedChannel newHttp2Channel() {

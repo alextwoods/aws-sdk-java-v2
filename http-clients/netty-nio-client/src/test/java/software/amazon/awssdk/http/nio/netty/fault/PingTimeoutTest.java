@@ -54,6 +54,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.After;
 import org.junit.Before;
+import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.ExpectedException;
@@ -70,12 +71,17 @@ import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
 import software.amazon.awssdk.http.async.SdkAsyncHttpResponseHandler;
 import software.amazon.awssdk.http.nio.netty.Http2Configuration;
 import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
+import software.amazon.awssdk.http.nio.netty.SharedEventLoopGroupKeepAlive;
 import software.amazon.awssdk.http.nio.netty.internal.http2.PingFailedException;
 
 /**
  * Testing the scenario where the server never acks PING
  */
 public class PingTimeoutTest {
+    // Keeps the shared event loop group alive for the class, so each test's client close() skips its 2 s quiet period.
+    @ClassRule
+    public static final SharedEventLoopGroupKeepAlive EVENT_LOOP_KEEP_ALIVE = new SharedEventLoopGroupKeepAlive();
+
     @Rule
     public ExpectedException expected = ExpectedException.none();
 
@@ -110,12 +116,12 @@ public class PingTimeoutTest {
     }
 
     @Test
-    public void pingHealthCheck_10sec_shouldThrowExceptionAfter10Secs() {
+    public void pingHealthCheck_1sec_shouldThrowExceptionAfter1Sec() {
         Instant a = Instant.now();
-        assertThatThrownBy(() -> makeRequest(Duration.ofSeconds(10)).join()).hasCauseInstanceOf(IOException.class)
-                                                                            .hasMessageContaining("An error occurred on the connection")
-                                                                            .hasRootCauseInstanceOf(PingFailedException.class);
-        assertThat(Duration.between(a, Instant.now())).isBetween(Duration.ofSeconds(10), Duration.ofSeconds(12));
+        assertThatThrownBy(() -> makeRequest(Duration.ofSeconds(1)).join()).hasCauseInstanceOf(IOException.class)
+                                                                           .hasMessageContaining("An error occurred on the connection")
+                                                                           .hasRootCauseInstanceOf(PingFailedException.class);
+        assertThat(Duration.between(a, Instant.now())).isBetween(Duration.ofSeconds(1), Duration.ofSeconds(3));
     }
 
     @Test
@@ -123,7 +129,8 @@ public class PingTimeoutTest {
         expected.expect(TimeoutException.class);
         CompletableFuture<Void> requestFuture = makeRequest(Duration.ofMillis(0));
         try {
-            requestFuture.get(8, TimeUnit.SECONDS);
+            // Longer than the 5 s default ping period, which would fail the request if "disabled" were ignored.
+            requestFuture.get(6, TimeUnit.SECONDS);
         } finally {
             assertThat(requestFuture.isDone()).isFalse();
         }
@@ -228,7 +235,7 @@ public class PingTimeoutTest {
         }
 
         public void shutdown() throws InterruptedException {
-            group.shutdownGracefully().await();
+            group.shutdownGracefully(0, 5, TimeUnit.SECONDS).await();
             serverSock.close();
         }
 

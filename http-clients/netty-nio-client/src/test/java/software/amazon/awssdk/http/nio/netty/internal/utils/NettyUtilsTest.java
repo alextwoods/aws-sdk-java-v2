@@ -40,6 +40,7 @@ import io.netty.util.concurrent.Promise;
 import java.io.IOException;
 import java.nio.channels.ClosedChannelException;
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -67,7 +68,7 @@ public class NettyUtilsTest {
 
     @AfterAll
     public static void teardown() throws InterruptedException {
-        eventLoopGroup.shutdownGracefully().await();
+        eventLoopGroup.shutdownGracefully(0, 5, TimeUnit.SECONDS).await();
     }
 
     @Test

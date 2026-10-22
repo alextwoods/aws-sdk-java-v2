@@ -53,6 +53,7 @@ import io.reactivex.Flowable;
 import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -227,7 +228,7 @@ public class ServerNotRespondingTest {
         }
 
         public void shutdown() throws InterruptedException {
-            group.shutdownGracefully().await();
+            group.shutdownGracefully(0, 5, TimeUnit.SECONDS).await();
             serverSock.close();
         }
 

@@ -46,6 +46,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import javax.net.ssl.SSLEngine;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSessionContext;
@@ -113,7 +114,7 @@ public class Http1TunnelConnectionPoolTest {
 
     @AfterClass
     public static void teardown() {
-        GROUP.shutdownGracefully().awaitUninterruptibly();
+        GROUP.shutdownGracefully(0, 5, TimeUnit.SECONDS).awaitUninterruptibly();
     }
 
     @Test

@@ -49,6 +49,7 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -163,7 +164,7 @@ public class ResponseCompletionTest {
         }
 
         public void shutdown() throws InterruptedException {
-            group.shutdownGracefully().await();
+            group.shutdownGracefully(0, 5, TimeUnit.SECONDS).await();
         }
 
         public int port() {

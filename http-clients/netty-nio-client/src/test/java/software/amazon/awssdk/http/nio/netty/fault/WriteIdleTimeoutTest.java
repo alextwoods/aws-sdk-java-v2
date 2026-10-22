@@ -186,7 +186,7 @@ public class WriteIdleTimeoutTest {
         }
 
         void shutdown() throws InterruptedException {
-            group.shutdownGracefully().await();
+            group.shutdownGracefully(0, 5, TimeUnit.SECONDS).await();
             serverSock.close();
         }
 

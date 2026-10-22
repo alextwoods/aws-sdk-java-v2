@@ -47,6 +47,7 @@ import java.util.stream.Stream;
 import org.assertj.core.api.Condition;
 import org.junit.AfterClass;
 import org.junit.Before;
+import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
 import org.reactivestreams.Subscriber;
@@ -59,6 +60,10 @@ import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
 import software.amazon.awssdk.http.async.SdkHttpContentPublisher;
 
 public class NettyNioAsyncHttpClientDefaultWireMockTest {
+
+    // Keeps the shared event loop group alive for the class, so each test's client close() skips its 2 s quiet period.
+    @ClassRule
+    public static final SharedEventLoopGroupKeepAlive EVENT_LOOP_KEEP_ALIVE = new SharedEventLoopGroupKeepAlive();
 
     private final RecordingNetworkTrafficListener wiremockTrafficListener = new RecordingNetworkTrafficListener();
 

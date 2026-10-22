@@ -59,7 +59,7 @@ public class BetterFixedChannelPoolTest {
 
     @AfterClass
     public static void teardownClass() throws InterruptedException {
-        eventLoopGroup.shutdownGracefully().await();
+        eventLoopGroup.shutdownGracefully(0, 5, TimeUnit.SECONDS).await();
     }
 
     @Before

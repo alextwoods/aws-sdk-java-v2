@@ -48,6 +48,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.Base64;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -90,7 +91,7 @@ public class ProxyTunnelInitHandlerTest {
 
     @AfterClass
     public static void teardown() {
-        GROUP.shutdownGracefully().awaitUninterruptibly();
+        GROUP.shutdownGracefully(0, 5, TimeUnit.SECONDS).awaitUninterruptibly();
     }
 
     @Test

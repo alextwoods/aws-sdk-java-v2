@@ -58,6 +58,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.reactivestreams.Publisher;
 import software.amazon.awssdk.http.EmptyPublisher;
 import software.amazon.awssdk.http.Protocol;
@@ -69,12 +70,17 @@ import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
 import software.amazon.awssdk.http.async.SdkAsyncHttpResponseHandler;
 import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.http.nio.netty.SdkEventLoopGroup;
+import software.amazon.awssdk.http.nio.netty.SharedEventLoopGroupKeepAlive;
 import software.amazon.awssdk.http.nio.netty.internal.http2.GoAwayException;
 
 /**
  * Tests to ensure that the client behaves as expected when it receives GOAWAY messages.
  */
 public class GoAwayTest {
+
+    // Keeps the shared event loop group alive for the class, so each test's client close() skips its 2 s quiet period.
+    @RegisterExtension
+    static final SharedEventLoopGroupKeepAlive EVENT_LOOP_KEEP_ALIVE = new SharedEventLoopGroupKeepAlive();
 
     private SdkAsyncHttpClient netty;
     private SimpleEndpointDriver endpointDriver;
@@ -445,7 +451,7 @@ public class GoAwayTest {
 
         public void shutdown() throws InterruptedException {
             serverSock.close().await();
-            group.shutdownGracefully().await();
+            group.shutdownGracefully(0, 5, TimeUnit.SECONDS).await();
         }
 
         public int port() {

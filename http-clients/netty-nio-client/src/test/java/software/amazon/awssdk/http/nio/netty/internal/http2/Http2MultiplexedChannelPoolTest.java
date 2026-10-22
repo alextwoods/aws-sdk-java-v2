@@ -66,7 +66,7 @@ public class Http2MultiplexedChannelPoolTest {
 
     @AfterClass
     public static void teardown() {
-        loopGroup.shutdownGracefully().awaitUninterruptibly();
+        loopGroup.shutdownGracefully(0, 5, TimeUnit.SECONDS).awaitUninterruptibly();
     }
 
     @Test

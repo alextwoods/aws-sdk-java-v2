@@ -40,6 +40,7 @@ import java.net.URI;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import software.amazon.awssdk.http.EmptyPublisher;
 import software.amazon.awssdk.http.Http2Metric;
 import software.amazon.awssdk.http.HttpMetric;
@@ -53,6 +54,10 @@ import software.amazon.awssdk.metrics.MetricCollection;
 import software.amazon.awssdk.metrics.MetricCollector;
 
 public class Http2MetricsTest {
+    // Keeps the shared event loop group alive for the class, so each test's client close() skips its 2 s quiet period.
+    @RegisterExtension
+    static final SharedEventLoopGroupKeepAlive EVENT_LOOP_KEEP_ALIVE = new SharedEventLoopGroupKeepAlive();
+
     private static final int H2_DEFAULT_WINDOW_SIZE = 65535;
     private static final int SERVER_MAX_CONCURRENT_STREAMS = 2;
     private static final int SERVER_INITIAL_WINDOW_SIZE = 65535 * 2;

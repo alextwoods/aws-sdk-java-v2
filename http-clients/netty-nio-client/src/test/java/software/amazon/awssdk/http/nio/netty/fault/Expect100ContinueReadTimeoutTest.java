@@ -177,7 +177,7 @@ public class Expect100ContinueReadTimeoutTest {
         }
 
         void shutdown() throws InterruptedException {
-            group.shutdownGracefully().await();
+            group.shutdownGracefully(0, 5, TimeUnit.SECONDS).await();
             serverSock.close();
         }
 

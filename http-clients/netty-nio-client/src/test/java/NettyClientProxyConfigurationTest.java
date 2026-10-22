@@ -15,12 +15,18 @@
 
 import java.io.IOException;
 import java.util.concurrent.ExecutionException;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import software.amazon.awssdk.http.SdkHttpClient;
 import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
 import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
+import software.amazon.awssdk.http.nio.netty.SharedEventLoopGroupKeepAlive;
 import software.amazon.awssdk.http.proxy.HttpClientDefaultProxyConfigTestSuite;
 
 public class NettyClientProxyConfigurationTest extends HttpClientDefaultProxyConfigTestSuite {
+    // Keeps the shared event loop group alive for the class, so each test's client close() skips its 2 s quiet period.
+    @RegisterExtension
+    static final SharedEventLoopGroupKeepAlive EVENT_LOOP_KEEP_ALIVE = new SharedEventLoopGroupKeepAlive();
+
     @Override
     protected boolean isSyncClient() {
         return false;

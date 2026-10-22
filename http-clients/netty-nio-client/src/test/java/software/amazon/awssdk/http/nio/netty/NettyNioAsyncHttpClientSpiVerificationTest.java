@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.AfterClass;
+import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
 import org.reactivestreams.Publisher;
@@ -54,6 +55,10 @@ import software.amazon.awssdk.utils.AttributeMap;
  * Verify the behavior of {@link NettyNioAsyncHttpClient} is consistent with the SPI.
  */
 public class NettyNioAsyncHttpClientSpiVerificationTest {
+    // Keeps the shared event loop group alive for the class, so each test's client close() skips its 2 s quiet period.
+    @ClassRule
+    public static final SharedEventLoopGroupKeepAlive EVENT_LOOP_KEEP_ALIVE = new SharedEventLoopGroupKeepAlive();
+
     @Rule
     public WireMockRule mockServer = new WireMockRule(wireMockConfig()
             .dynamicPort()

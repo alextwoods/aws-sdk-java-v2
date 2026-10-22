@@ -73,6 +73,7 @@ import javax.net.ssl.TrustManagerFactory;
 import org.assertj.core.api.Condition;
 import org.junit.AfterClass;
 import org.junit.Before;
+import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.jupiter.api.Assertions;
@@ -98,10 +99,20 @@ import software.amazon.awssdk.http.nio.netty.internal.SdkChannelPool;
 import software.amazon.awssdk.http.nio.netty.internal.SdkChannelPoolMap;
 import software.amazon.awssdk.metrics.MetricCollection;
 import software.amazon.awssdk.metrics.MetricCollector;
+import software.amazon.awssdk.metrics.SdkMetric;
 import software.amazon.awssdk.utils.AttributeMap;
 
 @RunWith(MockitoJUnitRunner.class)
 public class NettyNioAsyncHttpClientWireMockTest {
+
+    // Keeps the shared event loop group alive for the class, so each test's client close() skips its 2 s quiet period.
+    @ClassRule
+    public static final SharedEventLoopGroupKeepAlive EVENT_LOOP_KEEP_ALIVE = new SharedEventLoopGroupKeepAlive();
+
+    /**
+     * Server delay that keeps the only connection busy while other requests queue up or time out acquiring it.
+     */
+    private static final int CONNECTION_BUSY_DELAY_MILLIS = 500;
 
     private final RecordingNetworkTrafficListener wiremockTrafficListener = new RecordingNetworkTrafficListener();
 
@@ -298,7 +309,7 @@ public class NettyNioAsyncHttpClientWireMockTest {
 
         Mockito.verify(channelFactory, atLeastOnce()).newChannel();
         assertThat(customEventLoopGroup.isShuttingDown()).isFalse();
-        customEventLoopGroup.shutdownGracefully().awaitUninterruptibly();
+        customEventLoopGroup.shutdownGracefully(0, 5, TimeUnit.SECONDS).awaitUninterruptibly();
     }
 
     @Test
@@ -346,7 +357,7 @@ public class NettyNioAsyncHttpClientWireMockTest {
         assertThat(channel.isShutdown()).isFalse();
 
         customClient.close();
-        eventLoopGroup.eventLoopGroup().shutdownGracefully().awaitUninterruptibly();
+        eventLoopGroup.eventLoopGroup().shutdownGracefully(0, 5, TimeUnit.SECONDS).awaitUninterruptibly();
     }
 
     @Test
@@ -385,7 +396,7 @@ public class NettyNioAsyncHttpClientWireMockTest {
         assertThat(channel.isShutdown()).isTrue();
 
         customClient.close();
-        eventLoopGroup.eventLoopGroup().shutdownGracefully().awaitUninterruptibly();
+        eventLoopGroup.eventLoopGroup().shutdownGracefully(0, 5, TimeUnit.SECONDS).awaitUninterruptibly();
     }
 
     @Test
@@ -426,7 +437,7 @@ public class NettyNioAsyncHttpClientWireMockTest {
         assertThat(channel.isShutdown()).isTrue();
 
         customClient.close();
-        eventLoopGroup.eventLoopGroup().shutdownGracefully().awaitUninterruptibly();
+        eventLoopGroup.eventLoopGroup().shutdownGracefully(0, 5, TimeUnit.SECONDS).awaitUninterruptibly();
     }
 
     @Test
@@ -608,7 +619,7 @@ public class NettyNioAsyncHttpClientWireMockTest {
 
         List<CompletableFuture<Void>> futures = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
-            futures.add(makeSimpleRequestAndReturnResponseHandler(customClient, 1000).completeFuture);
+            futures.add(makeSimpleRequestAndReturnResponseHandler(customClient, CONNECTION_BUSY_DELAY_MILLIS).completeFuture);
         }
 
         assertThatThrownBy(() -> CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join())
@@ -631,7 +642,7 @@ public class NettyNioAsyncHttpClientWireMockTest {
 
         List<CompletableFuture<Void>> futures = new ArrayList<>();
         for (int i = 0; i < 2; i++) {
-            futures.add(makeSimpleRequestAndReturnResponseHandler(customClient, 1000).completeFuture);
+            futures.add(makeSimpleRequestAndReturnResponseHandler(customClient, CONNECTION_BUSY_DELAY_MILLIS).completeFuture);
         }
 
         assertThatThrownBy(() -> CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join())
@@ -676,7 +687,7 @@ public class NettyNioAsyncHttpClientWireMockTest {
 
         List<RecordingResponseHandler> handlers = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
-            handlers.add(makeSimpleRequestAndReturnResponseHandler(customClient, 1000));
+            handlers.add(makeSimpleRequestAndReturnResponseHandler(customClient, CONNECTION_BUSY_DELAY_MILLIS));
         }
 
         for (RecordingResponseHandler handler : handlers) {
@@ -707,8 +718,7 @@ public class NettyNioAsyncHttpClientWireMockTest {
 
         handler.executionFuture.get(10, TimeUnit.SECONDS);
 
-        Thread.sleep(5_000);
-        MetricCollection metrics = handler.collector.collect();
+        MetricCollection metrics = awaitMetric(handler.collector, HttpMetric.MAX_CONCURRENCY);
         assertThat(metrics.metricValues(HttpMetric.HTTP_CLIENT_NAME)).containsExactly("NettyNio");
         assertThat(metrics.metricValues(HttpMetric.MAX_CONCURRENCY)).containsExactly(10);
         assertThat(metrics.metricValues(HttpMetric.PENDING_CONCURRENCY_ACQUIRES).get(0)).isBetween(0, 1);
@@ -767,8 +777,25 @@ public class NettyNioAsyncHttpClientWireMockTest {
     }
 
     private void verifyChannelRelease(Channel channel) throws InterruptedException {
-        Thread.sleep(1000);
-        assertThat(channel.attr(AttributeKey.valueOf("channelPool")).get()).isNull();
+        AttributeKey<Object> channelPool = AttributeKey.valueOf("channelPool");
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (channel.attr(channelPool).get() != null && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertThat(channel.attr(channelPool).get()).isNull();
+    }
+
+    /**
+     * Polls the collector (up to 5 seconds) until {@code metric} has been reported, and returns the collected metrics.
+     */
+    private static MetricCollection awaitMetric(MetricCollector collector, SdkMetric<?> metric) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        MetricCollection metrics = collector.collect();
+        while (metrics.metricValues(metric).isEmpty() && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+            metrics = collector.collect();
+        }
+        return metrics;
     }
 
     private RecordingResponseHandler makeSimpleRequestAndReturnResponseHandler(SdkAsyncHttpClient client) throws Exception {

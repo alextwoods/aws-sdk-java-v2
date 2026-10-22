@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import software.amazon.awssdk.http.Protocol;
 import software.amazon.awssdk.http.ProtocolNegotiation;
 import software.amazon.awssdk.http.SdkHttpRequest;
@@ -37,6 +38,10 @@ import software.amazon.awssdk.http.nio.netty.internal.utils.NettyUtils;
 import software.amazon.awssdk.utils.AttributeMap;
 
 public class NettyClientAlpnTest {
+
+    // Keeps the shared event loop group alive for the class, so each test's client close() skips its 2 s quiet period.
+    @RegisterExtension
+    static final SharedEventLoopGroupKeepAlive EVENT_LOOP_KEEP_ALIVE = new SharedEventLoopGroupKeepAlive();
 
     private static MockH2Server mockServer;
     private static SdkAsyncHttpClient sdkHttpClient;

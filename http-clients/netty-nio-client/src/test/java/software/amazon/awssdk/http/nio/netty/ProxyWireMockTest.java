@@ -30,6 +30,7 @@ import java.util.stream.Stream;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
+import org.junit.ClassRule;
 import org.junit.Test;
 import software.amazon.awssdk.http.EmptyPublisher;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
@@ -43,6 +44,10 @@ import software.amazon.awssdk.testutils.EnvironmentVariableHelper;
  * Tests for HTTP proxy functionality in the Netty client.
  */
 public class ProxyWireMockTest {
+    // Keeps the shared event loop group alive for the class, so each test's client close() skips its 2 s quiet period.
+    @ClassRule
+    public static final SharedEventLoopGroupKeepAlive EVENT_LOOP_KEEP_ALIVE = new SharedEventLoopGroupKeepAlive();
+
     private static final EnvironmentVariableHelper ENVIRONMENT_VARIABLE_HELPER = new EnvironmentVariableHelper();
 
     private static SdkAsyncHttpClient client;

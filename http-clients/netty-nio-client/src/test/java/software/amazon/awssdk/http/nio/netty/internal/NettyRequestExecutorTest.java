@@ -84,7 +84,7 @@ public class NettyRequestExecutorTest {
 
     @AfterEach
     public void teardown() throws InterruptedException {
-        eventLoopGroup.shutdownGracefully().await();
+        eventLoopGroup.shutdownGracefully(0, 5, TimeUnit.SECONDS).await();
     }
 
     @Test

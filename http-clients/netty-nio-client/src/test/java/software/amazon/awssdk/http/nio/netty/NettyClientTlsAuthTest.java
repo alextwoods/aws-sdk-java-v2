@@ -33,6 +33,7 @@ import javax.net.ssl.SSLHandshakeException;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
+import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.ExpectedException;
@@ -52,6 +53,10 @@ import software.amazon.awssdk.utils.AttributeMap;
  * Tests to ensure that Netty layer can perform TLS client authentication.
  */
 public class NettyClientTlsAuthTest extends ClientTlsAuthTestBase {
+    // Keeps the shared event loop group alive for the class, so each test's client close() skips its 2 s quiet period.
+    @ClassRule
+    public static final SharedEventLoopGroupKeepAlive EVENT_LOOP_KEEP_ALIVE = new SharedEventLoopGroupKeepAlive();
+
     private static final AttributeMap DEFAULTS = AttributeMap.builder()
             .put(TRUST_ALL_CERTIFICATES, true)
             .build();

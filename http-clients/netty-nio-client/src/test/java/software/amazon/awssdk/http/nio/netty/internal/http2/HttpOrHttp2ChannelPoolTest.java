@@ -18,6 +18,7 @@ package software.amazon.awssdk.http.nio.netty.internal.http2;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static software.amazon.awssdk.http.SdkHttpConfigurationOption.CONNECTION_ACQUIRE_TIMEOUT;
@@ -34,6 +35,9 @@ import io.netty.util.concurrent.Future;
 import io.netty.util.concurrent.Promise;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -54,6 +58,11 @@ import software.amazon.awssdk.utils.AttributeMap;
  */
 @RunWith(MockitoJUnitRunner.class)
 public class HttpOrHttp2ChannelPoolTest {
+    /**
+     * Upper bound for work submitted to the event loop to show its effect.
+     */
+    private static final long WAIT_MILLIS = 2_000;
+
     private static EventLoopGroup eventLoopGroup;
 
     @Mock
@@ -68,7 +77,7 @@ public class HttpOrHttp2ChannelPoolTest {
 
     @AfterClass
     public static void teardown() throws InterruptedException {
-        eventLoopGroup.shutdownGracefully().await();
+        eventLoopGroup.shutdownGracefully(0, 5, TimeUnit.SECONDS).await();
     }
 
     @Before
@@ -101,7 +110,7 @@ public class HttpOrHttp2ChannelPoolTest {
         Promise<Channel> acquirePromise = eventLoopGroup.next().newPromise();
         when(mockDelegatePool.acquire()).thenReturn(acquirePromise);
 
-        Thread.sleep(500);
+        drainEventLoop();
 
         Channel channel = new MockChannel();
         eventLoopGroup.register(channel);
@@ -119,14 +128,13 @@ public class HttpOrHttp2ChannelPoolTest {
     @Test
     public void protocolConfigNotStarted_closeClosesDelegatePool() throws InterruptedException {
         httpOrHttp2ChannelPool.close();
-        Thread.sleep(500);
-        verify(mockDelegatePool).close();
+        verify(mockDelegatePool, timeout(WAIT_MILLIS)).close();
     }
 
     @Test(timeout = 5_000)
     public void poolClosed_acquireFails() throws InterruptedException {
         httpOrHttp2ChannelPool.close();
-        Thread.sleep(500);
+        drainEventLoop();
         Future<Channel> p = httpOrHttp2ChannelPool.acquire(eventLoopGroup.next().newPromise());
         assertThat(p.await().cause().getMessage()).contains("pool is closed");
     }
@@ -142,7 +150,7 @@ public class HttpOrHttp2ChannelPoolTest {
         // close the pool before the config can complete (we haven't completed acquirePromise yet)
         httpOrHttp2ChannelPool.close();
 
-        Thread.sleep(500);
+        drainEventLoop();
 
         Channel channel = new NioSocketChannel();
         eventLoopGroup.register(channel);
@@ -152,9 +160,8 @@ public class HttpOrHttp2ChannelPoolTest {
             acquirePromise.setSuccess(channel);
 
             assertThat(channel.closeFuture().await().isDone()).isTrue();
-            Thread.sleep(500);
-            verify(mockDelegatePool).release(eq(channel));
-            verify(mockDelegatePool).close();
+            verify(mockDelegatePool, timeout(WAIT_MILLIS)).release(eq(channel));
+            verify(mockDelegatePool, timeout(WAIT_MILLIS)).close();
         } finally {
             channel.close();
         }
@@ -171,12 +178,11 @@ public class HttpOrHttp2ChannelPoolTest {
         // close the pool before the config can complete (we haven't completed acquirePromise yet)
         httpOrHttp2ChannelPool.close();
 
-        Thread.sleep(500);
+        drainEventLoop();
 
         acquirePromise.setFailure(new RuntimeException("Some failure"));
 
-        Thread.sleep(500);
-        verify(mockDelegatePool).close();
+        verify(mockDelegatePool, timeout(WAIT_MILLIS)).close();
     }
 
     @Test(timeout = 5_000)
@@ -187,7 +193,7 @@ public class HttpOrHttp2ChannelPoolTest {
         // initiate the configuration
         httpOrHttp2ChannelPool.acquire();
 
-        Thread.sleep(500);
+        drainEventLoop();
 
         Channel channel = new NioSocketChannel();
         eventLoopGroup.register(channel);
@@ -197,13 +203,12 @@ public class HttpOrHttp2ChannelPoolTest {
             // this should complete the protocol config
             acquirePromise.setSuccess(channel);
 
-            Thread.sleep(500);
+            drainEventLoop();
 
             // close the pool
             httpOrHttp2ChannelPool.close();
 
-            Thread.sleep(500);
-            verify(mockDelegatePool).close();
+            verify(mockDelegatePool, timeout(WAIT_MILLIS)).close();
         } finally {
             channel.close();
         }
@@ -220,12 +225,12 @@ public class HttpOrHttp2ChannelPoolTest {
         // query for metrics before the config can complete (we haven't completed acquirePromise yet)
         CompletableFuture<Void> metrics = httpOrHttp2ChannelPool.collectChannelPoolMetrics(MetricCollector.create("test"));
 
-        Thread.sleep(500);
+        drainEventLoop();
 
         assertThat(metrics.isDone()).isFalse();
         acquirePromise.setFailure(new RuntimeException("Some failure"));
 
-        Thread.sleep(500);
+        waitForCompletion(metrics);
 
         assertThat(metrics.isCompletedExceptionally()).isTrue();
     }
@@ -253,7 +258,7 @@ public class HttpOrHttp2ChannelPoolTest {
         MetricCollector metricCollector = MetricCollector.create("foo");
         CompletableFuture<Void> metricsFuture = httpOrHttp2ChannelPool.collectChannelPoolMetrics(metricCollector);
 
-        Thread.sleep(500);
+        drainEventLoop();
 
         assertThat(metricsFuture.isDone()).isFalse();
 
@@ -297,5 +302,21 @@ public class HttpOrHttp2ChannelPoolTest {
         
         // Assert the returned future completes (within the test timeout)
         acquireFuture.await();
+    }
+
+    /**
+     * Waits until the single event loop thread has run every task submitted before this call (it runs tasks in order). Used
+     * instead of a fixed sleep before checking that something has not happened yet.
+     */
+    private static void drainEventLoop() throws InterruptedException {
+        assertThat(eventLoopGroup.next().submit(() -> { }).await(WAIT_MILLIS, TimeUnit.MILLISECONDS)).isTrue();
+    }
+
+    private static void waitForCompletion(CompletableFuture<?> future) throws InterruptedException {
+        try {
+            future.handle((r, t) -> null).get(WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (ExecutionException | TimeoutException e) {
+            throw new AssertionError("Future did not complete", e);
+        }
     }
 }
