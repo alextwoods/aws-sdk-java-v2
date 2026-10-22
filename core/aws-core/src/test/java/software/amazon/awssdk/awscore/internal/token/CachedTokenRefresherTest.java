@@ -178,7 +178,9 @@ public class CachedTokenRefresherTest {
                                                                         .build();
 
         // Sleep is invoked to make sure executor executes refresh in initializeCachedSupplier() in NonBlocking CachedSupplier.PrefetchStrategy
-        Thread.sleep(1000);
+        // (a build-time fetch would start right away). The later 1 s sleeps cannot be shortened: every token below is
+        // already stale when fetched, so CachedSupplier's STRICT behavior caches it for exactly 1 second.
+        Thread.sleep(200);
         verify(mockCache, times(0)).get();
         SdkToken firstRetrieved = cachedTokenRefresher.refreshIfStaleAndFetch();
         assertThat(firstRetrieved).isEqualTo(firstToken);
@@ -202,8 +204,9 @@ public class CachedTokenRefresherTest {
         SdkToken fourthRetrievedToken = cachedTokenRefresher.refreshIfStaleAndFetch();
         assertThat(fourthRetrievedToken).isEqualTo(fourthToken);
 
-        // Sleep to make sure the Async prefetch thread is picked up
-        Thread.sleep(1000);
+        // Sleep to make sure the Async prefetch thread is picked up (the fourth token is not stale, so this only guards
+        // against an unexpected background refresh)
+        Thread.sleep(300);
         verify(mockCache, times(4)).get();
         SdkToken fifthToken = cachedTokenRefresher.refreshIfStaleAndFetch();
         // Note that since Fourth token's expiry date is too high the prefetch is no longer done and the last fetch token is used.
