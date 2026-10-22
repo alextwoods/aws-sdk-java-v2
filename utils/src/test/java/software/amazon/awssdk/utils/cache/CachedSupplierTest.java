@@ -51,6 +51,16 @@ import software.amazon.awssdk.utils.cache.CachedSupplier.StaleValueBehavior;
  */
 public class CachedSupplierTest {
     /**
+     * The background refresh delay used for {@link NonBlocking} instances in this test (1 second by default).
+     */
+    private static final Duration BACKGROUND_DELAY = Duration.ofMillis(100);
+
+    /**
+     * The blocking refresh lock timeout used where a test waits for it to expire (5 seconds by default).
+     */
+    private static final Duration BLOCKING_REFRESH_MAX_WAIT = Duration.ofMillis(200);
+
+    /**
      * An executor for performing "get" on the cached supplier asynchronously. This, along with the {@link WaitingSupplier} allows
      * near-manual scheduling of threads so that we can test that the cache is only calling the underlying supplier when we want
      * it to.
@@ -185,7 +195,9 @@ public class CachedSupplierTest {
     @Test
     public void allCallsBeforeInitializationBlock() {
         try (WaitingSupplier waitingSupplier = new WaitingSupplier(future(), future())) {
-            CachedSupplier<String> cachedSupplier = CachedSupplier.builder(waitingSupplier).build();
+            CachedSupplier<String> cachedSupplier = CachedSupplier.builder(waitingSupplier)
+                                                                  .blockingRefreshMaxWait(BLOCKING_REFRESH_MAX_WAIT)
+                                                                  .build();
 
             // Perform two "gets".
             performAsyncGets(cachedSupplier, 2);
@@ -201,6 +213,7 @@ public class CachedSupplierTest {
         try (WaitingSupplier waitingSupplier = new WaitingSupplier(() -> now().plus(1, ChronoUnit.MINUTES), this::future)) {
             CachedSupplier<String> cachedSupplier = CachedSupplier.builder(waitingSupplier)
                                                                   .clock(clock)
+                                                                  .blockingRefreshMaxWait(BLOCKING_REFRESH_MAX_WAIT)
                                                                   .build();
 
             // Perform one successful "get".
@@ -212,7 +225,8 @@ public class CachedSupplierTest {
             clock.time = now().plus(61, ChronoUnit.SECONDS);
             List<Future<?>> futures = performAsyncGets(cachedSupplier, 2);
             waitingSupplier.waitForGetsToHaveStarted(3);
-            Thread.sleep(1_000);
+            // The gets are parked in the supplier, which has no permits; this only guards against an immediate return.
+            Thread.sleep(100);
             assertThat(futures).allMatch(f -> !f.isDone());
 
             // Release any "gets" that blocked and wait for them to finish.
@@ -235,6 +249,7 @@ public class CachedSupplierTest {
             CachedSupplier<String> cachedSupplier = CachedSupplier.builder(waitingSupplier)
                                                                   .clock(clock)
                                                                   .staleValueBehavior(ALLOW)
+                                                                  .blockingRefreshMaxWait(BLOCKING_REFRESH_MAX_WAIT)
                                                                   .build();
 
             // Perform one successful "get".
@@ -246,7 +261,8 @@ public class CachedSupplierTest {
             clock.time = now().plus(61, ChronoUnit.SECONDS);
             List<Future<?>> futures = performAsyncGets(cachedSupplier, 2);
             waitingSupplier.waitForGetsToHaveStarted(3);
-            Thread.sleep(1_000);
+            // The gets are parked in the supplier, which has no permits; this only guards against an immediate return.
+            Thread.sleep(100);
             assertThat(futures).allMatch(f -> !f.isDone());
 
             // Release any "gets" that blocked and wait for them to finish.
@@ -324,13 +340,16 @@ public class CachedSupplierTest {
     }
 
     @Test
-    public void throwIsPropagatedIfValueIsStaleInStrictMode() throws InterruptedException {
+    public void throwIsPropagatedIfValueIsStaleInStrictMode() {
+        AdjustableClock clock = new AdjustableClock();
+        clock.time = now();
         MutableSupplier supplier = new MutableSupplier();
         try (CachedSupplier<?> cachedSupplier = CachedSupplier.builder(supplier)
                                                               .staleValueBehavior(STRICT)
+                                                              .clock(clock)
                                                               .build()) {
             supplier.set(RefreshResult.builder("")
-                                      .staleTime(now())
+                                      .staleTime(clock.time)
                                       .build());
 
             assertThat(cachedSupplier.get()).isEqualTo("");
@@ -338,19 +357,22 @@ public class CachedSupplierTest {
             RuntimeException e = new RuntimeException();
             supplier.set(e);
 
-            Thread.sleep(1001); // Wait to avoid the light rate-limiting we apply
+            clock.time = clock.time.plusMillis(1001); // Move past the light rate-limiting we apply
             assertThatThrownBy(cachedSupplier::get).isEqualTo(e);
         }
     }
 
     @Test
-    public void throwIsHiddenIfValueIsStaleInAllowMode() throws InterruptedException {
+    public void throwIsHiddenIfValueIsStaleInAllowMode() {
+        AdjustableClock clock = new AdjustableClock();
+        clock.time = now();
         MutableSupplier supplier = new MutableSupplier();
         try (CachedSupplier<?> cachedSupplier = CachedSupplier.builder(supplier)
                                                               .staleValueBehavior(ALLOW)
+                                                              .clock(clock)
                                                               .build()) {
             supplier.set(RefreshResult.builder("")
-                                      .staleTime(now().plusSeconds(1))
+                                      .staleTime(clock.time.plusSeconds(1))
                                       .build());
 
             assertThat(cachedSupplier.get()).isEqualTo("");
@@ -358,7 +380,7 @@ public class CachedSupplierTest {
             RuntimeException e = new RuntimeException();
             supplier.set(e);
 
-            Thread.sleep(1000);
+            clock.time = clock.time.plusSeconds(1);
             assertThat(cachedSupplier.get()).isEqualTo("");
         }
     }
@@ -431,7 +453,7 @@ public class CachedSupplierTest {
     public void nonBlockingPrefetchStrategyWorks() {
         try (WaitingSupplier waitingSupplier = new WaitingSupplier(future(), past());
              CachedSupplier<String> cachedSupplier = CachedSupplier.builder(waitingSupplier)
-                                                                   .prefetchStrategy(new NonBlocking("test-%s"))
+                                                                   .prefetchStrategy(new NonBlocking("test-%s", BACKGROUND_DELAY))
                                                                    .jitterEnabled(false)
                                                                    .build()) {
             // Perform one successful "get" to prime the cache.
@@ -451,9 +473,9 @@ public class CachedSupplierTest {
 
     @Test
     public void nonBlockingPrefetchStrategyRefreshesInBackground() {
-        try (WaitingSupplier waitingSupplier = new WaitingSupplier(now().plusSeconds(62), now().plusSeconds(1));
+        try (WaitingSupplier waitingSupplier = new WaitingSupplier(now().plusSeconds(62), now().plusMillis(250));
              CachedSupplier<String> cachedSupplier = CachedSupplier.builder(waitingSupplier)
-                                                                   .prefetchStrategy(new NonBlocking("test-%s"))
+                                                                   .prefetchStrategy(new NonBlocking("test-%s", BACKGROUND_DELAY))
                                                                    .jitterEnabled(false)
                                                                    .build()) {
             waitingSupplier.permits.release(2);
@@ -470,13 +492,13 @@ public class CachedSupplierTest {
     public void nonBlockingPrefetchStrategyHasOneMinuteMinimumByDefault() {
         try (WaitingSupplier waitingSupplier = new WaitingSupplier(now().plusSeconds(60), now());
              CachedSupplier<String> cachedSupplier = CachedSupplier.builder(waitingSupplier)
-                                                                   .prefetchStrategy(new NonBlocking("test-%s"))
+                                                                   .prefetchStrategy(new NonBlocking("test-%s", BACKGROUND_DELAY))
                                                                    .build()) {
             waitingSupplier.permits.release(2);
             cachedSupplier.get();
 
             // Ensure two "get"s happens even though we only made one call to the cached supplier.
-            assertThat(invokeSafely(() -> waitingSupplier.startedGetPermits.tryAcquire(2, 2, TimeUnit.SECONDS))).isFalse();
+            assertThat(invokeSafely(() -> waitingSupplier.startedGetPermits.tryAcquire(2, 500, TimeUnit.MILLISECONDS))).isFalse();
         }
     }
 
@@ -484,12 +506,12 @@ public class CachedSupplierTest {
     public void nonBlockingPrefetchStrategyBackgroundRefreshesHitCache() throws InterruptedException {
         try (WaitingSupplier waitingSupplier = new WaitingSupplier(future(), future());
              CachedSupplier<String> cachedSupplier = CachedSupplier.builder(waitingSupplier)
-                                                                   .prefetchStrategy(new NonBlocking("test-%s"))
+                                                                   .prefetchStrategy(new NonBlocking("test-%s", BACKGROUND_DELAY))
                                                                    .build()) {
             waitingSupplier.permits.release(5);
             cachedSupplier.get();
 
-            Thread.sleep(1_000);
+            Thread.sleep(300); // 3x the background refresh delay
 
             assertThat(waitingSupplier.permits.availablePermits()).isEqualTo(4); // Only 1 call to supplier
         }
@@ -499,11 +521,11 @@ public class CachedSupplierTest {
     public void nonBlockingPrefetchStrategyDoesNotRefreshUntilItIsCalled() throws InterruptedException {
         try (WaitingSupplier waitingSupplier = new WaitingSupplier(future(), past());
              CachedSupplier<String> cachedSupplier = CachedSupplier.builder(waitingSupplier)
-                                                                   .prefetchStrategy(new NonBlocking("test-%s"))
+                                                                   .prefetchStrategy(new NonBlocking("test-%s", BACKGROUND_DELAY))
                                                                    .build()) {
             waitingSupplier.startedGetPermits.release();
 
-            Thread.sleep(1_000);
+            Thread.sleep(300); // 3x the background refresh delay
 
             assertThat(waitingSupplier.startedGetPermits.availablePermits()).isEqualTo(1);
         }
@@ -519,7 +541,7 @@ public class CachedSupplierTest {
                                                               .prefetchTime(now().plusMillis(10))
                                                               .staleTime(future())
                                                               .build())
-                                  .prefetchStrategy(new NonBlocking("test"))
+                                  .prefetchStrategy(new NonBlocking("test", BACKGROUND_DELAY))
                                   .jitterEnabled(false)
                                   .build();
                 supplier.get();
@@ -547,7 +569,7 @@ public class CachedSupplierTest {
                                                               .prefetchTime(now().plusMillis(10))
                                                               .staleTime(now().plusSeconds(60))
                                                               .build();
-                                      }).prefetchStrategy(new NonBlocking("test"))
+                                      }).prefetchStrategy(new NonBlocking("test", BACKGROUND_DELAY))
                                       .jitterEnabled(false)
                                       .build();
                     executor.submit(supplier::get);
@@ -576,7 +598,8 @@ public class CachedSupplierTest {
                 suppliers = suppliersConstructor.get();
 
                 int maxActive = 0;
-                for (int j = 0; j < 1000; j++) {
+                // Background refreshes start about BACKGROUND_DELAY after the suppliers are created.
+                for (int j = 0; j < 400; j++) {
                     maxActive = Math.max(maxActive, NonBlocking.executor().getActiveCount());
                     Thread.sleep(1);
                 }

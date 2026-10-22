@@ -105,6 +105,11 @@ public class NonBlocking implements CachedSupplier.PrefetchStrategy {
      */
     private volatile CachedSupplier<?> cachedSupplier;
 
+    /**
+     * How long after the prefetch time the background refresh runs. Always 1 second, except in tests.
+     */
+    private final Duration backgroundRefreshDelay;
+
     static {
         // Ensure that cancelling a task actually removes it from the queue.
         SCHEDULER.setRemoveOnCancelPolicy(true);
@@ -115,7 +120,17 @@ public class NonBlocking implements CachedSupplier.PrefetchStrategy {
      * performing the update.
      */
     public NonBlocking(String asyncThreadName) {
+        this(asyncThreadName, Duration.ofSeconds(1));
+    }
+
+    /**
+     * Create a non-blocking prefetch strategy whose background refresh runs {@code backgroundRefreshDelay} after the prefetch
+     * time instead of the default 1 second. Used to shorten tests.
+     */
+    @SdkTestInternalApi
+    NonBlocking(String asyncThreadName, Duration backgroundRefreshDelay) {
         this.asyncThreadName = asyncThreadName + "-" + INSTANCE_NUMBER.getAndIncrement();
+        this.backgroundRefreshDelay = backgroundRefreshDelay;
     }
 
     @SdkTestInternalApi
@@ -165,8 +180,8 @@ public class NonBlocking implements CachedSupplier.PrefetchStrategy {
             return;
         }
 
-        Instant backgroundRefreshTime = result.prefetchTime().plusSeconds(1);
-        Duration timeUntilBackgroundRefresh = timeUntilPrefetch.plusSeconds(1);
+        Instant backgroundRefreshTime = result.prefetchTime().plus(backgroundRefreshDelay);
+        Duration timeUntilBackgroundRefresh = timeUntilPrefetch.plus(backgroundRefreshDelay);
 
         log.debug(() -> "Scheduling refresh attempt for " + backgroundRefreshTime + " (in " +
                         timeUntilBackgroundRefresh.toMillis() + " ms)");

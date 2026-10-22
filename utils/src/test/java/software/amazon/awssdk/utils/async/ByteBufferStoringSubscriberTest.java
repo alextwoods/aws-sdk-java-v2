@@ -25,6 +25,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import java.nio.ByteBuffer;
+import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -45,6 +46,11 @@ import software.amazon.awssdk.utils.async.ByteBufferStoringSubscriber.TransferRe
 
 @ExtendWith(MockitoExtension.class)
 public class ByteBufferStoringSubscriberTest {
+    /**
+     * How long the stochastic tests run: 5 seconds, or 500 ms when {@code awssdk.test.shortDurations} is set (dev profile).
+     */
+    private static final Duration STOCHASTIC_TEST_DURATION = TestDurations.select(Duration.ofSeconds(5), Duration.ofMillis(500));
+
 
     @Mock
     private Subscription subscription;
@@ -463,7 +469,7 @@ public class ByteBufferStoringSubscriberTest {
                 return null;
             });
 
-            Thread.sleep(5_000);
+            Thread.sleep(STOCHASTIC_TEST_DURATION.toMillis());
             testRunning.set(false);
             consumerFuture.get();
             if (producerFailure.get() != null) {
@@ -532,7 +538,7 @@ public class ByteBufferStoringSubscriberTest {
                 return null;
             });
 
-            Thread.sleep(5_000);
+            Thread.sleep(STOCHASTIC_TEST_DURATION.toMillis());
             testRunning.set(false);
             producer.submit(subscriber::onComplete);
             consumerFuture.get();

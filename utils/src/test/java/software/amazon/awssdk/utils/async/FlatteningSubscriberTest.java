@@ -15,9 +15,9 @@
 
 package software.amazon.awssdk.utils.async;
 
-import static java.time.temporal.ChronoUnit.SECONDS;
 import static org.mockito.Mockito.times;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
@@ -207,7 +207,8 @@ public class FlatteningSubscriberTest {
     @Test
     public void stochastic_dataFlushedBeforeOnComplete() {
         ExecutorService exec = Executors.newSingleThreadExecutor();
-        Instant end = Instant.now().plus(10, SECONDS);
+        // 10 seconds, or 1 second when awssdk.test.shortDurations is set (dev profile).
+        Instant end = Instant.now().plus(TestDurations.select(Duration.ofSeconds(10), Duration.ofSeconds(1)));
         try {
             while (Instant.now().isBefore(end)) {
                 Publisher<List<String>> iterablePublisher = subscriber -> subscriber.onSubscribe(new Subscription() {

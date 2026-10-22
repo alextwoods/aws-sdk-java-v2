@@ -23,6 +23,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
+import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -37,6 +38,11 @@ import software.amazon.awssdk.utils.async.StoringSubscriber.Event;
 import software.amazon.awssdk.utils.async.StoringSubscriber.EventType;
 
 public class StoringSubscriberTest {
+    /**
+     * How long the stochastic tests run: 5 seconds, or 500 ms when {@code awssdk.test.shortDurations} is set (dev profile).
+     */
+    private static final Duration STOCHASTIC_TEST_DURATION = TestDurations.select(Duration.ofSeconds(5), Duration.ofMillis(500));
+
     @Test
     public void constructorCalled_withNonPositiveSize_throwsException() {
         assertThatCode(() -> new StoringSubscriber<>(1)).doesNotThrowAnyException();
@@ -183,7 +189,7 @@ public class StoringSubscriberTest {
 
             subscriber.onSubscribe(subscription);
 
-            Thread.sleep(5_000);
+            Thread.sleep(STOCHASTIC_TEST_DURATION.toMillis());
             testRunning.set(false);
             consumerFuture.get();
             if (producerFailure.get() != null) {

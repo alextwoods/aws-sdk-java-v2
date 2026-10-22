@@ -108,6 +108,11 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
      */
     private final Random jitterRandom = new Random();
 
+    /**
+     * Maximum time to wait for the blocking refresh lock. Always {@link #BLOCKING_REFRESH_MAX_WAIT}, except in tests.
+     */
+    private final Duration blockingRefreshMaxWait;
+
     private CachedSupplier(Builder<T> builder) {
         Validate.notNull(builder.supplier, "builder.supplier");
         Validate.notNull(builder.jitterEnabled, "builder.jitterEnabled");
@@ -117,6 +122,7 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
         this.staleValueBehavior = Validate.notNull(builder.staleValueBehavior, "builder.staleValueBehavior");
         this.clock = Validate.notNull(builder.clock, "builder.clock");
         this.cachedValueName = Validate.notNull(builder.cachedValueName, "builder.cachedValueName");
+        this.blockingRefreshMaxWait = Validate.notNull(builder.blockingRefreshMaxWait, "builder.blockingRefreshMaxWait");
     }
 
     /**
@@ -191,7 +197,7 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
      */
     private void refreshCache() {
         try {
-            boolean lockAcquired = refreshLock.tryLock(BLOCKING_REFRESH_MAX_WAIT.getSeconds(), TimeUnit.SECONDS);
+            boolean lockAcquired = refreshLock.tryLock(blockingRefreshMaxWait.toMillis(), TimeUnit.MILLISECONDS);
 
             try {
                 // Make sure the value was not refreshed while we waited for the lock.
@@ -374,6 +380,7 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
         private StaleValueBehavior staleValueBehavior = StaleValueBehavior.STRICT;
         private Clock clock = Clock.systemUTC();
         private String cachedValueName = "unknown";
+        private Duration blockingRefreshMaxWait = BLOCKING_REFRESH_MAX_WAIT;
 
         private Builder(Supplier<RefreshResult<T>> supplier) {
             this.supplier = supplier;
@@ -428,6 +435,15 @@ public class CachedSupplier<T> implements Supplier<T>, SdkAutoCloseable {
         @SdkTestInternalApi
         Builder<T> jitterEnabled(Boolean jitterEnabled) {
             this.jitterEnabled = jitterEnabled;
+            return this;
+        }
+
+        /**
+         * The maximum time to wait for the blocking refresh lock (default 5 seconds). Can be shortened for testing.
+         */
+        @SdkTestInternalApi
+        Builder<T> blockingRefreshMaxWait(Duration blockingRefreshMaxWait) {
+            this.blockingRefreshMaxWait = blockingRefreshMaxWait;
             return this;
         }
 

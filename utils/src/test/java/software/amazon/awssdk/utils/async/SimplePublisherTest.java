@@ -44,9 +44,10 @@ public class SimplePublisherTest {
      * This class has tests that try to break things for a fixed period of time, and then make sure nothing broke.
      * This flag controls how long those tests run. Longer values provider a better guarantee of catching an issue, but
      * increase the build time. 5 seconds seems okay for now, but if a flaky test is found try increasing the duration to make
-     * it reproduce more reliably.
+     * it reproduce more reliably. The dev profile shortens it to 500 ms through {@code awssdk.test.shortDurations}; CI always
+     * runs the full 5 seconds.
      */
-    private static final Duration STOCHASTIC_TEST_DURATION = Duration.ofSeconds(5);
+    private static final Duration STOCHASTIC_TEST_DURATION = TestDurations.select(Duration.ofSeconds(5), Duration.ofMillis(500));
 
     @Test
     public void immediateSuccessWorks() {
