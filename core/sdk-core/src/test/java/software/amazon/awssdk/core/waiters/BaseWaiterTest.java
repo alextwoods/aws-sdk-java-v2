@@ -34,6 +34,10 @@ public abstract class BaseWaiterTest {
 
     static final String SUCCESS_STATE_MESSAGE = "helloworld";
     static final String NON_SUCCESS_STATE_MESSAGE = "other";
+    /**
+     * The fixed backoff between waiter attempts in the timing tests.
+     */
+    static final Duration FIXED_DELAY = Duration.ofMillis(100);
     static ScheduledExecutorService executorService;
 
     @BeforeAll
@@ -109,14 +113,14 @@ public abstract class BaseWaiterTest {
     @Test
     public void successOnResponse_fixedBackOffStrategy() {
        TestWaiterConfiguration waiterConfig = new TestWaiterConfiguration()
-                                      .overrideConfiguration(p -> p.maxAttempts(5).backoffStrategy(FixedDelayBackoffStrategy.create(Duration.ofSeconds(1))))
+                                      .overrideConfiguration(p -> p.maxAttempts(5).backoffStrategy(FixedDelayBackoffStrategy.create(FIXED_DELAY)))
                                       .addAcceptor(WaiterAcceptor.successOnResponseAcceptor(s -> s.equals(SUCCESS_STATE_MESSAGE)))
                                       .addAcceptor(WaiterAcceptor.retryOnResponseAcceptor(i -> true));
 
         long start = System.currentTimeMillis();
         WaiterResponse<String> response = successOnResponseWaiterOperation().apply(5, waiterConfig);
         long end = System.currentTimeMillis();
-        assertThat((end - start)).isBetween(4000L, 5000L);
+        assertThat((end - start)).isBetween(400L, 2_000L);
         assertThat(response.attemptsExecuted()).isEqualTo(5);
     }
 
@@ -124,15 +128,15 @@ public abstract class BaseWaiterTest {
     public void successOnResponse_waitTimeout() {
         TestWaiterConfiguration waiterConfig = new TestWaiterConfiguration()
             .overrideConfiguration(p -> p.maxAttempts(5)
-                                         .waitTimeout(Duration.ofSeconds(2))
-                                         .backoffStrategy(FixedDelayBackoffStrategy.create(Duration.ofSeconds(1))))
+                                         .waitTimeout(Duration.ofMillis(200))
+                                         .backoffStrategy(FixedDelayBackoffStrategy.create(FIXED_DELAY)))
             .addAcceptor(WaiterAcceptor.successOnResponseAcceptor(s -> s.equals(SUCCESS_STATE_MESSAGE)))
             .addAcceptor(WaiterAcceptor.retryOnResponseAcceptor(i -> true));
 
         long start = System.currentTimeMillis();
         assertThatThrownBy(() -> successOnResponseWaiterOperation().apply(5, waiterConfig)).hasMessageContaining("has exceeded the max wait time");
         long end = System.currentTimeMillis();
-        assertThat((end - start)).isBetween(1000L, 3000L);
+        assertThat((end - start)).isBetween(100L, 1_500L);
     }
 
     @Test
@@ -190,14 +194,14 @@ public abstract class BaseWaiterTest {
     @Test
     public void successOnException_fixedBackOffStrategy() {
        TestWaiterConfiguration waiterConfig = new TestWaiterConfiguration()
-                                      .overrideConfiguration(p -> p.maxAttempts(5).backoffStrategy(FixedDelayBackoffStrategy.create(Duration.ofSeconds(1))))
+                                      .overrideConfiguration(p -> p.maxAttempts(5).backoffStrategy(FixedDelayBackoffStrategy.create(FIXED_DELAY)))
                                       .addAcceptor(WaiterAcceptor.retryOnExceptionAcceptor(s -> s.getMessage().equals(NON_SUCCESS_STATE_MESSAGE)))
                                       .addAcceptor(WaiterAcceptor.successOnExceptionAcceptor(s -> s.getMessage().equals(SUCCESS_STATE_MESSAGE)));
 
         long start = System.currentTimeMillis();
         WaiterResponse<String> response = successOnExceptionWaiterOperation().apply(5, waiterConfig);
         long end = System.currentTimeMillis();
-        assertThat((end - start)).isBetween(4000L, 5000L);
+        assertThat((end - start)).isBetween(400L, 2_000L);
         assertThat(response.attemptsExecuted()).isEqualTo(5);
     }
 

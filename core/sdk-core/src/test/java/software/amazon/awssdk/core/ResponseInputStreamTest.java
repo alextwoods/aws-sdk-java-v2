@@ -18,11 +18,13 @@ package software.amazon.awssdk.core;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -30,6 +32,21 @@ import software.amazon.awssdk.http.Abortable;
 import software.amazon.awssdk.http.AbortableInputStream;
 
 class ResponseInputStreamTest {
+
+    /**
+     * The custom timeout used by the tests (production default: 60 seconds).
+     */
+    private static final Duration TIMEOUT = Duration.ofMillis(100);
+
+    /**
+     * How long the "nothing fires" checks wait: 3x {@link #TIMEOUT}.
+     */
+    private static final long QUIET_PERIOD_MILLIS = 300;
+
+    /**
+     * Upper bound for waiting on the timeout to fire.
+     */
+    private static final Duration MAX_WAIT = Duration.ofSeconds(5);
 
     InputStream stream;
     Abortable abortable;
@@ -92,20 +109,19 @@ class ResponseInputStreamTest {
 
     @Test
     void customTimeout_noRead_abortsAfterTimeout() throws Exception {
-        ResponseInputStream<Object> responseInputStream = responseInputStream(Duration.ofSeconds(1));
-        Thread.sleep(2000);
+        ResponseInputStream<Object> responseInputStream = responseInputStream(TIMEOUT);
 
-        verify(abortable).abort();
-        verify(stream).close();
+        verify(abortable, timeout(MAX_WAIT.toMillis())).abort();
+        verify(stream, timeout(MAX_WAIT.toMillis())).close();
         assertThat(responseInputStream.hasTimeoutTask()).isTrue();
-        assertThat(responseInputStream.timeoutTaskDoneOrCancelled()).isTrue();
+        assertThat(eventually(responseInputStream::timeoutTaskDoneOrCancelled)).isTrue();
     }
 
     @Test
     void customTimouet_readBeforeTimeout_cancelsTimeout() throws Exception {
-        ResponseInputStream<Object> responseInputStream = responseInputStream(Duration.ofSeconds(1));
+        ResponseInputStream<Object> responseInputStream = responseInputStream(TIMEOUT);
         responseInputStream.read();
-        Thread.sleep(2000);
+        Thread.sleep(QUIET_PERIOD_MILLIS);
 
         verify(abortable, never()).abort();
         verify(stream).read();
@@ -116,7 +132,7 @@ class ResponseInputStreamTest {
     @Test
     void zeroTimeout_disablesTimeout() throws Exception {
         ResponseInputStream<Object> responseInputStream = responseInputStream(Duration.ZERO);
-        Thread.sleep(2000);
+        Thread.sleep(QUIET_PERIOD_MILLIS);
 
         verify(abortable, never()).abort();
         verify(stream, never()).close();
@@ -126,7 +142,7 @@ class ResponseInputStreamTest {
     @Test
     void negativeTimeout_disablesTimeout() throws Exception {
         ResponseInputStream<Object> responseInputStream = responseInputStream(Duration.ofSeconds(-1));
-        Thread.sleep(2000);
+        Thread.sleep(QUIET_PERIOD_MILLIS);
 
         verify(abortable, never()).abort();
         verify(stream, never()).close();
@@ -135,5 +151,19 @@ class ResponseInputStreamTest {
 
     private ResponseInputStream<Object> responseInputStream(Duration timeout) {
         return new ResponseInputStream<>(new Object(), abortableInputStream, timeout);
+    }
+
+    /**
+     * Wait up to {@link #MAX_WAIT} for {@code condition}; the timeout task finishes shortly after its observable effect.
+     */
+    private static boolean eventually(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + MAX_WAIT.toNanos();
+        while (!condition.getAsBoolean()) {
+            if (System.nanoTime() > deadline) {
+                return false;
+            }
+            Thread.sleep(10);
+        }
+        return true;
     }
 }

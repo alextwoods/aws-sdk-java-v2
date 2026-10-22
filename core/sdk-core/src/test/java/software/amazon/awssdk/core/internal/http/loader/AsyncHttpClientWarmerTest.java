@@ -24,6 +24,7 @@ import static org.mockito.Mockito.when;
 
 import java.net.URI;
 import java.nio.ByteBuffer;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -52,6 +53,12 @@ import software.amazon.awssdk.testutils.LogCaptor;
 class AsyncHttpClientWarmerTest {
 
     private static final URI ENDPOINT = URI.create("https://sts.us-east-1.amazonaws.com/");
+
+    /**
+     * Bound on each warm-up call (5 seconds in production). Only the two timeout tests wait for it; every other stub
+     * completes its future immediately.
+     */
+    private static final Duration WARM_UP_TIMEOUT = Duration.ofMillis(200);
 
     @Test
     void warmAll_whenResponseHasBody_drainsAndClosesIt() {
@@ -179,7 +186,7 @@ class AsyncHttpClientWarmerTest {
     }
 
     private static AsyncHttpClientWarmer warmer(SdkAsyncHttpService... services) {
-        return new AsyncHttpClientWarmer(Arrays.asList(services), () -> ENDPOINT);
+        return new AsyncHttpClientWarmer(Arrays.asList(services), () -> ENDPOINT, WARM_UP_TIMEOUT);
     }
 
     private static Predicate<LogEvent> loggedFromWarmer() {

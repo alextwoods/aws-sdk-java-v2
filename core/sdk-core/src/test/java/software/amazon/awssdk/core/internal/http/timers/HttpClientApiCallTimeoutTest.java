@@ -86,7 +86,7 @@ public class HttpClientApiCallTimeoutTest {
     @Test
     public void successfulResponse_SlowBeforeTransmissionExecutionInterceptor_ThrowsApiCallTimeoutException() {
         ExecutionInterceptor interceptor =
-            new SlowExecutionInterceptor().beforeTransmissionWaitInSeconds(SLOW_REQUEST_HANDLER_TIMEOUT);
+            new SlowExecutionInterceptor().beforeTransmissionWait(SLOW_REQUEST_HANDLER_TIMEOUT);
 
         assertThatThrownBy(() -> requestBuilder().executionContext(withInterceptors(interceptor))
                                                  .execute(noOpSyncResponseHandler()))
@@ -96,7 +96,7 @@ public class HttpClientApiCallTimeoutTest {
     @Test
     public void successfulResponse_SlowAfterResponseExecutionInterceptor_ThrowsApiCallTimeoutException() {
         ExecutionInterceptor interceptor =
-            new SlowExecutionInterceptor().afterTransmissionWaitInSeconds(SLOW_REQUEST_HANDLER_TIMEOUT);
+            new SlowExecutionInterceptor().afterTransmissionWait(SLOW_REQUEST_HANDLER_TIMEOUT);
         assertThatThrownBy(() -> requestBuilder().executionContext(withInterceptors(interceptor))
                                                  .execute(noOpSyncResponseHandler()))
             .isInstanceOf(ApiCallTimeoutException.class);

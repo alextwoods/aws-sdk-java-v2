@@ -19,11 +19,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.nio.ByteBuffer;
 import java.time.Duration;
+import java.util.function.BooleanSupplier;
 import nl.jqno.equalsverifier.EqualsVerifier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +35,21 @@ import org.reactivestreams.Subscription;
 import software.amazon.awssdk.core.SdkResponse;
 
 class ResponsePublisherTest {
+
+    /**
+     * The custom timeout used by the tests (production default: 60 seconds).
+     */
+    private static final Duration TIMEOUT = Duration.ofMillis(100);
+
+    /**
+     * How long the "nothing fires" checks wait: 3x {@link #TIMEOUT}.
+     */
+    private static final long QUIET_PERIOD_MILLIS = 300;
+
+    /**
+     * Upper bound for waiting on the timeout to fire.
+     */
+    private static final Duration MAX_WAIT = Duration.ofSeconds(5);
 
     private SdkResponse response;
     private SdkPublisher<ByteBuffer> publisher;
@@ -47,7 +64,7 @@ class ResponsePublisherTest {
     @Test
     void defaultTimeout_noSubscriptionBeforeTimeout() throws Exception {
         responsePublisher = new ResponsePublisher<>(response, publisher);
-        Thread.sleep(2000);
+        Thread.sleep(QUIET_PERIOD_MILLIS);
 
         verify(publisher, never()).subscribe(any(Subscriber.class));
         assertThat(responsePublisher.hasTimeoutTask()).isTrue();
@@ -56,11 +73,10 @@ class ResponsePublisherTest {
 
     @Test
     void customTimeout_noSubscription_cancelsSubscriptionAfterTimeout() throws Exception {
-        responsePublisher = responsePublisher(Duration.ofSeconds(1));
-        Thread.sleep(2000);
+        responsePublisher = responsePublisher(TIMEOUT);
 
         ArgumentCaptor<Subscriber<ByteBuffer>> subscriberCaptor = ArgumentCaptor.forClass(Subscriber.class);
-        verify(publisher, times(1)).subscribe(subscriberCaptor.capture());
+        verify(publisher, timeout(MAX_WAIT.toMillis()).times(1)).subscribe(subscriberCaptor.capture());
 
         Subscriber<ByteBuffer> cancellingSubscriber = subscriberCaptor.getValue();
         Subscription mockSubscription = mock(Subscription.class);
@@ -69,14 +85,14 @@ class ResponsePublisherTest {
         verify(mockSubscription, times(1)).cancel();
 
         assertThat(responsePublisher.hasTimeoutTask()).isTrue();
-        assertThat(responsePublisher.timeoutTaskDoneOrCancelled()).isTrue();
+        assertThat(eventually(responsePublisher::timeoutTaskDoneOrCancelled)).isTrue();
     }
 
     @Test
     void customTimeout_subscribeBeforeTimeout_cancelsTimeoutTask() throws Exception {
-        responsePublisher = responsePublisher(Duration.ofSeconds(1));
+        responsePublisher = responsePublisher(TIMEOUT);
         responsePublisher.subscribe(new TestSubscriber());
-        Thread.sleep(2000);
+        Thread.sleep(QUIET_PERIOD_MILLIS);
         
         // Verify only one subscription occurred (test subscriber, not timeout cancellation)
         verify(publisher, times(1)).subscribe(any(TestSubscriber.class));
@@ -88,7 +104,7 @@ class ResponsePublisherTest {
     @Test
     void zeroTimeout_disablesTimeout() throws Exception {
         responsePublisher = responsePublisher(Duration.ZERO);
-        Thread.sleep(2000);
+        Thread.sleep(QUIET_PERIOD_MILLIS);
 
         verify(publisher, never()).subscribe(any(Subscriber.class));
         assertThat(responsePublisher.hasTimeoutTask()).isFalse();
@@ -97,7 +113,7 @@ class ResponsePublisherTest {
     @Test
     void negativeTimeout_disablesTimeout() throws Exception {
         responsePublisher = responsePublisher(Duration.ofSeconds(-1));
-        Thread.sleep(2000);
+        Thread.sleep(QUIET_PERIOD_MILLIS);
 
         verify(publisher, never()).subscribe(any(Subscriber.class));
         assertThat(responsePublisher.hasTimeoutTask()).isFalse();
@@ -105,6 +121,20 @@ class ResponsePublisherTest {
 
     private ResponsePublisher<SdkResponse> responsePublisher(Duration timeout) {
         return new ResponsePublisher<>(response, publisher, timeout);
+    }
+
+    /**
+     * Wait up to {@link #MAX_WAIT} for {@code condition}; the timeout task finishes shortly after its observable effect.
+     */
+    private static boolean eventually(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + MAX_WAIT.toNanos();
+        while (!condition.getAsBoolean()) {
+            if (System.nanoTime() > deadline) {
+                return false;
+            }
+            Thread.sleep(10);
+        }
+        return true;
     }
 
     private static class TestSubscriber implements Subscriber<ByteBuffer> {

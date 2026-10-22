@@ -15,6 +15,7 @@
 
 package software.amazon.awssdk.core.internal.http.request;
 
+import java.time.Duration;
 import software.amazon.awssdk.core.interceptor.Context;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.ExecutionInterceptor;
@@ -24,9 +25,9 @@ import software.amazon.awssdk.core.interceptor.ExecutionInterceptor;
  */
 public class SlowExecutionInterceptor implements ExecutionInterceptor {
 
-    private int beforeTransmissionWait;
-    private int afterTransmissionWait;
-    private int onExecutionFailureWait;
+    private Duration beforeTransmissionWait = Duration.ZERO;
+    private Duration afterTransmissionWait = Duration.ZERO;
+    private Duration onExecutionFailureWait = Duration.ZERO;
 
     @Override
     public void beforeTransmission(Context.BeforeTransmission context, ExecutionAttributes executionAttributes) {
@@ -43,10 +44,10 @@ public class SlowExecutionInterceptor implements ExecutionInterceptor {
         wait(onExecutionFailureWait);
     }
 
-    private void wait(int secondsToWait) {
-        if (secondsToWait > 0) {
+    private void wait(Duration timeToWait) {
+        if (!timeToWait.isZero() && !timeToWait.isNegative()) {
             try {
-                Thread.sleep(secondsToWait * 1000);
+                Thread.sleep(timeToWait.toMillis());
             } catch (InterruptedException e) {
                 // Be a good citizen an re-interrupt the current thread
                 Thread.currentThread().interrupt();
@@ -54,17 +55,17 @@ public class SlowExecutionInterceptor implements ExecutionInterceptor {
         }
     }
 
-    public SlowExecutionInterceptor beforeTransmissionWaitInSeconds(int beforeTransmissionWait) {
+    public SlowExecutionInterceptor beforeTransmissionWait(Duration beforeTransmissionWait) {
         this.beforeTransmissionWait = beforeTransmissionWait;
         return this;
     }
 
-    public SlowExecutionInterceptor afterTransmissionWaitInSeconds(int afterTransmissionWait) {
+    public SlowExecutionInterceptor afterTransmissionWait(Duration afterTransmissionWait) {
         this.afterTransmissionWait = afterTransmissionWait;
         return this;
     }
 
-    public SlowExecutionInterceptor onExecutionFailureWaitInSeconds(int onExecutionFailureWait) {
+    public SlowExecutionInterceptor onExecutionFailureWait(Duration onExecutionFailureWait) {
         this.onExecutionFailureWait = onExecutionFailureWait;
         return this;
     }

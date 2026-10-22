@@ -23,8 +23,12 @@ import java.time.Duration;
 public class TimeoutTestConstants {
 
     public static final int TEST_TIMEOUT = 25 * 1000;
-    public static final Duration API_CALL_TIMEOUT = Duration.ofSeconds(1);
-    public static final int SLOW_REQUEST_HANDLER_TIMEOUT = 2;
+    public static final Duration API_CALL_TIMEOUT = Duration.ofMillis(200);
+    /**
+     * How long the slow interceptors wait: {@link #PRECISION_MULTIPLIER} times {@link #API_CALL_TIMEOUT}, so the API call
+     * timeout always fires first.
+     */
+    public static final Duration SLOW_REQUEST_HANDLER_TIMEOUT = Duration.ofSeconds(1);
 
     /**
      * ScheduledThreadPoolExecutor isn't exact and can be delayed occasionally. For tests where we

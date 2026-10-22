@@ -17,6 +17,7 @@ package software.amazon.awssdk.core.internal.http.loader;
 
 import java.net.URI;
 import java.nio.ByteBuffer;
+import java.time.Duration;
 import java.util.Collections;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
@@ -48,15 +49,26 @@ public final class AsyncHttpClientWarmer implements HttpClientWarmer {
 
     private static final Logger log = Logger.loggerFor(AsyncHttpClientWarmer.class);
 
-    private static final long WARM_UP_TIMEOUT_SECONDS = 5;
+    private static final Duration WARM_UP_TIMEOUT = Duration.ofSeconds(5);
 
     private final Iterable<SdkAsyncHttpService> services;
     private final Supplier<URI> endpointProvider;
+    private final Duration warmUpTimeout;
 
     @SdkTestInternalApi
     AsyncHttpClientWarmer(Iterable<SdkAsyncHttpService> services, Supplier<URI> endpointProvider) {
+        this(services, endpointProvider, WARM_UP_TIMEOUT);
+    }
+
+    /**
+     * Like {@link #AsyncHttpClientWarmer(Iterable, Supplier)}, with a custom bound on each warm-up call (5 seconds by
+     * default). Used to shorten the timeout tests.
+     */
+    @SdkTestInternalApi
+    AsyncHttpClientWarmer(Iterable<SdkAsyncHttpService> services, Supplier<URI> endpointProvider, Duration warmUpTimeout) {
         this.services = services;
         this.endpointProvider = endpointProvider;
+        this.warmUpTimeout = warmUpTimeout;
     }
 
     /**
@@ -110,7 +122,7 @@ public final class AsyncHttpClientWarmer implements HttpClientWarmer {
                                                              .requestContentPublisher(new SimpleHttpContentPublisher(httpRequest))
                                                              .responseHandler(new WarmUpResponseHandler())
                                                              .build();
-            client.execute(request).get(WARM_UP_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            client.execute(request).get(warmUpTimeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.debug(() -> "Async HTTP client warm-up call was interrupted (ignored).", e);

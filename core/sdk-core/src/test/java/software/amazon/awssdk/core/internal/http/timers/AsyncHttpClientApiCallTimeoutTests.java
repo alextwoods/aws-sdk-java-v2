@@ -89,7 +89,7 @@ public class AsyncHttpClientApiCallTimeoutTests {
 
         ExecutionInterceptorChain interceptors =
             new ExecutionInterceptorChain(
-                Collections.singletonList(new SlowExecutionInterceptor().onExecutionFailureWaitInSeconds(SLOW_REQUEST_HANDLER_TIMEOUT)));
+                Collections.singletonList(new SlowExecutionInterceptor().onExecutionFailureWait(SLOW_REQUEST_HANDLER_TIMEOUT)));
 
         SdkHttpFullRequest request = generateRequest();
         InterceptorContext interceptorContext =
@@ -120,7 +120,7 @@ public class AsyncHttpClientApiCallTimeoutTests {
     @Test
     public void successfulResponse_SlowBeforeRequestRequestHandler_ThrowsApiCallTimeoutException() {
         ExecutionInterceptor interceptor =
-            new SlowExecutionInterceptor().beforeTransmissionWaitInSeconds(SLOW_REQUEST_HANDLER_TIMEOUT);
+            new SlowExecutionInterceptor().beforeTransmissionWait(SLOW_REQUEST_HANDLER_TIMEOUT);
 
         CompletableFuture future = requestBuilder().executionContext(withInterceptors(interceptor))
                                                    .execute(noOpResponseHandler());

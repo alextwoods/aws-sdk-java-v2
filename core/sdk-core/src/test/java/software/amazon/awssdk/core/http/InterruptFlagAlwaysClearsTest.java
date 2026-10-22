@@ -38,6 +38,7 @@ import software.amazon.awssdk.core.exception.AbortedException;
 import software.amazon.awssdk.core.exception.ApiCallAttemptTimeoutException;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.exception.SdkServiceException;
+import software.amazon.awssdk.core.internal.retry.SdkDefaultRetryStrategy;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.runtime.transform.Marshaller;
 import software.amazon.awssdk.http.ExecutableHttpRequest;
@@ -48,6 +49,7 @@ import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.http.SdkHttpMethod;
 import software.amazon.awssdk.http.SdkHttpResponse;
+import software.amazon.awssdk.retries.api.BackoffStrategy;
 import utils.HttpTestUtils;
 
 @RunWith(MockitoJUnitRunner.class)
@@ -71,6 +73,13 @@ public class InterruptFlagAlwaysClearsTest {
                 .toBuilder()
                 .option(SdkClientOption.SYNC_HTTP_CLIENT, new SleepyHttpClient())
                 .option(SdkClientOption.API_CALL_ATTEMPT_TIMEOUT, SERVICE_LATENCY)
+                // The attempts time out or fail on purpose; real retry backoff between them only adds wall-clock time.
+                .option(SdkClientOption.RETRY_STRATEGY,
+                        SdkDefaultRetryStrategy.defaultRetryStrategy()
+                                               .toBuilder()
+                                               .backoffStrategy(BackoffStrategy.retryImmediately())
+                                               .throttlingBackoffStrategy(BackoffStrategy.retryImmediately())
+                                               .build())
                 .build();
 
         syncHttpClient = new TestClientHandler(clientConfiguration);
