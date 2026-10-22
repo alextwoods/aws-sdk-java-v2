@@ -50,6 +50,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -219,7 +220,8 @@ public abstract class SdkAsyncHttpClientH1TestSuite {
         }
 
         public void shutdown() throws InterruptedException {
-            group.shutdownGracefully().await();
+            // No quiet period: the default 2 s quiet period only delays each test.
+            group.shutdownGracefully(0, 5, TimeUnit.SECONDS).await();
             serverSock.close();
         }
 

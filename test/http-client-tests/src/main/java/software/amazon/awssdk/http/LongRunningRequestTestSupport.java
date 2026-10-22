@@ -33,7 +33,11 @@ import java.util.concurrent.TimeoutException;
  */
 public final class LongRunningRequestTestSupport {
 
-    public static final Duration CONFIGURED_TIMEOUT = Duration.ofSeconds(2);
+    /**
+     * The timeout the clients are configured with; the tests wait for it to fire. Kept at whole seconds because the CRT
+     * clients apply their read/write timeout with second granularity.
+     */
+    public static final Duration CONFIGURED_TIMEOUT = Duration.ofSeconds(1);
     public static final Duration SERVER_DELAY = Duration.ofSeconds(10);
     public static final Duration TIME_BOUND_SAFETY_MARGIN = Duration.ofSeconds(10);
     public static final Duration HANG_DELAY = Duration.ofMinutes(1);
