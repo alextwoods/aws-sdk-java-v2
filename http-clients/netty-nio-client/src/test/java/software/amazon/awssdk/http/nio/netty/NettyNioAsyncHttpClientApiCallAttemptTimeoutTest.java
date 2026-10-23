@@ -15,10 +15,14 @@
 
 package software.amazon.awssdk.http.nio.netty;
 
+import org.junit.ClassRule;
 import software.amazon.awssdk.http.SdkAsyncHttpClientApiCallAttemptTimeoutTestSuite;
 import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
 
 public class NettyNioAsyncHttpClientApiCallAttemptTimeoutTest extends SdkAsyncHttpClientApiCallAttemptTimeoutTestSuite {
+    // Keeps the shared event loop group alive for the class, so the suite's client close() skips its 2 s quiet period.
+    @ClassRule
+    public static final SharedEventLoopGroupKeepAlive EVENT_LOOP_KEEP_ALIVE = new SharedEventLoopGroupKeepAlive();
     @Override
     protected SdkAsyncHttpClient createSdkAsyncHttpClient() {
         return NettyNioAsyncHttpClient.builder().build();
