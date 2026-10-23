@@ -119,12 +119,16 @@ public class MessageTest {
         long SEED = 8912374098123423L;
         TestUtils utils = new TestUtils(SEED);
         Random rand = new Random(SEED);
+        // Random padding is written before each message. Fill one random array up front and write a window of it
+        // from a random start: filling a new random array on every iteration took almost all of this test's time.
+        byte[] paddingSource = new byte[256 * 1024];
+        rand.nextBytes(paddingSource);
         for (int i = 0; i < 10_000; i++) {
-            byte[] padding = new byte[rand.nextInt(128 * 1024)];
-            rand.nextBytes(padding);
+            int paddingLength = rand.nextInt(128 * 1024);
+            int paddingStart = rand.nextInt(128 * 1024);
 
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            baos.write(padding);
+            baos.write(paddingSource, paddingStart, paddingLength);
             Message message = utils.randomMessage();
             message.encode(baos);
 
@@ -134,7 +138,7 @@ public class MessageTest {
             buf.put(baos.toByteArray());
             buf.flip();
 
-            buf.get(padding);
+            buf.position(paddingLength);
             Message decoded = Message.decode(buf);
 
             assertEquals(message, decoded);
