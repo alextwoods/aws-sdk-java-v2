@@ -18,6 +18,7 @@ package software.amazon.awssdk.retries;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.retries.api.AcquireInitialTokenResponse;
 import software.amazon.awssdk.retries.api.RefreshRetryTokenRequest;
@@ -25,7 +26,10 @@ import software.amazon.awssdk.retries.api.RefreshRetryTokenResponse;
 import software.amazon.awssdk.retries.api.RetryStrategy;
 import software.amazon.awssdk.retries.api.RetryToken;
 import software.amazon.awssdk.retries.api.internal.AcquireInitialTokenRequestImpl;
+import software.amazon.awssdk.retries.internal.DefaultAdaptiveRetryStrategy;
 import software.amazon.awssdk.retries.internal.DefaultRetryToken;
+import software.amazon.awssdk.retries.internal.ratelimiter.RateLimiterClock;
+import software.amazon.awssdk.retries.internal.ratelimiter.RateLimiterTokenBucketStore;
 
 /**
  * Tests that {@code AdaptiveRetryStrategy.builder(boolean retries2026Enabled)} selects the correct
@@ -48,10 +52,9 @@ class AdaptiveRetryStrategyV21ConstantsTest {
 
     @Test
     void v21Enabled_throttlingRetry_deducts5Tokens() {
-        RetryStrategy strategy = AdaptiveRetryStrategy.builder(true)
+        RetryStrategy strategy = buildWithAlwaysRefilledRateLimiter(AdaptiveRetryStrategy.builder(true)
             .retryOnException(t -> true)
-            .treatAsThrottling(t -> true)
-            .build();
+            .treatAsThrottling(t -> true));
 
         DefaultRetryToken token = retryOnceBeforeSuccess(strategy, new RuntimeException("throttled"));
         assertThat(token.capacityRemaining()).isEqualTo(BUCKET_CAPACITY - 5);
@@ -70,10 +73,9 @@ class AdaptiveRetryStrategyV21ConstantsTest {
 
     @Test
     void v20_throttlingRetry_deducts5Tokens() {
-        RetryStrategy strategy = AdaptiveRetryStrategy.builder(false)
+        RetryStrategy strategy = buildWithAlwaysRefilledRateLimiter(AdaptiveRetryStrategy.builder(false)
             .retryOnException(t -> true)
-            .treatAsThrottling(t -> true)
-            .build();
+            .treatAsThrottling(t -> true));
 
         DefaultRetryToken token = retryOnceBeforeSuccess(strategy, new RuntimeException("throttled"));
         assertThat(token.capacityRemaining()).isEqualTo(BUCKET_CAPACITY - 5);
@@ -163,6 +165,19 @@ class AdaptiveRetryStrategyV21ConstantsTest {
                                     .failure(new RuntimeException("err"))
                                     .suggestedDelay(suggestedDelay)
                                     .build());
+    }
+
+    /**
+     * A throttling failure turns on the adaptive rate limiter, which then makes the retry wait about 2 seconds of real time for
+     * its bucket to refill. These tests only check the retry token bucket, so give the rate limiter a clock that advances 10
+     * seconds on every read: its bucket is always refilled and the retry does not wait.
+     */
+    private static RetryStrategy buildWithAlwaysRefilledRateLimiter(AdaptiveRetryStrategy.Builder builder) {
+        AtomicLong seconds = new AtomicLong();
+        RateLimiterClock clock = () -> seconds.addAndGet(10);
+        return ((DefaultAdaptiveRetryStrategy.Builder) builder)
+            .rateLimiterTokenBucketStore(RateLimiterTokenBucketStore.builder().clock(clock).build())
+            .build();
     }
 
     /**
