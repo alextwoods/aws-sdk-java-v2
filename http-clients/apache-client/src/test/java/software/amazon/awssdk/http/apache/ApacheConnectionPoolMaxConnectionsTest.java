@@ -26,6 +26,9 @@ public class ApacheConnectionPoolMaxConnectionsTest extends SdkHttpClientConnect
     protected SdkHttpClient createSdkHttpClient(int maxConnections, Duration connectionTimeout) {
         return ApacheHttpClient.builder()
                                .connectionTimeout(connectionTimeout)
+                               // The suite expects the pool to give up after connectionTimeout; without this the client waits
+                               // for the 10 second default connection acquisition timeout.
+                               .connectionAcquisitionTimeout(connectionTimeout)
                                .maxConnections(maxConnections)
                                .build();
     }
