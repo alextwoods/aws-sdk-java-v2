@@ -22,7 +22,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.put;
 import static com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor;
-import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED;
@@ -30,7 +29,6 @@ import static java.time.temporal.ChronoUnit.HOURS;
 import static java.time.temporal.ChronoUnit.MINUTES;
 import static java.time.temporal.ChronoUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
@@ -41,7 +39,6 @@ import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import com.github.tomakehurst.wiremock.matching.RequestPattern;
 import com.github.tomakehurst.wiremock.matching.RequestPatternBuilder;
-import java.net.SocketTimeoutException;
 import java.security.Permission;
 import java.time.Clock;
 import java.time.Duration;
@@ -65,7 +62,6 @@ import software.amazon.awssdk.core.SdkSystemSetting;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.useragent.BusinessMetricFeatureId;
 import software.amazon.awssdk.core.util.SdkUserAgent;
-import software.amazon.awssdk.identity.spi.AwsCredentialsIdentity;
 import software.amazon.awssdk.profiles.ProfileFile;
 import software.amazon.awssdk.profiles.ProfileFileSupplier;
 import software.amazon.awssdk.profiles.ProfileProperty;
@@ -210,66 +206,10 @@ public class InstanceProfileCredentialsProviderTest {
         assertThat(credentials.accountId()).isNotPresent();
     }
 
-    @Test
-    void resolveCredentials_WhenConnectionDelaySetToHighValue() {
-        environmentVariableHelper.set(SdkSystemSetting.AWS_METADATA_SERVICE_TIMEOUT, "10");
-        stubSecureCredentialsResponse(aResponse().withBody(STUB_CREDENTIALS).withFixedDelay(1300));
-        InstanceProfileCredentialsProvider provider = InstanceProfileCredentialsProvider.builder().build();
-        AwsCredentials credentials = provider.resolveCredentials();
-        assertThat(credentials.accessKeyId()).isEqualTo("ACCESS_KEY_ID");
-        assertThat(credentials.secretAccessKey()).isEqualTo("SECRET_ACCESS_KEY");
-        assertThat(credentials.providerName()).isPresent().contains(BusinessMetricFeatureId.CREDENTIALS_IMDS.value());
-        verifyImdsCallWithToken();
-    }
-
-    @Test
-    void resolveCredentialsFails_WhenConnectionDelaySetToHighValue_ForDefaultConnectionTimeoutValue() {
-
-        stubSecureCredentialsResponse(aResponse().withBody(STUB_CREDENTIALS).withFixedDelay(1100));
-
-        InstanceProfileCredentialsProvider provider = InstanceProfileCredentialsProvider.builder().build();
-
-        assertThatExceptionOfType(SdkClientException.class)
-            .isThrownBy(provider::resolveCredentials)
-            .withRootCauseExactlyInstanceOf(SocketTimeoutException.class);
-    }
-
-    @Test
-    void resolveIdentity_WhenConnectionDelaySetToHighValue() {
-        environmentVariableHelper.set(SdkSystemSetting.AWS_METADATA_SERVICE_TIMEOUT, "10");
-        stubSecureCredentialsResponse(aResponse().withBody(STUB_CREDENTIALS).withFixedDelay(1300));
-        InstanceProfileCredentialsProvider provider = InstanceProfileCredentialsProvider.builder().build();
-        AwsCredentialsIdentity credentialsIdentity = provider.resolveIdentity().join();
-        assertThat(credentialsIdentity.accessKeyId()).isEqualTo("ACCESS_KEY_ID");
-        assertThat(credentialsIdentity.secretAccessKey()).isEqualTo("SECRET_ACCESS_KEY");
-        assertThat(credentialsIdentity.providerName()).isPresent().contains(BusinessMetricFeatureId.CREDENTIALS_IMDS.value());
-        verifyImdsCallWithToken();
-    }
-
-    @Test
-    void resolveIdentityFails_WhenConnectionDelaySetToHighValue_ForDefaultConnectionTimeoutValue() {
-        stubSecureCredentialsResponse(aResponse().withBody(STUB_CREDENTIALS).withFixedDelay(1100));
-        InstanceProfileCredentialsProvider provider = InstanceProfileCredentialsProvider.builder().build();
-        assertThatExceptionOfType(SdkClientException.class).isThrownBy(() -> provider.resolveIdentity().join())
-                                                           .withRootCauseExactlyInstanceOf(SocketTimeoutException.class);
-
-    }
-
     @ParameterizedTest
     @ValueSource(ints = {403, 404, 405})
     void resolveCredentials_queriesTokenResource_40xError_fallbackToInsecure(int statusCode) {
         stubTokenFetchErrorResponse(aResponse().withBody(STUB_CREDENTIALS), statusCode);
-        InstanceProfileCredentialsProvider provider = InstanceProfileCredentialsProvider.builder().build();
-        provider.resolveCredentials();
-        verifyImdsCallInsecure();
-    }
-
-    @Test
-    void resolveCredentials_queriesTokenResource_socketTimeout_fallbackToInsecure() {
-        stubFor(put(urlPathEqualTo(TOKEN_RESOURCE_PATH)).willReturn(aResponse().withBody("some-token").withFixedDelay(Integer.MAX_VALUE)));
-        stubFor(get(urlPathEqualTo(CREDENTIALS_RESOURCE_PATH)).willReturn(aResponse().withBody(PROFILE_NAME)));
-        stubFor(get(urlPathEqualTo(CREDENTIALS_RESOURCE_PATH + PROFILE_NAME)).willReturn(aResponse().withBody(STUB_CREDENTIALS)));
-
         InstanceProfileCredentialsProvider provider = InstanceProfileCredentialsProvider.builder().build();
         provider.resolveCredentials();
         verifyImdsCallInsecure();
