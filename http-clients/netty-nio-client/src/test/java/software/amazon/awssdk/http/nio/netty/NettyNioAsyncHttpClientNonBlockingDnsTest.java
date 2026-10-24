@@ -64,10 +64,13 @@ public class NettyNioAsyncHttpClientNonBlockingDnsTest {
                                                                                 AttributeMap.builder()
                                                                                             .put(SdkHttpConfigurationOption.TRUST_ALL_CERTIFICATES, true)
                                                                                             .build());
+    // Bind to 127.0.0.1, not 0.0.0.0: on macOS a 0.0.0.0 bind can share its port with another process's 127.0.0.1 listener,
+    // which then receives the requests sent to localhost.
     @Rule
     public WireMockRule mockServer = new WireMockRule(wireMockConfig()
                                                           .dynamicPort()
                                                           .dynamicHttpsPort()
+                                                          .bindAddress("127.0.0.1")
                                                           .networkTrafficListener(wiremockTrafficListener));
 
     @Before
