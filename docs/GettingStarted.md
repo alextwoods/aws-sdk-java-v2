@@ -69,6 +69,9 @@ japicmp, Javadoc, and JaCoCo. CI still runs all of these, so run
 `mvn clean verify -pl :<module>` (the default profile) as the final check
 before you open a pull request.
 
+The profile also sets the `awssdk.test.shortDurations` system property (see
+[Shorter load and soak tests](#shorter-load-and-soak-tests-awssdktestshortdurations)).
+
 Leaving out `clean` lets Checkstyle and the compiler reuse earlier work. Run
 `clean` after changing the code generator or a service model: the generator
 refuses to overwrite a generated file from an earlier build when its content
@@ -79,6 +82,26 @@ run the same command with a warm JVM: `mvnd verify -pl :<module> -P dev`.
 
 See [Building and Testing](guidelines/building-and-testing.md) for changing an
 upstream module, changing the code generator, and working in several checkouts.
+
+#### Shorter load and soak tests (`awssdk.test.shortDurations`)
+The root POM passes `awssdk.test.shortDurations` to every surefire fork. It is
+`false` by default and `true` only in the `dev` profile. Tests read it through
+`TestDurations.select(fullLength, shortened)` (in `test-utils`) and run a
+shorter soak, load, or convergence window when it is `true`. For example,
+`SimplePublisherTest` soaks for 500 ms instead of 5 s.
+
+CI does not use the `dev` profile, so it always runs these tests at full
+length. Add `-Dawssdk.test.shortDurations=true` to another build to get the
+short values there. Because Maven always sets the property, the
+`AWSSDK_TEST_SHORT_DURATIONS` environment variable has no effect in a Maven
+build.
+
+Only use `TestDurations` for tests whose duration or volume is the point of the
+test (load, soak, and rate-convergence tests), and keep every assertion
+meaningful at the shorter value. Do not use it to hide sleeps, retry backoff,
+or long timeouts. Fix those tests instead (wait on the actual condition, use
+`BackoffStrategy.retryImmediately()`, configure a shorter timeout), so they are
+fast in CI as well.
 
 ### Testing
 #### Unit Tests

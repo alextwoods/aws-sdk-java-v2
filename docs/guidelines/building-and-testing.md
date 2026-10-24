@@ -18,6 +18,9 @@ verify a change with the smallest build that covers it. CI still builds and test
 | Final check before opening or updating a PR (every check CI runs, for the modules you touched) | `mvn clean verify -pl :<module1>,:<module2>` (add `-T 1C` for several modules) |
 | Work in several checkouts or worktrees at once | Add `-Dmaven.repo.local=<path>` to every command (see Gotchas) |
 
+`-P dev` also sets `awssdk.test.shortDurations=true`, which shortens a few soak and load tests. CI runs them at
+full length.
+
 ## Rules
 
 1. Run the dependency build only for a first build, after pulling or switching branches, or after changing a
@@ -44,7 +47,7 @@ verify a change with the smallest build that covers it. CI still builds and test
   Find failures with `grep -E '^\[ERROR\]|<<< (FAILURE|ERROR)' /tmp/build-<module>.log`. Per-class results are in
   `target/surefire-reports/` under the module's directory.
 - Run builds in the foreground with a timeout of about twice the expected time. Expected times with `-P dev`:
-  sdk-core 30 s, s3 90 s, codegen-generated-classes-test 155 s. With the default profile: s3 about 4 minutes,
+  sdk-core 15 s, s3 90 s, codegen-generated-classes-test 155 s. With the default profile: s3 about 4 minutes,
   codegen-generated-classes-test about 8 minutes. These times are from a 14-core laptop; on 8 vCPUs, allow about
   twice as long. Do not poll a background build every minute.
 - Re-run only what failed: fix it, re-run the failing class with `-Dtest`, then the module with `-P dev`, and run

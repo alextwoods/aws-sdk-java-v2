@@ -167,6 +167,13 @@ mvn install -pl :dynamodb-enhanced -am -P quick -T 1C -Dmaven.test.skip=true
 mvn verify -pl :dynamodb-enhanced -P dev
 ```
 
+The `dev` profile also sets `awssdk.test.shortDurations=true`, which shortens
+the few load and soak tests that read it through `TestDurations`. CI runs them
+at full length. Only use `TestDurations` in tests whose duration is the point
+of the test; a test that is slow because of sleeps, backoff, or timeouts should
+be fixed instead. See
+[Shorter load and soak tests](docs/GettingStarted.md#shorter-load-and-soak-tests-awssdktestshortdurations).
+
 Before opening the PR, run every CI check for the modules you changed:
 
 ```sh
