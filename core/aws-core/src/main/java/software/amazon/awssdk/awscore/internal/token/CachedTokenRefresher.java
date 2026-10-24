@@ -15,11 +15,13 @@
 
 package software.amazon.awssdk.awscore.internal.token;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import software.amazon.awssdk.annotations.SdkInternalApi;
+import software.amazon.awssdk.annotations.SdkTestInternalApi;
 import software.amazon.awssdk.annotations.ThreadSafe;
 import software.amazon.awssdk.auth.token.credentials.SdkToken;
 import software.amazon.awssdk.core.exception.SdkException;
@@ -44,6 +46,7 @@ public final class CachedTokenRefresher<TokenT extends SdkToken> implements Toke
     private final Duration prefetchDuration;
     private final Function<SdkException, TokenT> exceptionHandler;
     private final CachedSupplier<TokenT> tokenCacheSupplier;
+    private final Clock clock;
 
     private CachedTokenRefresher(Builder builder) {
         Validate.paramNotNull(builder.tokenRetriever, "tokenRetriever");
@@ -54,8 +57,10 @@ public final class CachedTokenRefresher<TokenT extends SdkToken> implements Toke
         };
         this.exceptionHandler = builder.exceptionHandler == null ? defaultExceptionHandler : builder.exceptionHandler;
         this.tokenRetriever = builder.tokenRetriever;
+        this.clock = builder.clock;
         CachedSupplier.Builder<TokenT> cachedBuilder = CachedSupplier.builder(this::refreshResult)
-                                                                     .cachedValueName("SsoOidcTokenProvider()");
+                                                                     .cachedValueName("SsoOidcTokenProvider()")
+                                                                     .clock(clock);
         if (builder.asyncRefreshEnabled) {
             cachedBuilder.prefetchStrategy(new NonBlocking(THREAD_CLASS_NAME));
         }
@@ -91,7 +96,7 @@ public final class CachedTokenRefresher<TokenT extends SdkToken> implements Toke
 
         Instant staleTime = tokenT.expirationTime().isPresent()
                             ? tokenT.expirationTime().get().minus(staleDuration)
-                            : Instant.now();
+                            : clock.instant();
 
         Instant prefetchTime = tokenT.expirationTime().isPresent()
                                ? tokenT.expirationTime().get().minus(prefetchDuration)
@@ -112,6 +117,7 @@ public final class CachedTokenRefresher<TokenT extends SdkToken> implements Toke
         private Duration prefetchDuration;
         private Supplier<TokenT> tokenRetriever;
         private Boolean asyncRefreshEnabled = false;
+        private Clock clock = Clock.systemUTC();
 
         /**
          * @param tokenRetriever Supplier to retrieve the token from its respective sources.
@@ -161,6 +167,16 @@ public final class CachedTokenRefresher<TokenT extends SdkToken> implements Toke
          */
         public Builder exceptionHandler(Function<SdkException, TokenT> exceptionHandler) {
             this.exceptionHandler = exceptionHandler;
+            return this;
+        }
+
+        /**
+         * Configure the clock used to compute stale times and passed to the underlying {@link CachedSupplier}. Defaults to
+         * {@link Clock#systemUTC()}. Adjustable for testing.
+         */
+        @SdkTestInternalApi
+        Builder clock(Clock clock) {
+            this.clock = clock;
             return this;
         }
 

@@ -23,8 +23,11 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -154,6 +157,7 @@ public class CachedTokenRefresherTest {
     public void prefetchToken_whenTokenNotStale_and_withinPrefetchTime() throws InterruptedException {
         Supplier<TestToken> mockCache = mock(Supplier.class);
         Instant startInstance = Instant.now();
+        AdjustableClock clock = new AdjustableClock(startInstance);
 
         TestToken firstToken =
             TestToken.builder().token("firstToken").expirationDate(startInstance.plusSeconds(1)).build();
@@ -175,31 +179,34 @@ public class CachedTokenRefresherTest {
                                                                         .staleDuration(Duration.ofMillis(1000))
                                                                         .tokenRetriever(mockCache)
                                                                         .prefetchTime(Duration.ofMillis(1500))
+                                                                        .clock(clock)
                                                                         .build();
 
         // Sleep is invoked to make sure executor executes refresh in initializeCachedSupplier() in NonBlocking CachedSupplier.PrefetchStrategy
-        // (a build-time fetch would start right away). The later 1 s sleeps cannot be shortened: every token below is
-        // already stale when fetched, so CachedSupplier's STRICT behavior caches it for exactly 1 second.
+        // (a build-time fetch would start right away).
         Thread.sleep(200);
         verify(mockCache, times(0)).get();
         SdkToken firstRetrieved = cachedTokenRefresher.refreshIfStaleAndFetch();
         assertThat(firstRetrieved).isEqualTo(firstToken);
 
-        Thread.sleep(1000);
-        // Sleep to make sure the Async prefetch thread is picked up
+        // Every token below except the fourth is already stale when fetched, so CachedSupplier's STRICT behavior caches it
+        // for exactly 1 second. Advancing the test clock by 1 second replaces sleeping for that second.
+        // The verify(times(n)) checks below run right after the clock advance, with no real-time wait. Only the
+        // synchronous refreshes call the retriever here: NonBlocking schedules no background refresh for the first three
+        // tokens (their prefetch time is already past in real time) and schedules the fourth token's ~6000 s out. A
+        // prefetch started by any call would run at once, and the final 300 ms wait and verify(times(4)) would count it.
+        clock.advance(Duration.ofSeconds(1));
         verify(mockCache, times(1)).get();
         SdkToken secondRetrieved = cachedTokenRefresher.refreshIfStaleAndFetch();
         // Note that since the token has already been prefetched mockCache.get() is not called again thus it is secondToken.
         assertThat(secondRetrieved).isEqualTo(secondToken);
 
-        Thread.sleep(1000);
-        // Sleep to make sure the Async prefetch thread is picked up
+        clock.advance(Duration.ofSeconds(1));
         verify(mockCache, times(2)).get();
         SdkToken thirdRetrievedToken = cachedTokenRefresher.refreshIfStaleAndFetch();
         assertThat(thirdRetrievedToken).isEqualTo(thirdToken);
 
-        // Sleep to make sure the Async prefetch thread is picked up
-        Thread.sleep(1000);
+        clock.advance(Duration.ofSeconds(1));
         verify(mockCache, times(3)).get();
         SdkToken fourthRetrievedToken = cachedTokenRefresher.refreshIfStaleAndFetch();
         assertThat(fourthRetrievedToken).isEqualTo(fourthToken);
@@ -215,7 +222,7 @@ public class CachedTokenRefresherTest {
     }
 
     @Test
-    public void refreshEveryTime_when_ExpirationDateDoesNotExist() throws InterruptedException {
+    public void refreshEveryTime_when_ExpirationDateDoesNotExist() {
 
         Supplier<TestToken> supplier = mock(Supplier.class);
 
@@ -224,11 +231,13 @@ public class CachedTokenRefresherTest {
         when(supplier.get()).thenReturn(token1).thenReturn(token2);
 
 
-        CachedTokenRefresher tokenRefresher = tokenRefresherBuilder().tokenRetriever(supplier).build();
+        AdjustableClock clock = new AdjustableClock(Instant.now());
+        CachedTokenRefresher tokenRefresher = tokenRefresherBuilder().tokenRetriever(supplier).clock(clock).build();
 
         SdkToken firstRefreshToken = tokenRefresher.refreshIfStaleAndFetch();
         assertThat(firstRefreshToken).isEqualTo(token1);
-        Thread.sleep(1000);
+        // A token without an expiration is stale right away; CachedSupplier's STRICT behavior then caches it for 1 second.
+        clock.advance(Duration.ofSeconds(1));
         SdkToken secondRefreshToken = tokenRefresher.refreshIfStaleAndFetch();
         assertThat(secondRefreshToken).isEqualTo(token2);
     }
@@ -240,5 +249,32 @@ public class CachedTokenRefresherTest {
     private TestToken.Builder getTestTokenBuilder() {
         return TestToken.builder().token("sampleToken")
                         .start_url("start_url");
+    }
+
+    private static final class AdjustableClock extends Clock {
+        private volatile Instant time;
+
+        private AdjustableClock(Instant time) {
+            this.time = time;
+        }
+
+        void advance(Duration duration) {
+            time = time.plus(duration);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Instant instant() {
+            return time;
+        }
     }
 }
