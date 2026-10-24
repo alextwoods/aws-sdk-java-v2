@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atMost;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -186,11 +187,8 @@ class ReceiveQueueBufferTest {
         future1.get(1, TimeUnit.SECONDS);
         future2.get(1, TimeUnit.SECONDS);
 
-        // Small sleep just to make sure any scheduled task completes
-        Thread.sleep(300);
-
-        // Verify that two batches were spawned
-        verify(sqsClient, atLeast(2)).receiveMessage(any(ReceiveMessageRequest.class));
+        // Verify that two batches were spawned, waiting for any scheduled task to complete
+        verify(sqsClient, timeout(1_000).atLeast(2)).receiveMessage(any(ReceiveMessageRequest.class));
     }
 
     @Test
@@ -436,7 +434,7 @@ class ReceiveQueueBufferTest {
         receiveQueueBuffer.receiveMessage(successFuture, 2);
 
         // Making sure the response is received so that we have unpicked messages for which visibility time needs to be updated
-        Thread.sleep(1000);
+        successFuture.get(1, TimeUnit.SECONDS);
 
         try (LogCaptor logCaptor = LogCaptor.create(Level.DEBUG)) {
             // Shutdown the receiveQueueBuffer to trigger the visibility timeout errors

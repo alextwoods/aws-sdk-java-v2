@@ -168,11 +168,10 @@ class RequestBatchManagerTest {
                                      .mapToObj(i -> String.format("testRequest%d:%d", i, i))
                                      .collect(Collectors.toList());
 
-        // Create mock responses for all keys
-        keys.forEach(key ->
-                         when(mockClient.sendBatchAsync(any(), eq(key)))
-                             .thenReturn(CompletableFuture.completedFuture(batchedResponse(2, key)))
-        );
+        // Create mock responses for all batch keys. One answer instead of 10000 stubs: Mockito checks every earlier
+        // stubbing on each when(...) call, so per-key stubbing cost several seconds.
+        when(mockClient.sendBatchAsync(any(), anyString()))
+            .thenAnswer(invocation -> CompletableFuture.completedFuture(batchedResponse(2, invocation.getArgument(1))));
 
         SampleBatchManager batchManager = new SampleBatchManager(
             BatchOverrideConfiguration.builder()

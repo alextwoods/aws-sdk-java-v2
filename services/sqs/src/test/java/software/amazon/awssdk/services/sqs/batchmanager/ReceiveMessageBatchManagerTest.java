@@ -20,8 +20,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentCaptor.forClass;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.atLeast;
-import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -88,7 +89,6 @@ class ReceiveMessageBatchManagerTest {
 
             CompletableFuture<ReceiveMessageResponse> result = receiveMessageBatchManager.batchRequest(request);
             result.get(2, TimeUnit.SECONDS);
-            Thread.sleep(500);
 
             ArgumentCaptor<ReceiveMessageRequest> requestCaptor = forClass(ReceiveMessageRequest.class);
 
@@ -105,7 +105,7 @@ class ReceiveMessageBatchManagerTest {
     }
 
     private void verifyBatchManagerUsed(ArgumentCaptor<ReceiveMessageRequest> requestCaptor) {
-        verify(sqsClient, atLeast(1)).receiveMessage(requestCaptor.capture());
+        verify(sqsClient, timeout(2_000).atLeast(1)).receiveMessage(requestCaptor.capture());
         assertEquals(ResponseBatchConfiguration.MAX_DONE_RECEIVE_BATCHES_DEFAULT,
                      requestCaptor.getValue().maxNumberOfMessages());
     }
@@ -114,7 +114,9 @@ class ReceiveMessageBatchManagerTest {
                                            ArgumentCaptor<ReceiveMessageRequest> requestCaptor,
                                            LogCaptor logCaptor,
                                            String inEligibleReason) {
-        verify(sqsClient, times(1)).receiveMessage(requestCaptor.capture());
+        // When batching is skipped, batchRequest forwards the request to sqsClient.receiveMessage once and must not
+        // start a background receive. Watch for 500 ms (the window the removed sleep gave) that no second call arrives.
+        verify(sqsClient, after(500).times(1)).receiveMessage(requestCaptor.capture());
         assertEquals(request.maxNumberOfMessages(), requestCaptor.getValue().maxNumberOfMessages());
         assertEquals(request.visibilityTimeout(), requestCaptor.getValue().visibilityTimeout());
         assertThat(logCaptor.loggedEvents())
