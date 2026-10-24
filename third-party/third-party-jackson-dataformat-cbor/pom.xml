@@ -109,6 +109,12 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- Keep the previous shaded jar when its content is unchanged (configured in third-party/pom.xml).
+                 Must come after maven-shade-plugin. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+            </plugin>
 
             <!-- Ensure that IntelliJ loads the shaded jar -->
             <plugin>
