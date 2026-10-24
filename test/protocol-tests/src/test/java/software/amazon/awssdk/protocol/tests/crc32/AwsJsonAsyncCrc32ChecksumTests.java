@@ -42,9 +42,12 @@ import software.amazon.awssdk.services.protocoljsonrpccustomized.model.SimpleRes
 import software.amazon.awssdk.utils.builder.SdkBuilder;
 
 public class AwsJsonAsyncCrc32ChecksumTests {
+    // Bind to 127.0.0.1, not 0.0.0.0: on macOS a 0.0.0.0 bind can share its port with another process's 127.0.0.1 listener,
+    // which then receives the requests sent to localhost.
     @Rule
     public WireMockRule mockServer = new WireMockRule(WireMockConfiguration.wireMockConfig()
                                                                            .port(0)
+                                                                           .bindAddress("127.0.0.1")
                                                                            .fileSource(new SingleRootFileSource
                                                                                            ("src/test/resources")));
 

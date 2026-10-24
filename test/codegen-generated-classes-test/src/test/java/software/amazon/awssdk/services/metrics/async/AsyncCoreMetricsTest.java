@@ -15,6 +15,7 @@
 
 package software.amazon.awssdk.services.metrics.async;
 
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -54,8 +55,10 @@ public class AsyncCoreMetricsTest extends BaseAsyncCoreMetricsTest {
     @Mock
     private MetricPublisher mockPublisher;
 
+    // Bind to 127.0.0.1, not 0.0.0.0: on macOS a 0.0.0.0 bind can share its port with another process's 127.0.0.1 listener,
+    // which then receives the requests sent to localhost.
     @Rule
-    public WireMockRule wireMock = new WireMockRule(0);
+    public WireMockRule wireMock = new WireMockRule(wireMockConfig().dynamicPort().bindAddress("127.0.0.1"));
 
     private ProtocolRestJsonAsyncClient client;
 

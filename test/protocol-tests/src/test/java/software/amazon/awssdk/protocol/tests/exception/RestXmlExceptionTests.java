@@ -19,6 +19,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.assertEquals;
 import static software.amazon.awssdk.protocol.tests.util.exception.ExceptionTestUtils.stub404Response;
@@ -46,8 +47,10 @@ public class RestXmlExceptionTests {
 
     private static final String ALL_TYPES_PATH = "/2016-03-11/allTypes";
 
+    // Bind to 127.0.0.1, not 0.0.0.0: on macOS a 0.0.0.0 bind can share its port with another process's 127.0.0.1 listener,
+    // which then receives the requests sent to localhost.
     @Rule
-    public WireMockRule wireMock = new WireMockRule(0);
+    public WireMockRule wireMock = new WireMockRule(wireMockConfig().dynamicPort().bindAddress("127.0.0.1"));
 
     private ProtocolRestXmlClient client;
 

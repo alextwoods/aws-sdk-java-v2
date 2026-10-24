@@ -34,8 +34,9 @@ import java.util.List;
  */
 public final class WireMockUtils {
 
-    // Use 0 to dynamically assign an available port.
-    private static final WireMockServer WIRE_MOCK = new WireMockServer(wireMockConfig().port(0));
+    // Use 0 to dynamically assign an available port. Bind to 127.0.0.1, not 0.0.0.0: on macOS a 0.0.0.0 bind can share
+    // its port with another process's 127.0.0.1 listener, which then receives the requests sent to localhost.
+    private static final WireMockServer WIRE_MOCK = new WireMockServer(wireMockConfig().port(0).bindAddress("127.0.0.1"));
 
     private WireMockUtils() {
     }
