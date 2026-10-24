@@ -119,7 +119,7 @@ class StsWebIdentityTokenCredentialProviderTest {
     void customPrefetchTime_actuallyTriggersRefreshEarly() throws InterruptedException {
         Mockito.reset(stsClient);
 
-        Instant tokenExpiration = Instant.now().plusSeconds(5);
+        Instant tokenExpiration = Instant.now().plusSeconds(3);
         Duration customPrefetchTime = Duration.ofSeconds(2);
         Duration customStaleTime = Duration.ofSeconds(1);
 
@@ -166,9 +166,13 @@ class StsWebIdentityTokenCredentialProviderTest {
             provider.resolveCredentials();
             Mockito.verify(stsClient, Mockito.times(1)).assumeRoleWithWebIdentity(Mockito.any(AssumeRoleWithWebIdentityRequest.class));
 
-            // Wait 5 seconds to ensure prefetch completes
-            Thread.sleep(5_000);
-            Mockito.verify(stsClient, Mockito.times(2)).assumeRoleWithWebIdentity(Mockito.any(AssumeRoleWithWebIdentityRequest.class));
+            // Wait up to 5 seconds for the prefetch (prefetch time + the 1 second background refresh delay) to complete
+            Mockito.verify(stsClient, Mockito.timeout(5_000).times(2))
+                   .assumeRoleWithWebIdentity(Mockito.any(AssumeRoleWithWebIdentityRequest.class));
+            // Then check for 1 more second that the prefetch did not trigger another call. The second credentials expire
+            // 8 s after setup, so their background refresh is not due until about 7 s.
+            Mockito.verify(stsClient, Mockito.after(1_000).times(2))
+                   .assumeRoleWithWebIdentity(Mockito.any(AssumeRoleWithWebIdentityRequest.class));
 
         } finally {
             provider.close();
