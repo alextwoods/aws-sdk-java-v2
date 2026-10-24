@@ -42,7 +42,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -51,15 +50,15 @@ import software.amazon.awssdk.awscore.client.builder.AwsDefaultClientBuilder;
 import software.amazon.awssdk.awscore.retry.AwsRetryStrategy;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.retries.AdaptiveRetryStrategy;
-import software.amazon.awssdk.services.json.JsonAsyncClient;
-import software.amazon.awssdk.services.json.JsonAsyncClientBuilder;
-import software.amazon.awssdk.services.json.JsonClient;
-import software.amazon.awssdk.services.json.JsonClientBuilder;
 
 /**
  * End-to-end testing for testing the correctness of the rate limiting implementation of the adaptive retry strategy.
+ * <p>
+ * The sync and async scenarios live in separate subclasses ({@link AdaptiveRetryRateLimitingSyncTest},
+ * {@link AdaptiveRetryRateLimitingAsyncTest}) so that parallel test forks can run the two long scenarios at the same time.
+ * The static state below is shared by the subclasses when they run in the same JVM, so each scenario resets it first.
  */
-class AdaptiveRetryRateLimitingTest {
+abstract class BaseAdaptiveRetryRateLimitingTest {
     private static final AtomicLong eventCount = new AtomicLong(0L);
 
     private static final int throttleTps = 20;
@@ -80,43 +79,7 @@ class AdaptiveRetryRateLimitingTest {
                                                                      .extensions(new ThrottlingTransformer()))
                                                    .build();
 
-    @Test
-    void staticServerThrottling_sync() throws Exception {
-        JsonClientBuilder builder = JsonClient.builder();
-        configure(builder);
-        JsonClient client = builder.build();
-
-        Callable<Void> c = () -> {
-            client.allType(r -> {});
-            return null;
-        };
-
-        try {
-            testStaticServerThrottling(c);
-        } finally {
-            client.close();
-        }
-    }
-
-    @Test
-    void staticServerThrottling_async() throws Exception {
-        JsonAsyncClientBuilder builder = JsonAsyncClient.builder();
-        configure(builder);
-        JsonAsyncClient client = builder.build();
-
-        Callable<Void> c = () -> {
-            client.allType(r -> {}).join();
-            return null;
-        };
-
-        try {
-            testStaticServerThrottling(c);
-        } finally {
-            client.close();
-        }
-    }
-
-    private void configure(AwsClientBuilder<?, ?> builder) {
+    void configure(AwsClientBuilder<?, ?> builder) {
         AdaptiveRetryStrategy adaptiveRetryStrategy = AwsRetryStrategy.adaptiveRetryStrategy(true);
 
         builder.endpointOverride(URI.create(wm.baseUrl()))
@@ -132,6 +95,9 @@ class AdaptiveRetryRateLimitingTest {
      * this within an acceptable margin.
      */
     void testStaticServerThrottling(Callable<?> operationInvoker) throws Exception {
+        // A scenario from another subclass may have run earlier in the same JVM.
+        eventCount.set(0L);
+        throttler.reset();
 
         wm.stubFor(any(anyUrl()).willReturn(aResponse().withTransformers("throttling")));
 
@@ -212,6 +178,10 @@ class AdaptiveRetryRateLimitingTest {
             }
             hits.addLast(now);
             return true;
+        }
+
+        synchronized void reset() {
+            hits.clear();
         }
     }
 
