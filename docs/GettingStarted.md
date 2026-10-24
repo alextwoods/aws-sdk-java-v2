@@ -69,10 +69,16 @@ japicmp, Javadoc, and JaCoCo. CI still runs all of these, so run
 `mvn clean verify -pl :<module>` (the default profile) as the final check
 before you open a pull request.
 
-Leaving out `clean` lets Checkstyle and the compiler reuse earlier work. Run
-`clean` after changing the code generator or a service model: the generator
-refuses to overwrite a generated file from an earlier build when its content
-changes ("Attempted to clobber existing file").
+Leaving out `clean` lets Checkstyle and the compiler reuse earlier work.
+Service code generation detects changes to service models, customizations and
+the code generator, and regenerates without `clean`. Add
+`-Dcodegen.forceGenerate=true` to force it. Run `clean` in `core/regions` or
+`core/aws-core` after changing `codegen-lite` or its inputs (for example
+`partitions.json`): that generator still refuses to overwrite a generated file
+whose content changes ("Attempted to clobber existing file"). Building a branch
+whose code generator has no up-to-date check (its codegen step logs neither
+`Generated code is up to date` nor `Generating code [reason=...]`) in a tree
+that a newer branch built can need `clean` once, for the modules that fail.
 
 Optionally, [mvnd](https://github.com/apache/maven-mvnd) (the Maven Daemon) can
 run the same command with a warm JVM: `mvnd verify -pl :<module> -P dev`.

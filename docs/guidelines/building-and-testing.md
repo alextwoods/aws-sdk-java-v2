@@ -14,7 +14,7 @@ verify a change with the smallest build that covers it. CI still builds and test
 | Run one test class or method | `mvn test -pl :<module> -P dev -Dtest=MyClassTest` (or `-Dtest='MyClassTest#myMethod'`) |
 | Changed module `A`, verify `A` and a module `B` that depends on it | `mvn verify -pl :A,:B -P dev` |
 | Changed module `A`, test only `B` | `mvn install -pl :A -P quick -Dmaven.test.skip=true`, then `mvn verify -pl :B -P dev` |
-| Changed the code generator | `mvn install -pl :codegen,:codegen-maven-plugin -P dev`, then `mvn clean verify -pl :codegen-generated-classes-test -P dev` (add `:protocol-tests` for protocol changes, and any service whose generated code changed) |
+| Changed the code generator | `mvn install -pl :codegen,:codegen-maven-plugin -P dev`, then `mvn verify -pl :codegen-generated-classes-test -P dev` (add `:protocol-tests` for protocol changes, and any service whose generated code changed). Code generation detects the new generator and regenerates by itself. |
 | Final check before opening or updating a PR (every check CI runs, for the modules you touched) | `mvn clean verify -pl :<module1>,:<module2>` (add `-T 1C` for several modules) |
 | Work in several checkouts or worktrees at once | Add `-Dmaven.repo.local=<path>` to every command (see Gotchas) |
 
@@ -22,9 +22,15 @@ verify a change with the smallest build that covers it. CI still builds and test
 
 1. Run the dependency build only for a first build, after pulling or switching branches, or after changing a
    module that `<module>` depends on. If nothing upstream changed, `-pl :<module>` alone is enough.
-2. Do not use `clean` while iterating: it discards compiler and Checkstyle work. Use it only (a) after changing the
-   code generator or a service model ("Attempted to clobber existing file" means you need it), (b) after switching
-   to a branch with a different code generator, and (c) in the final check.
+2. Do not use `clean` while iterating: it discards compiler and Checkstyle work. Service code generation detects
+   changes to service models, customizations and the code generator by itself and regenerates (add
+   `-Dcodegen.forceGenerate=true` to force it). Use `clean` only (a) in `core/regions` or `core/aws-core` after
+   changing `codegen-lite` or its inputs such as `partitions.json` ("Attempted to clobber existing file" there
+   means you need it), (b) when you build a branch whose code generator has no up-to-date check (its codegen step
+   logs neither `Generated code is up to date` nor `Generating code [reason=...]`) in a tree that a newer branch
+   built, for the modules that fail (that generator cannot detect changes; acm, s3, s3control, sqs and
+   codegen-generated-classes-test also report a duplicate `ClientContextParams` class), and (c) in the final
+   check.
 3. Use `-P dev` for every iteration, including `-Dtest` runs. Without it, SpotBugs, Javadoc, japicmp, dependency
    analysis and JaCoCo also run. Run the default build (no profile) once, as the final check.
 4. Never combine `-am` with tests: it runs the tests of every upstream module. Build upstream with `-P quick`, then
@@ -67,4 +73,7 @@ verify a change with the smallest build that covers it. CI still builds and test
 - Some WireMock-based tests fail now and then with `NoHttpResponseException` or "Connection reset", more often
   when the machine is busy. Re-run the failing class before debugging it.
 - mvnd (the Maven daemon) is optional. It saves 1-3 s on small runs such as `-Dtest`, and nothing on test-heavy
-  runs. Run `mvnd --stop` after changing the code generator or a Maven plugin.
+  runs. Run `mvnd --stop` after changing the code generator or a Maven plugin. If a build logs `Could not use the
+  codegen up-to-date check:` followed by `plugin classes were loaded before the plugin classpath changed; restart
+  the Maven daemon` or `plugin classpath changed while the plugin was starting; restart the Maven daemon if you
+  use one`, run `mvnd --stop`.
