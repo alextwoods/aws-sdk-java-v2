@@ -111,7 +111,7 @@ public final class EndpointProviderTasks extends BaseGeneratorTasks {
     }
 
     private GeneratorTask generateClientContextParams() {
-        return new PoetGeneratorTask(endpointRulesInternalDir(), model.getFileHeader(), new ClientContextParamsClassSpec(model));
+        return new PoetGeneratorTask(endpointRulesDir(), model.getFileHeader(), new ClientContextParamsClassSpec(model));
     }
 
     private String endpointRulesDir() {

@@ -34,12 +34,20 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import software.amazon.awssdk.codegen.internal.Jackson;
 import software.amazon.awssdk.codegen.model.config.customization.CustomizationConfig;
 import software.amazon.awssdk.codegen.model.config.customization.UnderscoresInNameBehavior;
@@ -228,6 +236,72 @@ public class CodeGeneratorTest {
             .matches(e -> ((ModelInvalidException) e).validationEntries().get(0).getDetailMessage()
                           .equals("Operation referencing input shape 'OperationWithUriMappedParamRequest'"
                                   + " has no requestUri configured in its HTTP binding."));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("modelsWithClientContextParams")
+    void execute_modelWithClientContextParams_everyGeneratedJavaFileIsInItsPackageDirectory(
+            String modelName, Supplier<IntermediateModel> modelSupplier) throws IOException {
+        IntermediateModel model = modelSupplier.get();
+        generateCodeFromIntermediateModel(model, outputDir);
+
+        List<String> mismatches = new ArrayList<>();
+        for (Path root : Arrays.asList(outputDir.resolve("generated-sources").resolve("sdk"),
+                                       outputDir.resolve("generated-test-sources").resolve("sdk-tests"))) {
+            if (!Files.isDirectory(root)) {
+                continue;
+            }
+            List<Path> javaFiles;
+            try (Stream<Path> walk = Files.walk(root)) {
+                javaFiles = walk.filter(p -> p.getFileName().toString().endsWith(".java"))
+                                .sorted()
+                                .collect(Collectors.toList());
+            }
+            for (Path javaFile : javaFiles) {
+                Optional<String> packageName = packageDeclaration(javaFile);
+                if (!packageName.isPresent() && javaFile.getFileName().toString().equals("package-info.java")) {
+                    continue;
+                }
+                String expectedDirectory = packageName.map(p -> p.replace('.', '/')).orElse("");
+                String actualDirectory = slashSeparated(root.relativize(javaFile.getParent()));
+                if (!expectedDirectory.equals(actualDirectory)) {
+                    mismatches.add(slashSeparated(root.relativize(javaFile)) + " declares package "
+                                   + packageName.orElse("<none>"));
+                }
+            }
+        }
+
+        assertThat(mismatches).isEmpty();
+        String clientContextParams = model.getMetadata().getFullEndpointRulesPackageName().replace('.', '/') + "/"
+                                     + model.getMetadata().getServiceName() + "ClientContextParams.java";
+        assertThat(outputDir.resolve("generated-sources").resolve("sdk").resolve(clientContextParams)).isRegularFile();
+    }
+
+    private static Stream<Arguments> modelsWithClientContextParams() {
+        return Stream.of(
+            Arguments.of("query (clientContextParams in the service model)",
+                         (Supplier<IntermediateModel>) ClientTestModels::queryServiceModels),
+            Arguments.of("service-with-custom-context-params (customClientContextParams in the customization)",
+                         (Supplier<IntermediateModel>) ClientTestModels::serviceWithCustomContextParamsModels));
+    }
+
+    private static Optional<String> packageDeclaration(Path javaFile) throws IOException {
+        try (Stream<String> lines = Files.lines(javaFile, StandardCharsets.UTF_8)) {
+            return lines.map(String::trim)
+                        .filter(line -> line.startsWith("package ") && line.endsWith(";"))
+                        .map(line -> line.substring("package ".length(), line.length() - 1).trim())
+                        .findFirst();
+        }
+    }
+
+    private static String slashSeparated(Path relativePath) {
+        List<String> names = new ArrayList<>();
+        for (Path name : relativePath) {
+            if (!name.toString().isEmpty()) {
+                names.add(name.toString());
+            }
+        }
+        return String.join("/", names);
     }
 
     private void generateCodeFromC2jModels(C2jModels c2jModels, Path outputDir) {
