@@ -48,6 +48,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import software.amazon.awssdk.codegen.emitters.JavaCodeFormatter;
+import software.amazon.awssdk.codegen.emitters.UnusedImportRemover;
 import software.amazon.awssdk.codegen.internal.Jackson;
 import software.amazon.awssdk.codegen.model.config.customization.CustomizationConfig;
 import software.amazon.awssdk.codegen.model.config.customization.UnderscoresInNameBehavior;
@@ -56,7 +58,12 @@ import software.amazon.awssdk.codegen.model.intermediate.ShapeModel;
 import software.amazon.awssdk.codegen.model.rules.endpoints.EndpointTestSuiteModel;
 import software.amazon.awssdk.codegen.model.service.Location;
 import software.amazon.awssdk.codegen.model.service.ServiceModel;
+import software.amazon.awssdk.codegen.poet.ClassSpec;
 import software.amazon.awssdk.codegen.poet.ClientTestModels;
+import software.amazon.awssdk.codegen.poet.PoetUtils;
+import software.amazon.awssdk.codegen.poet.rules.EndpointProviderInterfaceSpec;
+import software.amazon.awssdk.codegen.poet.rules.EndpointProviderTestSpec;
+import software.amazon.awssdk.codegen.poet.rules.EndpointRulesClientTestSpec;
 import software.amazon.awssdk.codegen.validation.ModelInvalidException;
 import software.amazon.awssdk.codegen.validation.ModelValidator;
 import software.amazon.awssdk.codegen.validation.ValidationErrorId;
@@ -275,6 +282,52 @@ public class CodeGeneratorTest {
         String clientContextParams = model.getMetadata().getFullEndpointRulesPackageName().replace('.', '/') + "/"
                                      + model.getMetadata().getServiceName() + "ClientContextParams.java";
         assertThat(outputDir.resolve("generated-sources").resolve("sdk").resolve(clientContextParams)).isRegularFile();
+    }
+
+    @Test
+    void execute_modelWithEndpointTests_writesTestSourcesWithoutFormattingAndMainSourcesFormatted() throws IOException {
+        generateCodeFromIntermediateModel(ClientTestModels.queryServiceModels(), outputDir);
+
+        IntermediateModel model = ClientTestModels.queryServiceModels();
+        Path tests = outputDir.resolve("generated-test-sources").resolve("sdk-tests");
+        Path sources = outputDir.resolve("generated-sources").resolve("sdk");
+        List<ClassSpec> testSpecs = Arrays.asList(new EndpointProviderTestSpec(model), new EndpointRulesClientTestSpec(model));
+
+        List<Path> expectedTestFiles = testSpecs.stream()
+                                                .map(spec -> javaFilePath(tests, spec))
+                                                .sorted()
+                                                .collect(Collectors.toList());
+        List<Path> actualTestFiles;
+        try (Stream<Path> walk = Files.walk(tests)) {
+            actualTestFiles = walk.filter(p -> p.getFileName().toString().endsWith(".java"))
+                                  .sorted()
+                                  .collect(Collectors.toList());
+        }
+        assertThat(actualTestFiles).isEqualTo(expectedTestFiles);
+
+        JavaCodeFormatter formatter = new JavaCodeFormatter();
+        for (ClassSpec spec : testSpecs) {
+            String unformatted = new UnusedImportRemover().apply(rawGeneratedSource(model, spec));
+            String written = readToString(javaFilePath(tests, spec));
+            assertThat(written).isEqualTo(unformatted);
+            assertThat(written).isNotEqualTo(formatter.apply(unformatted));
+        }
+
+        ClassSpec mainSpec = new EndpointProviderInterfaceSpec(model);
+        String formatted = formatter.apply(new UnusedImportRemover().apply(rawGeneratedSource(model, mainSpec)));
+        assertThat(readToString(javaFilePath(sources, mainSpec))).isEqualTo(formatted);
+    }
+
+    /**
+     * The source that {@link software.amazon.awssdk.codegen.emitters.PoetGeneratorTask} passes to its code transformers.
+     */
+    private static String rawGeneratedSource(IntermediateModel model, ClassSpec spec) {
+        return model.getFileHeader() + "\n" + PoetUtils.buildJavaFile(spec).toString();
+    }
+
+    private static Path javaFilePath(Path root, ClassSpec spec) {
+        return root.resolve(spec.className().packageName().replace('.', '/'))
+                   .resolve(spec.className().simpleName() + ".java");
     }
 
     private static Stream<Arguments> modelsWithClientContextParams() {
