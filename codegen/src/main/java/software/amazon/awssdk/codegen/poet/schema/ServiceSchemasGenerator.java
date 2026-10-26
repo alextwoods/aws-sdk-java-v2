@@ -43,6 +43,10 @@ import software.amazon.smithy.model.shapes.ShapeId;
  * operation schema per operation the service contains, with the operation's included traits (design A.17,
  * Requirement 10.2). Operation schemas hold no input, output or error references; {@code <Svc>Operations} (task 3.15)
  * pairs them with the input, output and error schemas.
+ *
+ * <p>For every {@link OperationsShape} other than {@link OperationsShape#CONSTANTS}, the class holds only
+ * {@code SERVICE}: each operation's schema is created where that shape builds the operation
+ * ({@link #operationSchema(ShapeId)}), so that building the client creates no operation schema.
  */
 @SdkInternalApi
 public final class ServiceSchemasGenerator {
@@ -53,9 +57,11 @@ public final class ServiceSchemasGenerator {
     private final SchemaTraits traits;
     private final ClassName className;
     private final Map<ShapeId, String> operationFields;
+    private final OperationsShape shape;
 
     ServiceSchemasGenerator(Model model, ServiceShape service, SchemaTraits traits, String internalPackage,
-                            String serviceName) {
+                            String serviceName, OperationsShape shape) {
+        this.shape = shape;
         this.model = model;
         this.service = service;
         this.traits = traits;
@@ -106,6 +112,20 @@ public final class ServiceSchemasGenerator {
     }
 
     /**
+     * @param operation an operation of the service
+     * @return the expression that creates its schema, {@code Schema.createOperation(<id>, <traits>)}: the initializer
+     *     of its {@code <Svc>ServiceSchemas} field in the {@link OperationsShape#CONSTANTS} shape
+     */
+    public CodeBlock operationSchema(ShapeId operation) {
+        if (!operationFields.containsKey(operation)) {
+            throw new IllegalArgumentException("Not an operation of " + service.getId() + ": " + operation);
+        }
+        CodeBlock traitArgs = SchemaTraits.arguments(traits.forShape(model.expectShape(operation)));
+        return CodeBlock.of("$T.createOperation($L$L)", SchemaRuntimeType.SCHEMA,
+                            TraitRenderContext.defaultContext().shapeId(operation), traitArgs);
+    }
+
+    /**
      * @return the class
      */
     public TypeSpec spec() {
@@ -122,13 +142,13 @@ public final class ServiceSchemasGenerator {
                                             ids.shapeId(service.getId()),
                                             SchemaTraits.arguments(traits.forShape(service)))
                                .build());
-        for (Map.Entry<ShapeId, String> entry : operationFields.entrySet()) {
-            CodeBlock traitArgs = SchemaTraits.arguments(traits.forShape(model.expectShape(entry.getKey())));
-            type.addField(FieldSpec.builder(SchemaRuntimeType.SCHEMA, entry.getValue(), Modifier.PUBLIC,
-                                            Modifier.STATIC, Modifier.FINAL)
-                                   .initializer("$T.createOperation($L$L)", SchemaRuntimeType.SCHEMA,
-                                                ids.shapeId(entry.getKey()), traitArgs)
-                                   .build());
+        if (shape == OperationsShape.CONSTANTS) {
+            for (Map.Entry<ShapeId, String> entry : operationFields.entrySet()) {
+                type.addField(FieldSpec.builder(SchemaRuntimeType.SCHEMA, entry.getValue(), Modifier.PUBLIC,
+                                                Modifier.STATIC, Modifier.FINAL)
+                                       .initializer(operationSchema(entry.getKey()))
+                                       .build());
+            }
         }
         type.addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build());
         return type.build();

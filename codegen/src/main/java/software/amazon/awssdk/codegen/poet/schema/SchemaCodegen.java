@@ -39,6 +39,7 @@ import software.amazon.awssdk.codegen.schema.SchemaCodegenException;
 import software.amazon.awssdk.codegen.schema.TraitInclusionPolicy;
 import software.amazon.awssdk.codegen.schema.TraitInitializers;
 import software.amazon.awssdk.codegen.schema.TraitRenderContext;
+import software.amazon.awssdk.utils.Logger;
 import software.amazon.smithy.model.Model;
 import software.amazon.smithy.model.shapes.ServiceShape;
 import software.amazon.smithy.model.shapes.ShapeId;
@@ -72,6 +73,8 @@ public final class SchemaCodegen {
      * The default static-initializer bytecode budget of one partition class: 48 KB, below the JVM's 64 KB method limit.
      */
     public static final int DEFAULT_PARTITION_BUDGET = 48 * 1024;
+
+    private static final Logger log = Logger.loggerFor(SchemaCodegen.class);
 
     private final SchemasGenerator schemas;
     private final SchemaIndexGenerator index;
@@ -120,13 +123,18 @@ public final class SchemaCodegen {
         }
 
         String internalPackage = Objects.requireNonNull(builder.internalPackage, "internalPackage");
-        this.serviceSchemas = new ServiceSchemasGenerator(model, service, traits, internalPackage, serviceName);
+        this.serviceSchemas = new ServiceSchemasGenerator(model, service, traits, internalPackage, serviceName,
+                                                          builder.operationsShape);
         this.operations = new OperationsClassSpec(model, service, schemas, serviceSchemas, modelPackage, serviceName,
-                                                  builder.errorShapeOwner, serde);
+                                                  builder.errorShapeOwner, serde, builder.operationsShape,
+                                                  builder.operationsShardSize, builder.reservedNames);
         this.typeRegistry = new TypeRegistrySpec(model, service, schemas, modelPackage, serviceName,
                                                  builder.serviceShapes);
         specs.add(new GeneratedClassSpec(serviceSchemas.className(), serviceSchemas.spec()));
         specs.add(new GeneratedClassSpec(operations.className(), operations.spec()));
+        for (TypeSpec additional : operations.additionalSpecs()) {
+            specs.add(new GeneratedClassSpec(ClassName.get(modelPackage, additional.name), additional));
+        }
         specs.add(new GeneratedClassSpec(typeRegistry.className(), typeRegistry.spec()));
         if (serde.isEnabled()) {
             SharedSerdeSpec sharedSerde = new SharedSerdeSpec(serde, builder.intermediateModel);
@@ -168,7 +176,13 @@ public final class SchemaCodegen {
         }
         Metadata metadata = model.getMetadata();
         Model smithyModel = model.smithyModel();
+        OperationsShape shape = OperationsShape.configured();
+        int shardSize = OperationsShape.configuredShardSize();
+        log.info(() -> "Generating " + metadata.getServiceName() + "Operations as " + shape.propertyValue()
+                       + (shape == OperationsShape.SHARDS ? " of " + shardSize : ""));
         return builder().model(smithyModel)
+                        .operationsShape(shape)
+                        .operationsShardSize(shardSize)
                         .service(smithyModel.expectShape(model.serviceId(), ServiceShape.class))
                         .policy(TraitInclusionPolicy.forService(model))
                         .initializers(initializers)
@@ -212,8 +226,9 @@ public final class SchemaCodegen {
     }
 
     /**
-     * @return the partition classes, the schema index, the service schemas, the operations, the type registry and,
-     *     with schema serde members, the shared serde class, in that order; in types-only mode, the partition classes
+     * @return the partition classes, the schema index, the service schemas, the operations (with the per-operation
+     *     classes or shards of the {@linkplain OperationsShape operation shape}), the type registry and, with schema
+     *     serde members, the shared serde class, in that order; in types-only mode, the partition classes
      *     and the schema index
      */
     public List<ClassSpec> classSpecs() {
@@ -347,8 +362,32 @@ public final class SchemaCodegen {
         private Set<ShapeId> serviceShapes = Collections.emptySet();
         private Set<ShapeId> rootShapes = Collections.emptySet();
         private boolean typesOnly;
+        private OperationsShape operationsShape = OperationsShape.CONSTANTS;
+        private int operationsShardSize = OperationsShape.DEFAULT_SHARD_SIZE;
 
         private Builder() {
+        }
+
+        /**
+         * @param operationsShape how {@code <Svc>Operations} holds the operations (EC2 operation-shape investigation);
+         *     the default is {@link OperationsShape#CONSTANTS}
+         */
+        public Builder operationsShape(OperationsShape operationsShape) {
+            this.operationsShape = Objects.requireNonNull(operationsShape, "operationsShape");
+            return this;
+        }
+
+        /**
+         * @param operationsShardSize the number of operations per shard of {@link OperationsShape#SHARDS}, from 1 to
+         *     1,024; the default is 64
+         */
+        public Builder operationsShardSize(int operationsShardSize) {
+            if (operationsShardSize < 1 || operationsShardSize > OperationsShape.MAX_SHARD_SIZE) {
+                throw new IllegalArgumentException("operationsShardSize must be from 1 to "
+                                                   + OperationsShape.MAX_SHARD_SIZE);
+            }
+            this.operationsShardSize = operationsShardSize;
+            return this;
         }
 
         /**

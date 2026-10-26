@@ -50,6 +50,7 @@ public final class SchemaOperationRouting {
     private static final Set<ShapeId> HTTP_BINDING_PROTOCOLS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
         ShapeId.from("aws.protocols#restJson1"), ShapeId.from("aws.protocols#restXml"))));
 
+    private final OperationsClassSpec operations;
     private final ClassName operationsClass;
     private final Map<ShapeId, String> operationFields;
     private final SchemaSerdeModel serde;
@@ -57,6 +58,7 @@ public final class SchemaOperationRouting {
     private final ShapeId defaultProtocol;
 
     private SchemaOperationRouting(OperationsClassSpec operations, SchemaSerdeModel serde, ShapeId defaultProtocol) {
+        this.operations = operations;
         this.operationsClass = operations.className();
         this.operationFields = operations.operationFields();
         this.serde = serde;
@@ -170,7 +172,8 @@ public final class SchemaOperationRouting {
 
     /**
      * @param operation a routed operation
-     * @return the expression of its {@code ApiOperation}, such as {@code CloudWatchOperations.GET_DASHBOARD}
+     * @return the expression of its {@code ApiOperation}, such as {@code CloudWatchOperations.GET_DASHBOARD}; its form
+     *     depends on the {@linkplain OperationsClassSpec#operationReference operation shape}
      * @throws IllegalArgumentException if the operation is not routed
      */
     public CodeBlock operationReference(OperationModel operation) {
@@ -179,7 +182,7 @@ public final class SchemaOperationRouting {
             throw new IllegalArgumentException("Operation " + operation.getOperationName() + " is not routed through "
                                                + operationsClass.simpleName() + ": " + reason);
         }
-        return CodeBlock.of("$T.$L", operationsClass, operationFields.get(operation.operationId()));
+        return operations.operationReference(operation.operationId());
     }
 
     /**
