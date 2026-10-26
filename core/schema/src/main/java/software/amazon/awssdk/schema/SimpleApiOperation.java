@@ -32,7 +32,9 @@ import software.amazon.awssdk.utils.Validate;
  * {@code <Service>Operations} class instead of generating one class per operation.
  *
  * <p>The input and output schemas are given as suppliers and the error schemas as shape IDs, so that creating the
- * operation initializes no generated model or exception class. Each supplier is invoked on the first call that needs
+ * operation initializes no generated model or exception class. A caller that creates the operation only when it is
+ * first used may give the input and output schemas directly instead ({@link Builder#inputSchema(Schema)},
+ * {@link Builder#outputSchema(Schema)}). Each supplier is invoked on the first call that needs
  * its schema, and the error schemas are resolved through the {@linkplain #errorRegistry() error registry} on the first
  * call to {@link #errorSchemas()}. Each result is published once: when threads race on a first call, each may invoke
  * the supplier, but all of them, and every later caller, get the value that was published first. A supplier that
@@ -74,12 +76,29 @@ public final class SimpleApiOperation<I extends SerializableStruct, O extends Se
     private SimpleApiOperation(Builder<I, O> builder) {
         this.schema = Validate.paramNotNull(builder.schema, "schema");
         Validate.isTrue(schema.type() == ShapeType.OPERATION, "schema must be an operation schema: %s", schema);
-        this.inputSchemaSupplier = Validate.paramNotNull(builder.inputSchema, "inputSchema");
-        this.outputSchemaSupplier = Validate.paramNotNull(builder.outputSchema, "outputSchema");
+        this.inputSchemaSupplier = builder.inputSchema;
+        this.outputSchemaSupplier = builder.outputSchema;
+        this.inputSchema = eagerOrSupplied(builder.inputSchema, builder.eagerInputSchema, "inputSchema");
+        this.outputSchema = eagerOrSupplied(builder.outputSchema, builder.eagerOutputSchema, "outputSchema");
         this.service = Validate.paramNotNull(builder.service, "service");
         this.errorIds = builder.errorIds;
         this.errorRegistry = builder.errorRegistry;
         this.effectiveAuthSchemes = builder.effectiveAuthSchemes;
+    }
+
+    /**
+     * Checks that exactly one form of a schema was set.
+     *
+     * @return the schema if it was given directly, or null if it was given as a supplier
+     */
+    private static Schema eagerOrSupplied(Supplier<Schema> supplier, Schema eager, String paramName) {
+        if (supplier == null && eager == null) {
+            throw new NullPointerException(paramName + " must not be null.");
+        }
+        if (supplier != null && eager != null) {
+            throw new IllegalStateException(paramName + " was set both as a schema and as a supplier");
+        }
+        return eager;
     }
 
     /**
@@ -231,8 +250,9 @@ public final class SimpleApiOperation<I extends SerializableStruct, O extends Se
     }
 
     /**
-     * Builds a {@link SimpleApiOperation}. {@link #schema(Schema)}, {@link #inputSchema(Supplier)},
-     * {@link #outputSchema(Supplier)} and {@link #service(ApiService)} are required. By default the operation has no
+     * Builds a {@link SimpleApiOperation}. {@link #schema(Schema)}, the input schema ({@link #inputSchema(Supplier)}
+     * or {@link #inputSchema(Schema)}), the output schema ({@link #outputSchema(Supplier)} or
+     * {@link #outputSchema(Schema)}) and {@link #service(ApiService)} are required. By default the operation has no
      * errors, the {@linkplain TypeRegistry#empty() empty} error registry, and no effective auth schemes.
      *
      * @param <I> the operation input type
@@ -242,6 +262,8 @@ public final class SimpleApiOperation<I extends SerializableStruct, O extends Se
         private Schema schema;
         private Supplier<Schema> inputSchema;
         private Supplier<Schema> outputSchema;
+        private Schema eagerInputSchema;
+        private Schema eagerOutputSchema;
         private List<ShapeId> errorIds = Collections.emptyList();
         private TypeRegistry errorRegistry = TypeRegistry.empty();
         private List<ShapeId> effectiveAuthSchemes = Collections.emptyList();
@@ -280,6 +302,32 @@ public final class SimpleApiOperation<I extends SerializableStruct, O extends Se
          */
         public Builder<I, O> outputSchema(Supplier<Schema> outputSchema) {
             this.outputSchema = outputSchema;
+            return this;
+        }
+
+        /**
+         * Sets the input structure's schema directly, for an operation created only when it is first used. The built
+         * operation returns it without invoking a supplier. Set either this or {@link #inputSchema(Supplier)}, not
+         * both.
+         *
+         * @param inputSchema the schema, typically {@code GetQueueUrlRequest.SCHEMA}
+         * @return this builder
+         */
+        public Builder<I, O> inputSchema(Schema inputSchema) {
+            this.eagerInputSchema = inputSchema;
+            return this;
+        }
+
+        /**
+         * Sets the output structure's schema directly, for an operation created only when it is first used. The built
+         * operation returns it without invoking a supplier. Set either this or {@link #outputSchema(Supplier)}, not
+         * both.
+         *
+         * @param outputSchema the schema, typically {@code GetQueueUrlResponse.SCHEMA}
+         * @return this builder
+         */
+        public Builder<I, O> outputSchema(Schema outputSchema) {
+            this.eagerOutputSchema = outputSchema;
             return this;
         }
 
@@ -335,7 +383,9 @@ public final class SimpleApiOperation<I extends SerializableStruct, O extends Se
          * Creates the operation.
          *
          * @return the operation
-         * @throws NullPointerException if the schema, either schema supplier or the service is not set
+         * @throws NullPointerException if the schema, the input or output schema (in either form) or the service is
+         *     not set
+         * @throws IllegalStateException if the input or output schema is set both directly and as a supplier
          * @throws IllegalArgumentException if the schema is not an operation schema
          */
         public SimpleApiOperation<I, O> build() {

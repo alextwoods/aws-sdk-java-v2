@@ -246,12 +246,59 @@ class SimpleApiOperationTest {
     }
 
     @Test
+    void eagerSchemas_areReturnedWithoutASupplier() {
+        SimpleApiOperation<TestStruct, TestStruct> operation =
+            SimpleApiOperation.<TestStruct, TestStruct>builder()
+                              .schema(OPERATION)
+                              .inputSchema(SPECIAL_INPUT)
+                              .outputSchema(SPECIAL_OUTPUT)
+                              .service(SERVICE)
+                              .build();
+        assertThat(operation.inputSchema()).isSameAs(SPECIAL_INPUT);
+        assertThat(operation.outputSchema()).isSameAs(SPECIAL_OUTPUT);
+        assertThat(operation.idempotencyTokenMember().memberName()).isEqualTo("clientToken");
+    }
+
+    @Test
+    void eagerAndSuppliedSchemas_canBeMixed() {
+        AtomicInteger calls = new AtomicInteger();
+        SimpleApiOperation<TestStruct, TestStruct> operation =
+            SimpleApiOperation.<TestStruct, TestStruct>builder()
+                              .schema(OPERATION)
+                              .inputSchema(TestStruct.SCHEMA)
+                              .outputSchema(counting(calls, SPECIAL_OUTPUT))
+                              .service(SERVICE)
+                              .build();
+        assertThat(operation.inputSchema()).isSameAs(TestStruct.SCHEMA);
+        assertThat(calls).hasValue(0);
+        assertThat(operation.outputSchema()).isSameAs(SPECIAL_OUTPUT);
+        assertThat(calls).hasValue(1);
+    }
+
+    @Test
+    void build_requiresExactlyOneFormOfEachSchema() {
+        SimpleApiOperation.Builder<TestStruct, TestStruct> neither =
+            SimpleApiOperation.<TestStruct, TestStruct>builder().schema(OPERATION).service(SERVICE);
+        assertThatThrownBy(neither::build).isInstanceOf(NullPointerException.class)
+                                          .hasMessageContaining("inputSchema");
+        assertThatThrownBy(() -> neither.inputSchema(TestStruct.SCHEMA).build())
+            .isInstanceOf(NullPointerException.class).hasMessageContaining("outputSchema");
+        assertThatThrownBy(() -> baseBuilder().inputSchema(TestStruct.SCHEMA).build())
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("inputSchema");
+        assertThatThrownBy(() -> baseBuilder().outputSchema(TestStruct.SCHEMA).build())
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("outputSchema");
+        assertThatThrownBy(() -> baseBuilder().inputSchema((Schema) null).inputSchema((Supplier<Schema>) null)
+                                              .build())
+            .isInstanceOf(NullPointerException.class).hasMessageContaining("inputSchema");
+    }
+
+    @Test
     void build_validatesRequiredValues() {
         assertThatThrownBy(() -> baseBuilder().schema(null).build())
             .isInstanceOf(NullPointerException.class).hasMessageContaining("schema");
-        assertThatThrownBy(() -> baseBuilder().inputSchema(null).build())
+        assertThatThrownBy(() -> baseBuilder().inputSchema((Supplier<Schema>) null).build())
             .isInstanceOf(NullPointerException.class).hasMessageContaining("inputSchema");
-        assertThatThrownBy(() -> baseBuilder().outputSchema(null).build())
+        assertThatThrownBy(() -> baseBuilder().outputSchema((Supplier<Schema>) null).build())
             .isInstanceOf(NullPointerException.class).hasMessageContaining("outputSchema");
         assertThatThrownBy(() -> baseBuilder().service(null).build())
             .isInstanceOf(NullPointerException.class).hasMessageContaining("service");
