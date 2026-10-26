@@ -127,7 +127,7 @@ The suggested final decision after a REVERT works as follows:
 | E6 | 9.21 | — (e2e is guard only) | `SchemaMarshallBenchmark` score, JSON protocols |
 | E7 | 9.22 | — (e2e is guard only) | `SchemaUnmarshallBenchmark` score, JSON protocols |
 | B1 | 9.23 | small-get, small-put, B/op, both clients | — |
-| D1 | 9.24 | small-get, small-put, application CPU, `v2-sync` (Apache5) | — |
+| D1 | 9.24 | small-get, small-put, application CPU and B/op, `v2-sync` (Apache5) | — |
 | E12 | 9.25 | small-get, small-put, B/op, `v2-async` (CRT) | — |
 | E13 | 9.26 | small-get, small-put, B/op, both clients | — |
 

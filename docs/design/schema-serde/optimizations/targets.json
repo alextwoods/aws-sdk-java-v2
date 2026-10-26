@@ -45,9 +45,9 @@
     },
     "D1": {
       "task": "9.24",
-      "e2e": [{"clients": ["v2-sync"], "scenarios": ["small-get", "small-put"], "metrics": ["app_cpu_us_per_op"]}],
+      "e2e": [{"clients": ["v2-sync"], "scenarios": ["small-get", "small-put"], "metrics": ["app_cpu_us_per_op", "alloc_bytes_per_op"]}],
       "jmh": null,
-      "note": "Apache5 is the v2-sync client of the harness."
+      "note": "Apache5 is the v2-sync client of the harness. alloc_bytes_per_op was added as a target before the metal run (D1-smoke.md suggestion, orchestrator decision): the change removes a stream pipeline and a method reference per request header, and allocation is the reproducible metric. Every target must gain, so this makes KEEP stricter."
     },
     "E12": {
       "task": "9.25",
