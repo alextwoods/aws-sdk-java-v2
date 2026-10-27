@@ -29,13 +29,14 @@ Usage:
       comparison and labels differences within it "no measurable difference".
   paired_ab_summary.py report RUN_JSON --null NULL_JSON --reference REF_JSON --notes NOTES_JSON --out OUT_MD
                         [--roles baseline=L,racecar=L,feature=L] [--cold-start LABEL=CSV ...]
-                        [--metrics-run METRICS_JSON] [--preliminary] [--strict]
+                        [--metrics-run METRICS_JSON] [--preliminary | --unmeasured TEXT] [--strict]
       Writes the performance report (docs/design/schema-serde/perf-report.md, task 9.18): per operation the
       baseline, racecar and feature means with error and repetitions, the ratio, the floor and the pass/fail of
       Requirements 34.3/34.4/34.10/34.11 and 37.9; marshalling vs signing for request bodies >= 100 KB (34.2, from
       --metrics-run if given: a separate paired-ab.sh --metrics run, since the publisher perturbs timing); the
       recorded reference arms (perf-reference.json) with the vs-bridged difference and its expected-cause note
-      (perf-notes.json, 37.10); cold start (34.7); and the RuntimeCodegenMode deferral (34.8, OD-6). Roles default
+      (perf-notes.json, 37.10); cold start (34.7); and the RuntimeCodegenMode deferral (34.8, OD-6). --unmeasured
+      keeps a PRELIMINARY banner on a full run that names the requirement rows without a measurement. Roles default
       to baseline = first arm, feature = last arm, racecar = an arm labelled "racecar". --strict exits 1 on any
       warning (a failed or undecidable criterion, or a missing note).
   paired_ab_summary.py merge OUT_JSON RUN_JSON RUN_JSON...
@@ -475,13 +476,36 @@ def read_cold_start(path):
         return list(csv.DictReader(f))
 
 
-def render_report(doc, null_doc, roles, reference, notes, cold_starts=(), preliminary=False, metrics_doc=None):
+def _settings_lines(params):
+    """The run-settings bullets; a merged run (paired_ab_summary.py merge) gets one bullet per settings group."""
+    keys = ("iterations", "warmup", "reps", "concurrency", "metrics")
+    if not any(params.get(k) == MIXED for k in keys) or not params.get("by_case"):
+        return [f"- Iterations {params.get('iterations')}, warmup {params.get('warmup')}, repetitions "
+                f"{params.get('reps')}, concurrency {params.get('concurrency')}, metrics {params.get('metrics')}, "
+                f"JVM options `{params.get('jvm_args', '')}`"]
+    groups = OrderedDict()
+    for case, case_params in params["by_case"].items():
+        key = tuple(case_params.get(k) for k in keys)
+        groups.setdefault(key, []).append(case)
+    lines = []
+    for (iterations, warmup, reps, concurrency, metrics), case_names in groups.items():
+        scenarios = ", ".join(OrderedDict.fromkeys(c.split(" ", 1)[1] for c in case_names))
+        lines.append(f"- {scenarios}: iterations {iterations}, warmup {warmup}, repetitions {reps}, concurrency "
+                     f"{concurrency}, metrics {metrics}")
+    lines.append(f"- JVM options `{params.get('jvm_args', '')}`")
+    return lines
+
+
+def render_report(doc, null_doc, roles, reference, notes, cold_starts=(), preliminary=False, metrics_doc=None,
+                  unmeasured=None):
     """Markdown for docs/design/schema-serde/perf-report.md, and the warnings it raised.
 
     doc/null_doc: paired-ab.json documents (the comparison and its null experiment). roles: {"baseline", "feature",
     optionally "racecar"} -> arm label. reference: perf-reference.json. notes: perf-notes.json "notes".
     cold_starts: [(label, rows)] from ClientColdStartBenchmark CSVs, the first being the baseline. metrics_doc: a
     separate --metrics run for the marshalling/signing split (default: doc); its arms are matched by role label.
+    unmeasured: for a full run in which some requirement rows have no measurement, the text naming them; the report
+    then keeps a PRELIMINARY banner that lists them (preliminary=True is the smoke-data banner instead).
     """
     roles = _role_labels(doc, roles)
     warnings = list(problems(doc))
@@ -489,22 +513,26 @@ def render_report(doc, null_doc, roles, reference, notes, cold_starts=(), prelim
         warnings.append("no null experiment: every floor is missing, so no criterion can pass")
     analysis = analyze(doc, null_doc)
     params = doc["params"]
-    lines = ["# Schema-serde performance report", ""]
+    lines = ["# Schema-serde performance report", "",
+             "> For the serde-only benchmark results on the metal host (legacy vs schema-based serde, per protocol), "
+             "see [`serde-perf-report.md`](serde-perf-report.md). For the whole-client comparison with racecar and "
+             "the optimization decisions, see [`e2e-metal-report.md`](e2e-metal-report.md).", ""]
     if preliminary:
         lines += ["> **PRELIMINARY — smoke data, not measurements.** Tiny operation counts on an unpinned "
                   "development machine with the JIT still compiling. The verdicts below show that the tooling "
                   "applies the rules; they say nothing about the build. Replace this file with a full run on a "
                   "quiet host (see `porting-deviations.md`, task 9.18).", ""]
+    elif unmeasured:
+        lines += [f"> **PRELIMINARY — not every requirement row is measured.** Not measured: {unmeasured}. Every "
+                  "other row below is measured data from the run described under \"Run\".", ""]
     lines += ["Generated by `scripts/schema-serde/paired_ab_summary.py report` (task 9.18; Requirements 34.2–34.11, "
               "37.9, 37.10; design D.3, D.6).", "",
               "## Run", "",
               f"- Comparison run `{params.get('run_id', '?')}`; null experiment "
               f"`{null_doc['params'].get('run_id', '?') if null_doc else 'none'}`",
               f"- Host: {params.get('host', '?')} ({params.get('hardware', '?')}); JDK: {params.get('java', '?')}. "
-              "Every measured arm ran on this host and JDK (Requirement 34.5)",
-              f"- Iterations {params.get('iterations')}, warmup {params.get('warmup')}, repetitions "
-              f"{params.get('reps')}, concurrency {params.get('concurrency')}, metrics {params.get('metrics')}, "
-              f"JVM options `{params.get('jvm_args', '')}`", ""]
+              "Every measured arm ran on this host and JDK (Requirement 34.5)"]
+    lines += _settings_lines(params) + [""]
     lines += ["| role | arm | ref | commit | SDK version |", "|---|---|---|---|---|"]
     by_label = {a["label"]: a for a in doc["arms"]}
     if by_label[roles["baseline"]]["jar"] == by_label[roles["feature"]]["jar"]:
@@ -651,12 +679,12 @@ def render_report(doc, null_doc, roles, reference, notes, cold_starts=(), prelim
 
 def report_main(argv):
     """report RUN_JSON --null NULL_JSON --reference REF --notes NOTES --out OUT [--roles ...] [--cold-start L=CSV]
-    [--preliminary] [--strict]"""
+    [--preliminary | --unmeasured TEXT] [--strict]"""
     if not argv:
         raise SystemExit(__doc__)
     run_path, rest = argv[0], argv[1:]
     opts = {"--null": None, "--reference": None, "--notes": None, "--out": None, "--roles": None,
-            "--metrics-run": None}
+            "--metrics-run": None, "--unmeasured": None}
     cold = []
     flags = set()
     i = 0
@@ -686,7 +714,8 @@ def report_main(argv):
         notes = json.load(f)["notes"]
     text, warnings = render_report(doc, load(opts["--null"]) if opts["--null"] else None, roles,
                                    reference, notes, cold, "--preliminary" in flags,
-                                   load(opts["--metrics-run"]) if opts["--metrics-run"] else None)
+                                   load(opts["--metrics-run"]) if opts["--metrics-run"] else None,
+                                   opts["--unmeasured"])
     with open(opts["--out"], "w") as f:
         f.write(text)
     print(f"Wrote {opts['--out']} ({len(warnings)} warnings)", file=sys.stderr)
@@ -859,6 +888,23 @@ def self_test():
             self.assertIn("| expected cause |", noted)
             self.assertNotIn("PRELIMINARY", noted)
             self.assertFalse(any("note" in w for w in warnings))
+            partial, _ = render_report(ab_doc, null_doc, {"baseline": "base", "feature": "cand"}, reference,
+                                       {}, unmeasured="34.8 (deferred, OD-6)")
+            self.assertIn("PRELIMINARY — not every requirement row is measured.** Not measured: 34.8 (deferred, "
+                          "OD-6).", partial)
+            self.assertNotIn("smoke data", partial)
+
+        def test_settingsLines_whenMergedRun_listsEachSettingsGroup(self):
+            by_case = OrderedDict([("v2-sync small-get", {"iterations": "150000", "warmup": "20000", "reps": "5"}),
+                                   ("v2-async small-get", {"iterations": "150000", "warmup": "20000", "reps": "5"}),
+                                   ("v2-sync batch-get", {"iterations": "80000", "warmup": "15000", "reps": "3"})])
+            lines = _settings_lines({"iterations": MIXED, "warmup": MIXED, "reps": MIXED, "jvm_args": "-Xmx2g",
+                                     "by_case": by_case})
+            self.assertEqual(lines[0], "- small-get: iterations 150000, warmup 20000, repetitions 5, concurrency "
+                                       "None, metrics None")
+            self.assertTrue(lines[1].startswith("- batch-get: iterations 80000, warmup 15000, repetitions 3"))
+            self.assertEqual(lines[2], "- JVM options `-Xmx2g`")
+            self.assertTrue(_settings_lines({"iterations": "300"})[0].startswith("- Iterations 300,"))
 
     class MergeTest(unittest.TestCase):
         @staticmethod
