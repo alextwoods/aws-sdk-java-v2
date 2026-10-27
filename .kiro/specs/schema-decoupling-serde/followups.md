@@ -163,7 +163,7 @@ Triage of smithy-java `142eecf4d..95df4c14f`; the ported optimizations are in `d
 Found in session `final-e2e-20261027-162106` on the m6g.metal host (feature build `fc417d35236`).
 
 ### FU-26 The request body is copied again after marshalling (Requirement 13.6, racecar A)
-- **Status:** Open (bug; branch `fix/async-body-copy` was started for it)
+- **Status:** Fixed on `fix/async-body-copy` (`LengthAwareContentStreamProvider` keeps the buffer visible; see "Request body buffer through the interceptor `RequestBody`" in `docs/design/schema-serde/porting-deviations.md`). The copies left after the fix are tracked as FU-29.
 - **Context:** `ProtocolMarshalling.requestBody` gives interceptors a `RequestBody` whose provider, when the request has a `Content-Length` header, is `() -> new LengthAwareInputStream(content.newStream(), contentLength)`. That lambda does not forward `contentAsByteBufferOrNull`, and `RequestMutationStages` puts the provider back on the request, so the HTTP clients never see the codec buffer. On `v2-async`, `SimpleHttpContentPublisher` copies the body through `IoUtils.toByteArray`; on `v2-sync`, Apache5 streams it through `InputStreamEntity` instead of sending a `ByteArrayEntity`. Tasks 3.4 and 3.17 are checked off and `racecar-decisions.md` row A reads "Applied"; the row now has a note.
 - **Evidence:** `e2e-metal-report.md` section 6.2: in the `v2-async` batch-put alloc profile, 162,469 B/op under `IoUtils.toByteArray` in `SimpleHttpContentPublisher` (stock 161,855, racecar 315); `v2-sync` shows `InputStreamEntity` at 4.8 KB/op. It is most of the `v2-async` batch-put and batch-put-large B/op gap to racecar (+180 KB and +386 KB/op).
 - **Next step:** Keep `contentAsByteBufferOrNull` visible through the interceptor provider when the length check cannot fail (the buffer's remaining bytes equal `Content-Length`), with a test that the HTTP clients receive the buffer. Re-measure `v2-async` batch-put and batch-put-large B/op on metal.
@@ -179,6 +179,21 @@ Found in session `final-e2e-20261027-162106` on the m6g.metal host (feature buil
 - **Context:** batch-get B/op: feature 436,788 (`v2-sync`) and 476,847 (`v2-async`) against racecar 278,458 and 320,682 (+158 KB and +156 KB/op). It is the largest absolute B/op gap to racecar after the FU-26 copy, and Requirement 37.9 fails on it. batch-get was not in the profile set (small-get, batch-put), so the split is unknown.
 - **Evidence:** `e2e-metal-report.md` section 4 and section 8; `perf-report.md` 37.9 column.
 - **Next step:** Take an alloc profile of batch-get on both clients for the feature build and racecar (`benchmark.sh --profile alloc`, racecar agent guide section 4.4) and compare the response-path categories.
+
+## Request body copies (from `fix/async-body-copy`)
+
+`fix/async-body-copy` fixed the interceptor `RequestBody` wrapper that hid the codec buffer from the HTTP clients (FU-26; see "Request body buffer through the interceptor `RequestBody`" in `docs/design/schema-serde/porting-deviations.md`).
+
+### FU-29 Request-body stream reads and copies left after fix-async-body-copy
+- **Status:** Open
+- **Context:** The schema path now hands buffer-backed bodies to Apache5, URL connection, CRT sync, Netty and CRT async without a copy. These reads and copies remain:
+  1. SigV4 payload hashing (`FastV4HeaderSigner.hashPayload`, the legacy `Checksummer`) and the header checksum and MD5 in `HttpChecksumStage` read the body through `newStream()` into a pooled buffer: CPU only, no allocation. Racecar A part 2 hashed the buffer directly;
+  2. `CompressRequestStage.isRequestSizeWithinThreshold` copies the whole body to measure its size, for operations with `@requestCompression` (CloudWatch `PutMetricData`); `Content-Length` or the buffer's `remaining()` would do;
+  3. blob-payload bodies (`HttpBindingSerializer.setBlobPayload`) expose a read-only view of the `SdkBytes` array, which has no accessible array, so Apache5 and URL connection stream them;
+  4. `SimpleHttpContentPublisher.readContent` and `AsyncApiCallPipeline.withContentLength` read a body without a buffer (a stream-only body an interceptor supplies) through `IoUtils.toByteArray`'s growing copy; racecar sized that read from `Content-Length`;
+  5. the legacy pipeline (`BaseClientHandler.getBody`, `MakeHttpRequestStage`) and the Apache 4 client still hide or ignore the buffer; they are not on the schema path.
+- **Evidence:** the "Left unchanged" table of the fix-async-body-copy section in `docs/design/schema-serde/porting-deviations.md`, and `e2e-metal-report.md` section 6.2.
+- **Next step:** Measure item 1 on metal batch-put signing CPU and item 2 with a CloudWatch `PutMetricData` JMH case; the rest only if a workload needs them.
 
 ## Still open from the spec (`design.md` §D.15)
 
