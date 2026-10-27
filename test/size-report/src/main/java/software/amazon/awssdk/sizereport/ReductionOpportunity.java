@@ -34,7 +34,8 @@ import software.amazon.awssdk.annotations.SdkInternalApi;
  * measured exactly: their class-file bytes and the bytes their entries take in the JAR (compressed data plus local
  * and central headers). Members are carved out with {@link MemberCarver}; their compressed bytes are estimated as the
  * carved class-file bytes times the compression ratio of the class's own JAR entry. The opportunities select
- * disjoint code, so their estimates can be added.
+ * disjoint code, so their estimates can be added. An {@linkplain #applied() applied} opportunity keeps its selection,
+ * which finds nothing in a feature build that applies it.
  */
 @SdkInternalApi
 enum ReductionOpportunity {
@@ -59,7 +60,7 @@ enum ReductionOpportunity {
     INNER_DESERIALIZER_IN_BUILDER(
         "Let `BuilderImpl` implement `StructMemberConsumer` itself instead of a nested `InnerDeserializer` class per "
         + "structure (the class overhead goes; the `accept` methods, bridge included, move into the builder)",
-        SizeCategory.GENERATED_MODEL_CLASS, Estimate.FULL) {
+        SizeCategory.GENERATED_MODEL_CLASS, Estimate.FULL, true) {
         @Override
         boolean selectsClass(ClassAttributor.Location location, ClassNode node) {
             return "model".equals(location.sub()) && node.name.endsWith("$BuilderImpl$InnerDeserializer");
@@ -169,11 +170,17 @@ enum ReductionOpportunity {
     private final String description;
     private final SizeCategory category;
     private final Estimate estimate;
+    private final boolean applied;
 
     ReductionOpportunity(String description, SizeCategory category, Estimate estimate) {
+        this(description, category, estimate, false);
+    }
+
+    ReductionOpportunity(String description, SizeCategory category, Estimate estimate, boolean applied) {
         this.description = description;
         this.category = category;
         this.estimate = estimate;
+        this.applied = applied;
     }
 
     String description() {
@@ -189,6 +196,14 @@ enum ReductionOpportunity {
 
     Estimate estimate() {
         return estimate;
+    }
+
+    /**
+     * Whether the feature build applies the opportunity (size lever 1 applies row 3), so it should select no code: its effect
+     * is part of the measured JAR sizes.
+     */
+    boolean applied() {
+        return applied;
     }
 
     /**

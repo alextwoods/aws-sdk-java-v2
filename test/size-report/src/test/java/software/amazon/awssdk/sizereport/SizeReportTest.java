@@ -125,6 +125,34 @@ class SizeReportTest {
             .contains("| | Requirement 36.3 with all opportunities | |");
     }
 
+    @Test
+    void generate_appliedOpportunity_rendersAppliedAndOthersAsOpportunities() throws IOException {
+        String report = report().generate();
+
+        assertThat(report)
+            .contains("Row 3 is applied in this build")
+            .containsPattern("\\| 3 \\| Let `BuilderImpl` implement [^\n]* \\| Generated_Model_Class classes "
+                             + "\\| Applied \\|\n")
+            .containsPattern("\\| 1 \\| Generic list and map serde [^\n]* \\| Other \\| — \\|\n")
+            .contains("| 3 | Applied |\n")
+            .contains("| 1 | — |\n");
+    }
+
+    @Test
+    void generate_appliedOpportunityStillSelectsCode_failsNamingTheRowAndService() throws IOException {
+        Map<String, byte[]> feature = new LinkedHashMap<>();
+        feature.put(CLIENT, SyntheticClasses.client(false));
+        feature.put(OPERATIONS, SyntheticClasses.operations(true));
+        String inner = SERVICE + "/model/Bar$BuilderImpl$InnerDeserializer";
+        feature.put(inner, SyntheticClasses.plain(inner, 2));
+        writeJar(featureDir.resolve("foo.jar"), feature);
+
+        assertThatThrownBy(() -> report().generate())
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("row 3 (INNER_DESERIALIZER_IN_BUILDER) is applied")
+            .hasMessageContaining("of Foo");
+    }
+
     @ParameterizedTest
     @CsvSource({"schema,Runtime_Schema_Module", "codec-commons,Codec", "json-codec,Codec", "http-binding,HTTP binding",
                 "aws-json-client-protocol,Client protocol"})

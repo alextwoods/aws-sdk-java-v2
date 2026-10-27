@@ -31,6 +31,7 @@ import static org.objectweb.asm.Opcodes.V1_8;
 import static software.amazon.awssdk.sizereport.SyntheticClasses.CLIENT;
 import static software.amazon.awssdk.sizereport.SyntheticClasses.SERVICE;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
 import java.util.TreeMap;
@@ -106,6 +107,12 @@ class ReductionOpportunityTest {
 
         assertThat(measured).containsOnlyKeys(ReductionOpportunity.values());
         assertThat(measured.values()).allSatisfy(m -> assertThat(m.classes()).isZero());
+    }
+
+    @Test
+    void applied_isRowThreeOnly() {
+        assertThat(Arrays.stream(ReductionOpportunity.values()).filter(ReductionOpportunity::applied))
+            .containsExactly(ReductionOpportunity.INNER_DESERIALIZER_IN_BUILDER);
     }
 
     @Test

@@ -67,4 +67,6 @@ compressed bytes, uncompressed class bytes and class count, with no categories.
 
 `ReductionOpportunity` lists the further reductions of Requirement 36.5. Each one selects the feature build code it
 would remove (whole classes, or members of `model` classes), and the report measures that code in every service JAR.
-Add an opportunity there, not in `size-report.md`.
+Add an opportunity there, not in `size-report.md`. An opportunity the feature build applies is constructed with
+`applied` set: the report shows it as *Applied*, leaves it out of the sums, and fails if it still selects code in any
+service (row 3, applied by size lever 1 on `perf/size-levers`).

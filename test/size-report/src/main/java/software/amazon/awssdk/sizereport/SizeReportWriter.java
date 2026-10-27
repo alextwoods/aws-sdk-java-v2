@@ -417,9 +417,9 @@ final class SizeReportWriter {
     private void opportunities() {
         line("## Size-reduction opportunities (Requirement 36.5)");
         line();
-        line("Further reductions found during the prototype, measured on the feature build JARs. None of them is "
-             + "applied in this build. Each row selects the code it would remove (see Method); the rows select "
-             + "disjoint code, so their estimates add up. A dash (—) means the service has no such code.");
+        line("Further reductions found during the prototype, measured on the feature build JARs. " + appliedRows()
+             + " Each row selects the code it would remove (see Method); the rows select disjoint code, so their "
+             + "estimates add up. A dash (—) means the service has no such code.");
         line();
         line("### Estimated change in compressed JAR bytes");
         line();
@@ -442,6 +442,11 @@ final class SizeReportWriter {
                                                   + opportunity.category().label() + " |");
             for (ServiceComparison s : services) {
                 ReductionOpportunity.Measurement m = opportunities.get(s.artifactId()).get(opportunity);
+                if (opportunity.applied()) {
+                    checkApplied(opportunity, s, m);
+                    row.append(" Applied |");
+                    continue;
+                }
                 long low = opportunity.estimate().low(m);
                 long high = opportunity.estimate().high(m);
                 totals.get(s.artifactId())[0] += low;
@@ -495,6 +500,10 @@ final class SizeReportWriter {
             StringBuilder row = new StringBuilder("| " + number + " |");
             for (ServiceComparison s : services) {
                 ReductionOpportunity.Measurement m = opportunities.get(s.artifactId()).get(opportunity);
+                if (opportunity.applied()) {
+                    row.append(" Applied |");
+                    continue;
+                }
                 row.append(' ').append(m.classes() == 0 ? "—" : n(m.classBytes()) + " (" + n(m.classes()) + ")")
                    .append(" |");
             }
@@ -505,6 +514,39 @@ final class SizeReportWriter {
 
     private static int row(ReductionOpportunity opportunity) {
         return opportunity.ordinal() + 1;
+    }
+
+    /**
+     * The sentence of the opportunities intro that says which rows the feature build applies.
+     */
+    private static String appliedRows() {
+        List<String> applied = new ArrayList<>();
+        for (ReductionOpportunity opportunity : ReductionOpportunity.values()) {
+            if (opportunity.applied()) {
+                applied.add(String.valueOf(row(opportunity)));
+            }
+        }
+        if (applied.isEmpty()) {
+            return "None of them is applied in this build.";
+        }
+        if (applied.size() == 1) {
+            return "Row " + applied.get(0) + " is applied in this build: its effect is part of the Summary, it shows "
+                   + "*Applied*, and it is left out of the sums below. The other rows are not applied.";
+        }
+        return "Rows " + String.join(" and ", applied) + " are applied in this build: their effect is part of the "
+               + "Summary, they show *Applied*, and they are left out of the sums below. The other rows are not applied.";
+    }
+
+    /**
+     * An applied opportunity removed all the code it selects; code it still selects is a regression of the lever.
+     */
+    private static void checkApplied(ReductionOpportunity opportunity, ServiceComparison s,
+                                     ReductionOpportunity.Measurement m) {
+        if (m.classes() != 0) {
+            throw new IllegalStateException("Size-reduction opportunity row " + row(opportunity) + " ("
+                                            + opportunity.name() + ") is applied, but " + m.classes()
+                                            + " classes of " + s.displayName() + " still have the code it selects");
+        }
     }
 
     private static String range(long a, long b) {
@@ -563,8 +605,9 @@ final class SizeReportWriter {
              + "another. Whole classes are measured exactly: their class-file bytes, and their JAR entries' "
              + "compressed data plus local and central headers. Members are carved like the bytecode attribution; "
              + "their compressed bytes are the carved bytes times the compression ratio of the class's JAR entry. "
-             + "Row " + row(ReductionOpportunity.INNER_DESERIALIZER_IN_BUILDER) + " keeps the `accept` methods "
-             + "(the bridge included), which would move into the builder. Row " + row(ReductionOpportunity.LEGACY_PATH_REMAINDER)
+             + "Row " + row(ReductionOpportunity.INNER_DESERIALIZER_IN_BUILDER) + ", now applied, did not count the "
+             + "`accept` methods (the bridge included), which moved into the builder. Row "
+             + row(ReductionOpportunity.LEGACY_PATH_REMAINDER)
              + " is the feature build's Removed marshallers and unmarshallers classes and Removed exception-mapping carves.");
     }
 
