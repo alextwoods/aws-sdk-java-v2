@@ -17,6 +17,7 @@ package software.amazon.awssdk.codegen.schema;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.core.schema.SchemaSerdeSupport;
 import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
@@ -29,6 +30,7 @@ import software.amazon.awssdk.schema.SchemaIndex;
 import software.amazon.awssdk.schema.SchemaUtils;
 import software.amazon.awssdk.schema.SerializableStruct;
 import software.amazon.awssdk.schema.ShapeBuilder;
+import software.amazon.awssdk.schema.ShapeClassSupplier;
 import software.amazon.awssdk.schema.ShapeId;
 import software.amazon.awssdk.schema.SimpleApiOperation;
 import software.amazon.awssdk.schema.SmithyEnum;
@@ -63,6 +65,9 @@ class SchemaRuntimeTypeTest {
         assertThat(SchemaRuntimeType.ERROR_REGISTRY.reflectionName()).isEqualTo(ErrorRegistry.class.getName());
         assertThat(SchemaRuntimeType.TYPE_REGISTRY.reflectionName()).isEqualTo(TypeRegistry.class.getName());
         assertThat(SchemaRuntimeType.SHAPE_BUILDER.reflectionName()).isEqualTo(ShapeBuilder.class.getName());
+        assertThat(SchemaRuntimeType.SHAPE_CLASS_SUPPLIER.reflectionName())
+            .isEqualTo(ShapeClassSupplier.class.getName());
+        assertThat(SchemaRuntimeType.SUPPLIER.reflectionName()).isEqualTo(Supplier.class.getName());
         assertThat(SchemaRuntimeType.SMITHY_ENUM.reflectionName()).isEqualTo(SmithyEnum.class.getName());
         assertThat(SchemaRuntimeType.SCHEMA_UTILS.reflectionName()).isEqualTo(SchemaUtils.class.getName());
         assertThat(SchemaRuntimeType.SHAPE_SERIALIZER.reflectionName()).isEqualTo(ShapeSerializer.class.getName());

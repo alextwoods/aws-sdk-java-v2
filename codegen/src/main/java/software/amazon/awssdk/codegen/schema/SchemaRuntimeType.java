@@ -47,6 +47,8 @@ public final class SchemaRuntimeType {
     public static final ClassName ERROR_REGISTRY = ClassName.get(SCHEMA_PACKAGE + ".serde", "ErrorRegistry");
     public static final ClassName TYPE_REGISTRY = ClassName.get(SCHEMA_PACKAGE + ".serde", "TypeRegistry");
     public static final ClassName SHAPE_BUILDER = ClassName.get(SCHEMA_PACKAGE, "ShapeBuilder");
+    public static final ClassName SHAPE_CLASS_SUPPLIER = ClassName.get(SCHEMA_PACKAGE, "ShapeClassSupplier");
+    public static final ClassName SUPPLIER = ClassName.get("java.util.function", "Supplier");
     public static final ClassName SMITHY_ENUM = ClassName.get(SCHEMA_PACKAGE, "SmithyEnum");
     public static final ClassName SCHEMA_UTILS = ClassName.get(SCHEMA_PACKAGE, "SchemaUtils");
     public static final ClassName SHAPE_SERIALIZER = ClassName.get(SCHEMA_PACKAGE + ".serde", "ShapeSerializer");

@@ -41,6 +41,7 @@ import software.amazon.smithy.model.shapes.MemberShape;
 import software.amazon.smithy.model.shapes.ServiceShape;
 import software.amazon.smithy.model.shapes.Shape;
 import software.amazon.smithy.model.shapes.ShapeId;
+import software.amazon.smithy.model.shapes.ShapeType;
 import software.amazon.smithy.model.traits.EnumTrait;
 import software.amazon.smithy.model.traits.EnumValueTrait;
 import software.amazon.smithy.model.traits.UnitTypeTrait;
@@ -78,11 +79,13 @@ public final class SchemasGenerator {
     private final String classPrefix;
     private final SchemaFieldOrder order;
     private final SchemaSerdeModel serde;
+    private final SchemaClassRefs classRefs;
 
     SchemasGenerator(Model model, ServiceShape service, Set<ShapeId> rootShapes, SchemaTraits traits,
                      String modelPackage, String serviceName, Set<String> reservedNames, int partitionBudget,
-                     SchemaSerdeModel serde) {
+                     SchemaSerdeModel serde, SchemaClassRefs classRefs) {
         this.serde = serde;
+        this.classRefs = classRefs;
         this.service = service;
         this.traits = traits;
         this.modelPackage = modelPackage;
@@ -140,6 +143,7 @@ public final class SchemasGenerator {
                                    .initializer("$S", service.getId().getNamespace())
                                    .build());
         }
+        ShapesClassSpec shapes = shapesFor(name, fields);
         int unit = -1;
         for (int i = 0; i < fields.size(); i++) {
             SchemaField field = fields.get(i);
@@ -153,11 +157,58 @@ public final class SchemasGenerator {
             }
             type.addField(FieldSpec.builder(SchemaRuntimeType.SCHEMA, field.fieldName(), Modifier.STATIC,
                                             Modifier.FINAL)
-                                   .initializer(initializer(field, name))
+                                   .initializer(initializer(field, name, shapes))
                                    .build());
         }
         type.addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build());
+        if (shapes != null) {
+            for (TypeSpec nested : shapes.specs()) {
+                type.addType(nested);
+            }
+        }
         return type.build();
+    }
+
+    /**
+     * The {@code Shapes} entries of a schema class under {@code switch} and {@code lazy}, in field order: structures
+     * and unions with a model class, and under {@code lazy} also enums with an enum class. Null under {@code eager}.
+     */
+    private ShapesClassSpec shapesFor(ClassName owner, List<SchemaField> fields) {
+        if (classRefs == SchemaClassRefs.EAGER) {
+            return null;
+        }
+        ShapesClassSpec shapes = new ShapesClassSpec(owner, classRefs == SchemaClassRefs.LAZY);
+        for (SchemaField field : fields) {
+            ShapeId id = field.shape().getId();
+            ClassName builderClass = isAggregate(field.shape()) ? serde.builderClass(id) : null;
+            if (builderClass != null) {
+                shapes.addStructure(id, builderClass);
+            } else if (classRefs == SchemaClassRefs.LAZY && isEnum(field.shape()) && serde.enumClass(id) != null) {
+                shapes.addEnum(id, serde.enumClass(id));
+            }
+        }
+        return shapes;
+    }
+
+    private static boolean isAggregate(Shape shape) {
+        switch (shape.getType()) {
+            case STRUCTURE:
+            case UNION:
+            case LIST:
+            case SET:
+            case MAP:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * Whether the shape's schema is a string enum schema, the only kind that names an enum class.
+     */
+    private static boolean isEnum(Shape shape) {
+        return shape.getType() == ShapeType.ENUM
+               || shape.getType() == ShapeType.STRING && shape.hasTrait(EnumTrait.class);
     }
 
     private boolean usesServiceNamespace(List<SchemaField> fields) {
@@ -177,7 +228,7 @@ public final class SchemasGenerator {
                         .build();
     }
 
-    private CodeBlock initializer(SchemaField field, ClassName self) {
+    private CodeBlock initializer(SchemaField field, ClassName self, ShapesClassSpec shapes) {
         Shape shape = field.shape();
         CodeBlock id = shapeId(field.emittedId());
         CodeBlock traitArgs = SchemaTraits.arguments(rootTraits(field));
@@ -187,19 +238,17 @@ public final class SchemasGenerator {
             case LIST:
             case SET:
             case MAP:
-                return aggregate(field, self, id, traitArgs);
+                return aggregate(field, self, id, traitArgs, shapes);
             case ENUM:
-                return CodeBlock.of("$T.createEnum($L, $L$L$L)", SchemaRuntimeType.SCHEMA, id,
-                                    stringSet(enumValues(shape)), enumClassArgument(shape), traitArgs);
+                return enumSchema(shape, id, stringSet(enumValues(shape)), traitArgs, shapes);
             case INT_ENUM:
                 return CodeBlock.of("$T.createIntEnum($L, $L$L)", SchemaRuntimeType.SCHEMA, id,
                                     intSet(intEnumValues(shape)), traitArgs);
             case STRING:
                 Optional<EnumTrait> legacyEnum = shape.getTrait(EnumTrait.class);
                 if (legacyEnum.isPresent()) {
-                    return CodeBlock.of("$T.createEnum($L, $L$L$L)", SchemaRuntimeType.SCHEMA, id,
-                                        stringSet(legacyEnum.get().getEnumDefinitionValues()), enumClassArgument(shape),
-                                        traitArgs);
+                    return enumSchema(shape, id, stringSet(legacyEnum.get().getEnumDefinitionValues()), traitArgs,
+                                      shapes);
                 }
                 return CodeBlock.of("$T.createString($L$L)", SchemaRuntimeType.SCHEMA, id, traitArgs);
             default:
@@ -207,7 +256,22 @@ public final class SchemasGenerator {
         }
     }
 
-    private CodeBlock aggregate(SchemaField field, ClassName self, CodeBlock id, CodeBlock traitArgs) {
+    /**
+     * {@code Schema.createEnum(id, values[, X.class], traits)}, or under {@code lazy}, for an enum with an enum class,
+     * {@code Schema.createEnumWithClassSupplier(id, values, new Shapes(j), traits)}.
+     */
+    private CodeBlock enumSchema(Shape shape, CodeBlock id, CodeBlock values, CodeBlock traitArgs,
+                                 ShapesClassSpec shapes) {
+        if (classRefs == SchemaClassRefs.LAZY && serde.enumClass(shape.getId()) != null) {
+            return CodeBlock.of("$T.createEnumWithClassSupplier($L, $L, $L$L)", SchemaRuntimeType.SCHEMA, id, values,
+                                shapes.reference(shape.getId()), traitArgs);
+        }
+        return CodeBlock.of("$T.createEnum($L, $L$L$L)", SchemaRuntimeType.SCHEMA, id, values, enumClassArgument(shape),
+                            traitArgs);
+    }
+
+    private CodeBlock aggregate(SchemaField field, ClassName self, CodeBlock id, CodeBlock traitArgs,
+                                ShapesClassSpec shapes) {
         CodeBlock.Builder code = CodeBlock.builder();
         if (field.hasBuilder()) {
             code.add("$L", field.builderName());
@@ -221,8 +285,20 @@ public final class SchemasGenerator {
         }
         ClassName shapeClass = serde.builderClass(field.shape().getId());
         if (shapeClass != null) {
-            code.add("\n.builderSupplier($T::newShapeBuilder)", shapeClass)
-                .add("\n.shapeClass($T.class)", shapeClass);
+            switch (classRefs) {
+                case SWITCH:
+                    code.add("\n.builderSupplier($L)", shapes.reference(field.shape().getId()))
+                        .add("\n.shapeClass($T.class)", shapeClass);
+                    break;
+                case LAZY:
+                    // The Shapes instance is also the schema's ShapeClassSupplier (SchemaBuilder.build()).
+                    code.add("\n.builderSupplier($L)", shapes.reference(field.shape().getId()));
+                    break;
+                default:
+                    code.add("\n.builderSupplier($T::newShapeBuilder)", shapeClass)
+                        .add("\n.shapeClass($T.class)", shapeClass);
+                    break;
+            }
         }
         code.add("\n.build()");
         if (field.hasDeferredMember()) {

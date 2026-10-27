@@ -25,8 +25,9 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import software.amazon.awssdk.codegen.model.intermediate.IntermediateModel;
 import software.amazon.awssdk.codegen.poet.model.ModelPackageCompiler;
 import software.amazon.awssdk.codegen.schema.RuntimeCompiler;
@@ -51,12 +52,17 @@ class SchemaConverterEquivalenceTest {
     @TempDir
     Path tmp;
 
-    @Test
-    void sqsSendMessage_convertedSchemasEqualTheGeneratedSchemas() throws Exception {
+    /**
+     * Once per schema layout arm of the EC2 schema cold-start fix ({@link LayoutArm}); {@code P} is the default output.
+     */
+    @ParameterizedTest
+    @EnumSource(LayoutArm.class)
+    void sqsSendMessage_convertedSchemasEqualTheGeneratedSchemas(LayoutArm arm) throws Exception {
         IntermediateModel model = PrototypeServices.prepare("sqs", tmp);
         Model smithyModel = model.smithyModel();
         ServiceShape service = smithyModel.expectShape(model.serviceId(), ServiceShape.class);
-        SchemaCodegen codegen = SchemaCodegen.create(model, PrototypeServices.initializers());
+        SchemaCodegen codegen = arm.configure(SchemaCodegen.builderFor(model, PrototypeServices.initializers()))
+                                   .build();
         SchemaConverter converter = new SchemaConverter(smithyModel, service);
 
         // The runtime port of the policy gives codegen's effective set (SQS has no schemaTraits configuration).
