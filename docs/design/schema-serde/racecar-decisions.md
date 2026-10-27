@@ -88,7 +88,7 @@ Notes:
 - **D1**: measured on the m6g.metal host (cand/D1 ba821fd0f39e, the cherry-pick of opt/D1 90d38512d28, which replaces the per-header `IGNORE_HEADERS.stream().noneMatch(...)` in `Apache5HttpRequestFactory` with a loop): REVERT, because the application CPU targets did not gain (+0.6% and +1.5%, inside their floors) although the allocation targets saved 727 and 841 B/op beyond theirs; not merged. alloc_bytes_per_op was added as a target, not as a replacement for CPU (D1.md).
 - **B2.b**: Observable difference that D.6 does not list: `RetryPolicyContext.request()` and the DEBUG `Sending Request:` entry now show the `amz-sdk-request` header (task 3.25).
 - **E4**: Interceptor-visible difference accepted in task 3.29: `afterUnmarshalling`, `modifyResponse` and `afterExecution` see the output with `sdkHttpResponse` set (Baseline_Build: null).
-- **E6**: candidate on branch opt/E6 (b5b8def9cdf), measurement pending (user decision).
+- **E6**: candidate on branch opt/E6 (b5b8def9cdf), not merged; not measured on the metal host (scope cut, user decision 2026-10-25); the laptop smoke JMH was +7.1% slower on SchemaMarshallBenchmark AWS_JSON_1_0 LARGE; re-evaluate with FU-23's write-side ASCII check (smithy-java 8c5cf2907); record optimizations/E6.md.
 - **E7**: candidate on branch opt/E7 (49205e395d8), measurement pending (user decision).
 - **E11**: The owned-buffer marker is `OwnedResponseBody` in `core.client.protocol` (`@SdkProtectedApi`), not a transport-internal type, because the protocol modules read it (task 3.17).
 - **E12**: measured on the m6g.metal host (cand/E12 7cd6a5db432, the cherry-pick of opt/E12 d5afded9407): KEEP, both CRT targets saved about 2.4 KB/op; merged.
