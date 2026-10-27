@@ -24,25 +24,46 @@ import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.crt.http.HttpRequestBodyStream;
 import software.amazon.awssdk.http.ContentStreamProvider;
 
+/**
+ * Hands a synchronous request body to CRT, which pulls it into its own buffer with {@link #sendRequestBody}.
+ *
+ * <p>A body whose {@link ContentStreamProvider#contentAsByteBufferOrNull()} returns a buffer is copied from that buffer
+ * directly into CRT's buffer. Any other body is read from {@link ContentStreamProvider#newStream()} through an
+ * intermediate array, allocated on the first read. Both send the same bytes. {@link #resetPosition()} restarts the body
+ * from its first byte: a new buffer view, or a new stream.
+ */
 @SdkInternalApi
 final class CrtRequestInputStreamAdapter implements HttpRequestBodyStream {
     private static final int READ_BUFFER_SIZE = 16 * 1024;
 
     private final ContentStreamProvider provider;
+    /**
+     * The rest of a buffer-backed body, consumed as CRT pulls it, or {@code null} to read the body from a stream.
+     */
+    private volatile ByteBuffer pendingBody;
     private volatile InputStream providerStream;
-    private final byte[] readBuffer = new byte[READ_BUFFER_SIZE];
+    private byte[] readBuffer;
 
     CrtRequestInputStreamAdapter(ContentStreamProvider provider) {
         this.provider = provider;
+        this.pendingBody = provider.contentAsByteBufferOrNull();
     }
 
     @Override
     public boolean sendRequestBody(ByteBuffer bodyBytesOut) {
+        ByteBuffer body = pendingBody;
+        if (body != null) {
+            return sendFromBuffer(body, bodyBytesOut);
+        }
+
         int read;
 
         try {
             if (providerStream == null) {
                 createNewStream();
+            }
+            if (readBuffer == null) {
+                readBuffer = new byte[READ_BUFFER_SIZE];
             }
 
             int toRead = min(READ_BUFFER_SIZE, bodyBytesOut.remaining());
@@ -60,6 +81,12 @@ final class CrtRequestInputStreamAdapter implements HttpRequestBodyStream {
 
     @Override
     public boolean resetPosition() {
+        ByteBuffer body = provider.contentAsByteBufferOrNull();
+        pendingBody = body;
+        if (body != null) {
+            return true;
+        }
+
         try {
             createNewStream();
         } catch (IOException ioe) {
@@ -67,6 +94,18 @@ final class CrtRequestInputStreamAdapter implements HttpRequestBodyStream {
         }
 
         return true;
+    }
+
+    /**
+     * Copies as much of {@code body} as fits into {@code out} and returns whether the whole body has been sent.
+     */
+    private static boolean sendFromBuffer(ByteBuffer body, ByteBuffer out) {
+        int count = min(body.remaining(), out.remaining());
+        int limit = body.limit();
+        body.limit(body.position() + count);
+        out.put(body);
+        body.limit(limit);
+        return !body.hasRemaining();
     }
 
     private void createNewStream() throws IOException {
