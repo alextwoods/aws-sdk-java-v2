@@ -34,11 +34,16 @@ import com.github.tomakehurst.wiremock.common.FatalStartupException;
 import com.github.tomakehurst.wiremock.http.RequestMethod;
 import com.github.tomakehurst.wiremock.junit.WireMockRule;
 import com.github.tomakehurst.wiremock.matching.RequestPatternBuilder;
+import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Random;
 import javax.net.ssl.SSLHandshakeException;
 import javax.net.ssl.TrustManager;
@@ -233,6 +238,57 @@ public abstract class SdkHttpClientTestSuite {
             // Reset and test normal request works
             mockServer.resetAll();
             validateStatusCodeWithRetryCheck(client, HttpURLConnection.HTTP_OK, 1);
+        }
+    }
+
+    /**
+     * A body whose {@link ContentStreamProvider#contentAsByteBufferOrNull()} is an array-backed buffer (at offset 0, and
+     * a slice with a non-zero array offset) is sent as the same bytes, with the same headers, as the same body exposed
+     * only as a stream. The body is larger than the clients' stream copy buffers, so it is sent in several reads.
+     */
+    @Test
+    public void bufferBackedBody_isSentAsTheSameBytesAsAStreamBody() throws Exception {
+        byte[] bytes = new byte[100_000];
+        new Random(42).nextBytes(bytes);
+        byte[] padded = new byte[bytes.length + 10];
+        System.arraycopy(bytes, 0, padded, 7, bytes.length);
+        ByteBuffer slice = ByteBuffer.wrap(padded, 7, bytes.length).slice();
+        ContentStreamProvider sliceBacked = new ContentStreamProvider() {
+            @Override
+            public InputStream newStream() {
+                return new ByteArrayInputStream(padded, 7, bytes.length);
+            }
+
+            @Override
+            public ByteBuffer contentAsByteBufferOrNull() {
+                return slice.duplicate();
+            }
+        };
+        ContentStreamProvider streamOnly = () -> new ByteArrayInputStream(bytes);
+        stubForMockRequest(200);
+
+        try (SdkHttpClient client = createSdkHttpClient()) {
+            for (ContentStreamProvider body : Arrays.asList(ContentStreamProvider.fromByteArrayUnsafe(bytes), sliceBacked,
+                                                            streamOnly)) {
+                SdkHttpFullRequest request = mockSdkRequestBuilder("http://localhost:" + mockServer.port(), SdkHttpMethod.POST)
+                    .putHeader("Content-Length", Integer.toString(bytes.length))
+                    .contentStreamProvider(body)
+                    .build();
+                HttpExecuteResponse response = client.prepareRequest(HttpExecuteRequest.builder()
+                                                                                       .request(request)
+                                                                                       .contentStreamProvider(body)
+                                                                                       .build())
+                                                     .call();
+                validateResponseStatusCode(response, 200);
+            }
+        }
+
+        List<LoggedRequest> received = mockServer.findAll(postRequestedFor(urlPathEqualTo("/")));
+        assertThat(received).hasSize(3);
+        for (LoggedRequest request : received) {
+            assertThat(request.getBody()).isEqualTo(bytes);
+            assertThat(request.getHeader("Content-Length")).isEqualTo(Integer.toString(bytes.length));
+            assertThat(request.getAllHeaderKeys()).isEqualTo(received.get(2).getAllHeaderKeys());
         }
     }
 
