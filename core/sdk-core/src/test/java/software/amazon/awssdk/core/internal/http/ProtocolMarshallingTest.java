@@ -23,6 +23,7 @@ import static software.amazon.awssdk.core.internal.http.ProtocolStepsTestSupport
 
 import java.io.InputStream;
 import java.net.URI;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
@@ -43,6 +44,7 @@ import software.amazon.awssdk.core.internal.http.ProtocolStepsTestSupport.StubPr
 import software.amazon.awssdk.core.internal.http.ProtocolStepsTestSupport.TestRequest;
 import software.amazon.awssdk.core.metrics.CoreMetric;
 import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.http.ContentStreamProvider;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.metrics.MetricCollector;
@@ -104,6 +106,50 @@ class ProtocolMarshallingTest {
         assertThat(body.get().contentType()).isEqualTo("application/cbor");
         try (InputStream stream = body.get().contentStreamProvider().newStream()) {
             assertThat(new String(IoUtils.toByteArray(stream), StandardCharsets.UTF_8)).isEqualTo("body");
+        }
+    }
+
+    @Test
+    void marshall_withBufferBackedBody_interceptorRequestBodyExposesTheSerializedBuffer() throws Exception {
+        byte[] bytes = "{\"a\":1}".getBytes(StandardCharsets.UTF_8);
+        StubProtocol protocol = new StubProtocol();
+        protocol.serialize = (operation, input, attributes, endpoint) ->
+            ProtocolStepsTestSupport.serializedRequest(endpoint, "{\"a\":1}")
+                                    .toBuilder().contentStreamProvider(ContentStreamProvider.fromByteArrayUnsafe(bytes))
+                                    .build();
+        RecordingInterceptor interceptor = new RecordingInterceptor();
+        ExecutionContext context = executionContext(protocol, new TestRequest("a"), null, interceptor);
+
+        ProtocolMarshalling.marshall(context);
+
+        ContentStreamProvider provider = interceptor.afterMarshalling.get(0).requestBody().get().contentStreamProvider();
+        ByteBuffer buffer = provider.contentAsByteBufferOrNull();
+        assertThat(buffer).isNotNull();
+        assertThat(buffer.array()).isSameAs(bytes);
+        assertThat(buffer.remaining()).isEqualTo(bytes.length);
+        try (InputStream stream = provider.newStream()) {
+            assertThat(IoUtils.toByteArray(stream)).isEqualTo(bytes);
+        }
+    }
+
+    @Test
+    void marshall_withMismatchedContentLength_hidesTheBufferAndLimitsTheStream() throws Exception {
+        byte[] bytes = "{\"a\":1}".getBytes(StandardCharsets.UTF_8);
+        StubProtocol protocol = new StubProtocol();
+        protocol.serialize = (operation, input, attributes, endpoint) ->
+            ProtocolStepsTestSupport.serializedRequest(endpoint, "{\"a\":1}")
+                                    .toBuilder().contentStreamProvider(ContentStreamProvider.fromByteArrayUnsafe(bytes))
+                                    .putHeader("Content-Length", "3")
+                                    .build();
+        RecordingInterceptor interceptor = new RecordingInterceptor();
+        ExecutionContext context = executionContext(protocol, new TestRequest("a"), null, interceptor);
+
+        ProtocolMarshalling.marshall(context);
+
+        ContentStreamProvider provider = interceptor.afterMarshalling.get(0).requestBody().get().contentStreamProvider();
+        assertThat(provider.contentAsByteBufferOrNull()).isNull();
+        try (InputStream stream = provider.newStream()) {
+            assertThat(new String(IoUtils.toByteArray(stream), StandardCharsets.UTF_8)).isEqualTo("{\"a");
         }
     }
 

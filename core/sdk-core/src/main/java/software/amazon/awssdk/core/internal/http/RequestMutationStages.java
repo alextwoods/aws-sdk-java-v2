@@ -18,7 +18,6 @@ package software.amazon.awssdk.core.internal.http;
 import static java.util.Collections.singletonList;
 import static software.amazon.awssdk.utils.StringUtils.lowerCase;
 
-import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -53,6 +52,7 @@ import software.amazon.awssdk.core.internal.http.pipeline.stages.utils.Retryable
 import software.amazon.awssdk.core.signer.Signer;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.endpoints.Endpoint;
+import software.amazon.awssdk.http.ContentStreamProvider;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.http.SdkHttpMethod;
@@ -319,7 +319,8 @@ public final class RequestMutationStages {
     }
 
     /**
-     * Same as {@link QueryParametersToBodyStage}; the request is built only when the parameters are moved.
+     * Same as {@link QueryParametersToBodyStage} (same body and headers); the request is built only when the parameters
+     * are moved. The body is an in-memory array whose buffer the HTTP client can send without a copy.
      */
     private static SdkHttpFullRequest.Builder queryParametersToBody(SdkHttpFullRequest.Builder request,
                                                                     RequestExecutionContext context) {
@@ -340,7 +341,7 @@ public final class RequestMutationStages {
         byte[] params = built.encodedQueryParametersAsFormData().orElse("").getBytes(StandardCharsets.UTF_8);
         return built.toBuilder()
                     .clearQueryParameters()
-                    .contentStreamProvider(() -> new ByteArrayInputStream(params))
+                    .contentStreamProvider(ContentStreamProvider.fromByteArrayUnsafe(params))
                     .putHeader("Content-Length", singletonList(String.valueOf(params.length)))
                     .putHeader("Content-Type", singletonList(FORM_CONTENT_TYPE));
     }

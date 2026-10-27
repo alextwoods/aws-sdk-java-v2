@@ -588,6 +588,33 @@ class AsyncApiCallPipelineTest {
     }
 
     @Test
+    void noConfiguredTransport_bufferBackedBody_isPublishedWithoutACopyOnEveryAttempt() throws Exception {
+        byte[] bytes = "{\"name\":\"value\"}".getBytes(StandardCharsets.UTF_8);
+        protocol.serialize = endpoint -> marshalledRequest(endpoint, "{\"name\":\"value\"}")
+            .toBuilder()
+            .encodedPath(OPERATION_PATH)
+            .contentStreamProvider(ContentStreamProvider.fromByteArrayUnsafe(bytes))
+            .build();
+        RespondingHttpClient httpClient = new RespondingHttpClient();
+        httpClient.recordBodies = true;
+        httpClient.statuses.add(500);
+
+        TestResponse output = join(pipeline(httpClientConfig(httpClient).build())
+                                       .execute(OPERATION, params(), this::executionContext));
+
+        assertThat(output.value()).isEqualTo("from-http-client");
+        assertThat(httpClient.publishedBodies).hasSize(2).allSatisfy(buffers -> {
+            assertThat(buffers).hasSize(1);
+            ByteBuffer buffer = buffers.get(0);
+            assertThat(buffer.hasArray()).isTrue();
+            assertThat(buffer.array()).as("the protocol's array, not a copy").isSameAs(bytes);
+            assertThat(buffer.remaining()).isEqualTo(bytes.length);
+        });
+        assertThat(httpClient.requests).allSatisfy(r -> assertThat(r.request().firstMatchingHeader("Content-Length"))
+            .hasValue(String.valueOf(bytes.length)));
+    }
+
+    @Test
     void noConfiguredTransport_replacedResponsePublisherReadsTheTransportBuffer() throws Exception {
         RespondingHttpClient httpClient = new RespondingHttpClient();
         interceptor.responsePublisher = original -> SdkPublisher.adapt(original).map(AsyncApiCallPipelineTest::upperCase);
@@ -1047,18 +1074,29 @@ class AsyncApiCallPipelineTest {
     }
 
     /**
-     * An async HTTP client that answers every request with status 200 and the body {@code from-http-client}.
+     * An async HTTP client that answers every request with the next status in {@link #statuses} (200 when there is none)
+     * and the body {@code from-http-client}. When {@link #recordBodies} is set, it subscribes to each request's content
+     * publisher before answering and records the buffers it publishes, per request.
      */
     private static final class RespondingHttpClient implements SdkAsyncHttpClient {
         final List<AsyncExecuteRequest> requests = new CopyOnWriteArrayList<>();
+        final Deque<Integer> statuses = new ArrayDeque<>();
+        final List<List<ByteBuffer>> publishedBodies = new CopyOnWriteArrayList<>();
+        volatile boolean recordBodies;
         volatile boolean closed;
 
         @Override
         public CompletableFuture<Void> execute(AsyncExecuteRequest request) {
             requests.add(request);
+            if (recordBodies) {
+                List<ByteBuffer> buffers = new ArrayList<>();
+                SdkPublisher.adapt(request.requestContentPublisher()).subscribe(buffers::add).join();
+                publishedBodies.add(buffers);
+            }
+            Integer next = statuses.poll();
             byte[] body = "from-http-client".getBytes(StandardCharsets.UTF_8);
             request.responseHandler().onHeaders(SdkHttpFullResponse.builder()
-                                                                   .statusCode(200)
+                                                                   .statusCode(next == null ? 200 : next)
                                                                    .putHeader("Content-Length", String.valueOf(body.length))
                                                                    .build());
             request.responseHandler().onStream(SdkPublisher.fromIterable(Collections.singletonList(ByteBuffer.wrap(body))));

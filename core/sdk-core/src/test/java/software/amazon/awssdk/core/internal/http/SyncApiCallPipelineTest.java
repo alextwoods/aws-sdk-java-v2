@@ -29,6 +29,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -80,6 +81,7 @@ import software.amazon.awssdk.core.metrics.CoreMetric;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.http.AbortableInputStream;
+import software.amazon.awssdk.http.ContentStreamProvider;
 import software.amazon.awssdk.http.ExecutableHttpRequest;
 import software.amazon.awssdk.http.HttpExecuteRequest;
 import software.amazon.awssdk.http.HttpExecuteResponse;
@@ -423,6 +425,31 @@ class SyncApiCallPipelineTest {
     }
 
     @Test
+    void noConfiguredTransport_bufferBackedBody_reachesTheHttpClientWithoutACopy() {
+        byte[] bytes = "{\"name\":\"value\"}".getBytes(StandardCharsets.UTF_8);
+        protocol.serialize = endpoint -> marshalledRequest(endpoint, "{\"name\":\"value\"}")
+            .toBuilder()
+            .encodedPath(OPERATION_PATH)
+            .contentStreamProvider(ContentStreamProvider.fromByteArrayUnsafe(bytes))
+            .build();
+        RespondingHttpClient httpClient = new RespondingHttpClient();
+        httpClient.statuses.add(500);
+        SdkClientConfiguration config = baseConfig().option(SdkClientOption.CLIENT_PROTOCOL, protocol)
+                                                    .option(SdkClientOption.SYNC_HTTP_CLIENT, httpClient)
+                                                    .build();
+
+        TestResponse output = pipeline(config).execute(OPERATION, params(), this::executionContext);
+
+        assertThat(output.value()).isEqualTo("from-http-client");
+        assertThat(httpClient.bodyBuffers).hasSize(2).allSatisfy(buffer -> {
+            assertThat(buffer).isNotNull();
+            assertThat(buffer.array()).as("the protocol's array, not a copy").isSameAs(bytes);
+            assertThat(buffer.remaining()).isEqualTo(bytes.length);
+        });
+        assertThat(httpClient.bodyStreams).containsExactly("{\"name\":\"value\"}", "{\"name\":\"value\"}");
+    }
+
+    @Test
     void configuredTransport_isUsedInsteadOfTheHttpClient() {
         RespondingHttpClient httpClient = new RespondingHttpClient();
         transport.respond(200, "from-transport");
@@ -737,21 +764,35 @@ class SyncApiCallPipelineTest {
     }
 
     /**
-     * An HTTP client that answers every request with status 200 and the body {@code from-http-client}.
+     * An HTTP client that answers every request with the next status in {@link #statuses} (200 when there is none) and
+     * the body {@code from-http-client}, and records the buffer of each request body and the bytes its stream reads.
      */
     private static final class RespondingHttpClient implements SdkHttpClient {
         final List<HttpExecuteRequest> requests = new ArrayList<>();
+        final Deque<Integer> statuses = new ArrayDeque<>();
+        final List<ByteBuffer> bodyBuffers = new ArrayList<>();
+        final List<String> bodyStreams = new ArrayList<>();
         volatile boolean closed;
 
         @Override
         public ExecutableHttpRequest prepareRequest(HttpExecuteRequest request) {
             requests.add(request);
+            request.contentStreamProvider().ifPresent(provider -> {
+                bodyBuffers.add(provider.contentAsByteBufferOrNull());
+                try (InputStream stream = provider.newStream()) {
+                    bodyStreams.add(IoUtils.toUtf8String(stream));
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+            Integer next = statuses.poll();
+            int status = next == null ? 200 : next;
             return new ExecutableHttpRequest() {
                 @Override
                 public HttpExecuteResponse call() {
                     byte[] body = "from-http-client".getBytes(StandardCharsets.UTF_8);
                     return HttpExecuteResponse.builder()
-                                              .response(SdkHttpFullResponse.builder().statusCode(200).build())
+                                              .response(SdkHttpFullResponse.builder().statusCode(status).build())
                                               .responseBody(AbortableInputStream.create(new ByteArrayInputStream(body)))
                                               .build();
                 }

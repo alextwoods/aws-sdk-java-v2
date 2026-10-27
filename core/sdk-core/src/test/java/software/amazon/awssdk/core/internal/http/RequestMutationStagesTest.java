@@ -28,7 +28,11 @@ import static software.amazon.awssdk.core.internal.http.ApiCallStagesTestSupport
 import static software.amazon.awssdk.core.internal.http.ApiCallStagesTestSupport.marshalledRequest;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -42,6 +46,7 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import software.amazon.awssdk.core.ApiName;
 import software.amazon.awssdk.core.ClientEndpointProvider;
@@ -71,6 +76,7 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.useragent.AdditionalMetadata;
 import software.amazon.awssdk.core.useragent.BusinessMetricCollection;
 import software.amazon.awssdk.endpoints.Endpoint;
+import software.amazon.awssdk.http.ContentStreamProvider;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpMethod;
 import software.amazon.awssdk.http.SdkHttpRequest;
@@ -84,6 +90,7 @@ import software.amazon.awssdk.identity.spi.AwsSessionCredentialsIdentity;
 import software.amazon.awssdk.identity.spi.IdentityProvider;
 import software.amazon.awssdk.identity.spi.IdentityProviders;
 import software.amazon.awssdk.identity.spi.ResolveIdentityRequest;
+import software.amazon.awssdk.utils.IoUtils;
 
 /**
  * Compares each flattened mutation of {@link RequestMutationStages#prepare} with the legacy stage it replaces, by running
@@ -109,7 +116,10 @@ class RequestMutationStagesTest {
                 .body(null)
                 .request(r -> r.putRawQueryParameter("Action", "GetThing").putRawQueryParameter("Version", "2020"))
                 .attributes(a -> a.putAttribute(SdkInternalExecutionAttribute.PROTOCOL_METADATA, protocol("query")))
-                .expect(r -> assertThat(ApiCallStagesTestSupport.body(r)).isEqualTo("Action=GetThing&Version=2020")),
+                .expect(r -> {
+                    assertThat(ApiCallStagesTestSupport.body(r)).isEqualTo("Action=GetThing&Version=2020");
+                    assertThat(r.contentStreamProvider().get().contentAsByteBufferOrNull()).isNotNull();
+                }),
             new Scenario("query protocol with a body keeps the query")
                 .request(r -> r.putRawQueryParameter("Action", "GetThing"))
                 .attributes(a -> a.putAttribute(SdkInternalExecutionAttribute.PROTOCOL_METADATA, protocol("ec2"))),
@@ -352,6 +362,50 @@ class RequestMutationStagesTest {
         assertThat(fixture.executionContext.interceptorContext().httpRequest()).isSameAs(marshalled);
     }
 
+    @ParameterizedTest
+    @EnumSource(value = ClientType.class, names = {"SYNC", "ASYNC"})
+    void marshall_untouchedBufferBackedBody_reattachesAProviderExposingTheSerializedArray(ClientType clientType) {
+        MarshallFixture fixture = new MarshallFixture(baseConfig().build(), clientType);
+        fixture.protocol.bufferBacked = true;
+
+        SdkHttpFullRequest marshalled = fixture.stages.marshall(fixture.executionContext, null, null);
+
+        ByteBuffer buffer = marshalled.contentStreamProvider().get().contentAsByteBufferOrNull();
+        assertThat(buffer).isNotNull();
+        assertThat(buffer.array()).isSameAs(fixture.protocol.bytes);
+        assertThat(buffer.remaining()).isEqualTo(2);
+        assertThat(ApiCallStagesTestSupport.body(marshalled)).isEqualTo("{}");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ClientType.class, names = {"SYNC", "ASYNC"})
+    void marshall_interceptorReadsTheBody_readsTheBytesAndKeepsTheSerializedArray(ClientType clientType) {
+        List<String> read = new ArrayList<>();
+        ExecutionInterceptor reader = new ExecutionInterceptor() {
+            @Override
+            public java.util.Optional<RequestBody> modifyHttpContent(Context.ModifyHttpRequest context,
+                                                                     ExecutionAttributes attributes) {
+                try (InputStream stream = context.requestBody().get().contentStreamProvider().newStream()) {
+                    read.add(IoUtils.toUtf8String(stream));
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+                return context.requestBody();
+            }
+        };
+        MarshallFixture fixture = new MarshallFixture(baseConfig().build(), clientType, reader);
+        fixture.protocol.bufferBacked = true;
+
+        SdkHttpFullRequest marshalled = fixture.stages.marshall(fixture.executionContext, null, null);
+
+        assertThat(read).containsExactly("{}");
+        ByteBuffer buffer = marshalled.contentStreamProvider().get().contentAsByteBufferOrNull();
+        assertThat(buffer).isNotNull();
+        assertThat(buffer.array()).isSameAs(fixture.protocol.bytes);
+        assertThat(buffer.remaining()).isEqualTo(2);
+        assertThat(ApiCallStagesTestSupport.body(marshalled)).isEqualTo("{}");
+    }
+
     @Test
     void marshall_asyncWithAsyncBody_doesNotReattachTheRequestBody() {
         MarshallFixture fixture = new MarshallFixture(baseConfig().build(), ClientType.ASYNC);
@@ -566,17 +620,24 @@ class RequestMutationStagesTest {
     }
 
     private static final class RecordingProtocol extends ApiCallStagesTestSupport.HttpStubProtocol {
+        final byte[] bytes = "{}".getBytes(StandardCharsets.UTF_8);
         SdkHttpFullRequest lastSerialized;
+        /**
+         * Whether the serialized body is buffer-backed ({@link ContentStreamProvider#fromByteArrayUnsafe}) as a codec's
+         * body is, instead of stream-only.
+         */
+        boolean bufferBacked;
 
         RecordingProtocol() {
             serialize = endpoint -> {
-                byte[] bytes = "{}".getBytes(StandardCharsets.UTF_8);
+                ContentStreamProvider body = bufferBacked ? ContentStreamProvider.fromByteArrayUnsafe(bytes)
+                                                          : () -> new ByteArrayInputStream(bytes);
                 lastSerialized = SdkHttpFullRequest.builder()
                                                    .method(SdkHttpMethod.POST)
                                                    .uri(endpoint)
                                                    .encodedPath(OPERATION_PATH)
                                                    .putHeader("Content-Length", "2")
-                                                   .contentStreamProvider(() -> new ByteArrayInputStream(bytes))
+                                                   .contentStreamProvider(body)
                                                    .build();
                 return lastSerialized;
             };

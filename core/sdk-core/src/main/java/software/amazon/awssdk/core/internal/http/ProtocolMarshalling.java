@@ -38,7 +38,6 @@ import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.metrics.MetricCollector;
 import software.amazon.awssdk.schema.ApiOperation;
 import software.amazon.awssdk.schema.SerializableStruct;
-import software.amazon.awssdk.utils.io.LengthAwareInputStream;
 
 /**
  * The serialization step of the schema-based request pipeline (design D.6, seam 1). Only the new pipeline path
@@ -198,7 +197,9 @@ public final class ProtocolMarshalling {
 
     /**
      * Same as the legacy {@code BaseClientHandler.addHttpRequest}: interceptors see the request, and its content as a
-     * {@link RequestBody} limited to the {@code Content-Length} header when there is one.
+     * {@link RequestBody} limited to the {@code Content-Length} header when there is one
+     * ({@link LengthAwareContentStreamProvider}, which keeps an in-memory body's buffer visible to the HTTP client).
+     * Without {@code Content-Length} the request's provider is used unchanged.
      */
     private static InterceptorContext withHttpRequest(InterceptorContext context, SdkHttpFullRequest request) {
         Optional<ContentStreamProvider> content = request.contentStreamProvider();
@@ -214,7 +215,7 @@ public final class ProtocolMarshalling {
         long contentLength = Long.parseLong(contentLengthHeader.orElse("0"));
         String contentType = request.firstMatchingHeader("Content-Type").orElse("");
         ContentStreamProvider provider = contentLengthHeader.isPresent()
-                                         ? () -> new LengthAwareInputStream(content.newStream(), contentLength)
+                                         ? new LengthAwareContentStreamProvider(content, contentLength)
                                          : content;
         return new InterceptorRequestBody(provider, contentLength, contentType);
     }
