@@ -25,7 +25,11 @@ enum LayoutArm {
     /** partitions/switch. */
     S(SchemaLayout.PARTITIONS, SchemaClassRefs.SWITCH),
     /** partitions/lazy. */
-    SC(SchemaLayout.PARTITIONS, SchemaClassRefs.LAZY);
+    SC(SchemaLayout.PARTITIONS, SchemaClassRefs.LAZY),
+    /** shapeLocal/eager. */
+    H(SchemaLayout.SHAPE_LOCAL, SchemaClassRefs.EAGER),
+    /** shapeLocal/lazy. */
+    HL(SchemaLayout.SHAPE_LOCAL, SchemaClassRefs.LAZY);
 
     private final SchemaLayout layout;
     private final SchemaClassRefs classRefs;

@@ -117,7 +117,8 @@ final class SchemaSerdeClassSpec {
     }
 
     /**
-     * The {@code SCHEMA} and member schema constants.
+     * The {@code SCHEMA} constant, the schema fields the class hosts under the shape-local schema layout, and the member
+     * schema constants.
      */
     List<FieldSpec> staticFields() {
         List<FieldSpec> fields = new ArrayList<>();
@@ -125,6 +126,7 @@ final class SchemaSerdeClassSpec {
                             .addJavadoc("The schema of this shape.\n")
                             .initializer(schemaInitializer())
                             .build());
+        fields.addAll(serde.hostedFields(className));
         for (MemberBinding member : entry.members()) {
             fields.add(FieldSpec.builder(SchemaRuntimeType.SCHEMA, member.constantName(), PRIVATE, STATIC, FINAL)
                                 .initializer("$N.member($S)", SCHEMA_FIELD, member.memberName())

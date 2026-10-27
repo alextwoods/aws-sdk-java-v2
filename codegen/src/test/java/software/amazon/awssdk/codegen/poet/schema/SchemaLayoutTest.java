@@ -36,6 +36,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.hamcrest.MatcherAssert;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -60,6 +65,7 @@ import software.amazon.awssdk.schema.SchemaIndex;
 import software.amazon.awssdk.schema.ShapeBuilder;
 import software.amazon.awssdk.utils.IoUtils;
 import software.amazon.smithy.model.Model;
+import software.amazon.smithy.model.shapes.MemberShape;
 import software.amazon.smithy.model.shapes.ServiceShape;
 import software.amazon.smithy.model.shapes.Shape;
 import software.amazon.smithy.model.shapes.ShapeId;
@@ -225,7 +231,141 @@ class SchemaLayoutTest {
         assertThat(enumChecked).isTrue();
     }
 
+    @ParameterizedTest
+    @EnumSource(value = LayoutArm.class, names = {"H", "HL"})
+    void shapeLocal_initializingAClass_initializesExactlyTheOwnersOfItsClosure(LayoutArm arm) throws Exception {
+        SchemaCodegen codegen = generate(arm, SchemaCodegen.DEFAULT_PARTITION_BUDGET);
+        Path classes = compile(codegen);
+        String[][] roots = {{"GetTreeInput", "GetTreeRequest"}, {"GetTreeOutput", "GetTreeResponse"},
+                            {"Failure", "FailureException"}, {"Leaf", "Leaf"}};
+        for (String[] root : roots) {
+            try (RecordingClassLoader loader = new RecordingClassLoader(classes)) {
+                Class<?> type = Class.forName(MODEL_PACKAGE + "." + root[1], true, loader);
+                Set<String> expected = closureOwners(codegen, ShapeId.fromParts(NS, root[0]));
+                expected.add(type.getName());
+                Class<?> superclass = type.getSuperclass();
+                while (superclass.getName().startsWith(MODEL_PACKAGE + ".")) {
+                    expected.add(superclass.getName());
+                    superclass = superclass.getSuperclass();
+                }
+                assertThat(initializedClasses(loader)).as("classes initialized by %s in %s", root[1], arm)
+                                                      .isEqualTo(expected);
+            }
+        }
+    }
+
+    @Test
+    void shapeLocalLazy_loadsAnEnumClassOnlyWhenItsClassIsRequested() throws Exception {
+        SchemaCodegen codegen = generate(LayoutArm.HL, SchemaCodegen.DEFAULT_PARTITION_BUDGET);
+        try (RecordingClassLoader loader = new RecordingClassLoader(compile(codegen))) {
+            Schema request = classSchema(MODEL_PACKAGE + ".GetTreeRequest", loader);
+            Schema color = request.member("Colors").memberTarget().listMember().memberTarget();
+            String colorClass = MODEL_PACKAGE + ".Color";
+            assertThat(loader.loadedClass(colorClass)).isNull();
+            assertThat(color.shapeClass().getName()).isEqualTo(colorClass);
+            assertThat(ClassInit.isInitialized(loader.loadedClass(colorClass))).isFalse();
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = LayoutArm.class, names = {"H", "HL"})
+    void shapeLocal_concurrentInitializationOfOverlappingClosures_finishesWithOneInstancePerShape(LayoutArm arm)
+        throws Exception {
+        Path classes = compile(generate(arm, SchemaCodegen.DEFAULT_PARTITION_BUDGET));
+        int threads = 8;
+        ExecutorService executor = Executors.newFixedThreadPool(threads);
+        try {
+            for (int round = 0; round < 10; round++) {
+                try (RecordingClassLoader loader = new RecordingClassLoader(classes)) {
+                    CountDownLatch start = new CountDownLatch(1);
+                    List<Future<Schema>> results = new ArrayList<>();
+                    for (int t = 0; t < threads; t++) {
+                        String name = MODEL_PACKAGE + (t % 2 == 0 ? ".GetTreeRequest" : ".GetTreeResponse");
+                        results.add(executor.submit(() -> {
+                            start.await();
+                            return classSchema(name, loader);
+                        }));
+                    }
+                    start.countDown();
+                    List<Schema> schemas = new ArrayList<>();
+                    for (Future<Schema> result : results) {
+                        schemas.add(result.get(60, TimeUnit.SECONDS));
+                    }
+                    Schema request = schemas.get(0);
+                    Schema response = schemas.get(1);
+                    for (int t = 2; t < threads; t++) {
+                        assertThat(schemas.get(t)).isSameAs(t % 2 == 0 ? request : response);
+                    }
+                    Schema treeA = request.member("Root").memberTarget();
+                    assertThat(treeA.member("B").memberTarget()).isSameAs(response.member("Tree").memberTarget());
+                    assertThat(response.member("Tree").memberTarget().member("A").memberTarget()).isSameAs(treeA);
+                }
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
     // Generated code
+
+    @Test
+    void shapeLocal_hostsSchemasInTheirClasses() throws Exception {
+        SchemaCodegen codegen = generate(LayoutArm.H, SchemaCodegen.DEFAULT_PARTITION_BUDGET);
+        String leaf = source(ModelPackageCompiler.modelClass(model, codegen, "Leaf"));
+        assertThat(leaf).contains("public static final Schema SCHEMA = Schema.structureBuilder("
+                                  + "ShapeId.fromParts(\"layout.test\", \"Leaf\"))")
+                        .contains(".builderSupplier(Leaf::newShapeBuilder)")
+                        .contains("static final Schema LEAF_LIST = Schema.listBuilder(")
+                        .contains(".putMember(\"member\", SCHEMA)")
+                        .contains(".putMember(\"member\", LEAF_LIST)");
+        assertThat(leaf.indexOf("LEAF_LIST =")).isLessThan(leaf.indexOf("M_WEIGHT ="))
+                                               .isGreaterThan(leaf.indexOf("SCHEMA ="));
+        String color = source(ModelPackageCompiler.modelClass(model, codegen, "Color"));
+        assertThat(color).contains("SCHEMA = Schema.createEnum(ShapeId.fromParts(\"layout.test\", \"Color\")")
+                         .contains("Color.class)");
+        String request = source(ModelPackageCompiler.modelClass(model, codegen, "GetTreeRequest"));
+        assertThat(request).contains(".putMember(\"Root\", LayoutSchemaHolders.Scc0.TREE_A)")
+                           .contains(".putMember(\"Grid\", Leaf.LEAF_GRID)")
+                           .contains(".putMember(\"Pick\", Choice.SCHEMA)")
+                           .contains(".putMember(\"Colors\", LayoutSchemaHolders.H");
+        String holders = source(codegen.classSpecs().stream()
+                                       .filter(s -> s.className().equals(codegen.schemas().holdersClass()))
+                                       .findFirst().orElseThrow(AssertionError::new));
+        assertThat(holders).contains("final class LayoutSchemaHolders {")
+                           .contains("private LayoutSchemaHolders() {")
+                           .contains("static final class Scc0 {")
+                           .contains("TREE_A_BUILDER")
+                           .contains(".resolve()");
+
+        String lazyColor = source(ModelPackageCompiler.modelClass(model, generate(LayoutArm.HL,
+                                                                                SchemaCodegen.DEFAULT_PARTITION_BUDGET),
+                                                                  "Color"));
+        assertThat(lazyColor).contains("SCHEMA = LayoutSchemas.COLOR;");
+    }
+
+    @Test
+    void shapeLocal_ownerOverBudget_fallsBackToASingleHolder() {
+        StringBuilder enumShape = new StringBuilder("enum Large {\n");
+        for (int i = 0; i < 2000; i++) {
+            enumShape.append("  V").append(i).append('\n');
+        }
+        String source = "$version: \"2.0\"\nnamespace big\n\nuse aws.api#service\nuse smithy.protocols#rpcv2Cbor\n"
+                        + "@service(sdkId: \"Big\")\n@rpcv2Cbor\n"
+                        + "service BigService { version: \"2024-01-01\", operations: [Put] }\n"
+                        + "operation Put { input: PutInput }\n"
+                        + "structure PutInput { Large: Large }\n"
+                        + enumShape + "}\n";
+        IntermediateModel big = intermediateModel(source);
+        SchemaCodegen codegen = LayoutArm.H.configure(SchemaCodegen.builderFor(big, INITIALIZERS)).build();
+        assertThat(source(ModelPackageCompiler.modelClass(big, codegen, "Large")))
+            .contains("SCHEMA = BigSchemaHolders.H0.LARGE;");
+        String holders = source(codegen.classSpecs().stream()
+                                       .filter(s -> s.className().equals(codegen.schemas().holdersClass()))
+                                       .findFirst().orElseThrow(AssertionError::new));
+        assertThat(holders).contains("static final class H0 {")
+                           .contains("static final Schema LARGE = Schema.createEnum(ShapeId.fromParts(NS, \"Large\")")
+                           .contains("Large.class)");
+    }
 
     @Test
     void switchAndLazy_emitShapesSuppliersInsteadOfMethodReferences() {
@@ -343,11 +483,6 @@ class SchemaLayoutTest {
 
     @Test
     void notYetImplementedOptions_fail() {
-        assertThatThrownBy(() -> SchemaCodegen.builderFor(model, INITIALIZERS)
-                                              .schemaLayout(SchemaLayout.SHAPE_LOCAL)
-                                              .build())
-            .isInstanceOf(SchemaCodegenException.class)
-            .hasMessage("schemaLayout=shapeLocal is not implemented yet");
         assertThatThrownBy(() -> SchemaCodegen.builderFor(model, INITIALIZERS)
                                               .schemaIndexMode(SchemaIndexMode.WALK)
                                               .build())
@@ -513,6 +648,47 @@ class SchemaLayoutTest {
                 names.add(field.fieldName());
             }
             result.add(names);
+        }
+        return result;
+    }
+
+    /**
+     * The classes of the owners of a shape's closure, and {@code Unit} if a member of the closure targets it.
+     */
+    private static Set<String> closureOwners(SchemaCodegen codegen, ShapeId root) {
+        Set<String> result = new TreeSet<>();
+        Set<ShapeId> seen = new HashSet<>();
+        List<ShapeId> pending = new ArrayList<>(Collections.singletonList(root));
+        while (!pending.isEmpty()) {
+            ShapeId id = pending.remove(pending.size() - 1);
+            if (!seen.add(id)) {
+                continue;
+            }
+            if (id.equals(ShapeId.from("smithy.api#Unit"))) {
+                result.add(MODEL_PACKAGE + ".Unit");
+                continue;
+            }
+            SchemaField field = codegen.order().field(id);
+            if (field == null) {
+                continue;
+            }
+            result.add(codegen.schemas().owners().owner(field).className().reflectionName());
+            for (MemberShape member : SchemaFieldOrder.edges(field.shape())) {
+                pending.add(member.getTarget());
+            }
+        }
+        return result;
+    }
+
+    /**
+     * The generated classes a loader loaded and initialized, other than the nested {@code Shapes} classes.
+     */
+    private static Set<String> initializedClasses(RecordingClassLoader loader) {
+        Set<String> result = new TreeSet<>();
+        for (String name : loader.loaded()) {
+            if (!name.contains("$Shapes") && ClassInit.isInitialized(loader.loadedClass(name))) {
+                result.add(name);
+            }
         }
         return result;
     }

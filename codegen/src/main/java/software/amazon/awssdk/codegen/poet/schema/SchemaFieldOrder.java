@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.codegen.schema.SchemaCodegenException;
@@ -128,6 +129,19 @@ public final class SchemaFieldOrder {
     public static SchemaFieldOrder create(Model model, ServiceShape service, Set<ShapeId> rootShapes,
                                           Set<String> reservedNames, ToIntFunction<SchemaField> sizeEstimate,
                                           int partitionBudget) {
+        return create(model, service, rootShapes, reservedNames, sizeEstimate, partitionBudget, fields -> fields);
+    }
+
+    /**
+     * Computes the order for a service and partitions only some of its fields, keeping their order. The other fields
+     * get no partition ({@link SchemaField#partition()} is -1); {@link SchemaOwners} gives them other classes under
+     * {@link SchemaLayout#SHAPE_LOCAL}.
+     *
+     * @param partitioned selects, from every field in initialization order, the fields to partition
+     */
+    static SchemaFieldOrder create(Model model, ServiceShape service, Set<ShapeId> rootShapes,
+                                   Set<String> reservedNames, ToIntFunction<SchemaField> sizeEstimate,
+                                   int partitionBudget, Function<List<SchemaField>, List<SchemaField>> partitioned) {
         Objects.requireNonNull(model, "model");
         Objects.requireNonNull(service, "service");
         Objects.requireNonNull(rootShapes, "rootShapes");
@@ -148,7 +162,8 @@ public final class SchemaFieldOrder {
         }
         assignNames(fields, reservedNames);
         checkUniqueIds(fields);
-        List<List<SchemaField>> partitions = partition(fields, sizeEstimate, partitionBudget);
+        List<List<SchemaField>> partitions = partition(partitioned.apply(Collections.unmodifiableList(fields)),
+                                                       sizeEstimate, partitionBudget);
         return new SchemaFieldOrder(fields, partitions);
     }
 

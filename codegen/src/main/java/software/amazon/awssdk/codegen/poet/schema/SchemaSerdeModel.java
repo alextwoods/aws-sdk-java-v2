@@ -17,6 +17,7 @@ package software.amazon.awssdk.codegen.poet.schema;
 
 import com.squareup.javapoet.ClassName;
 import com.squareup.javapoet.CodeBlock;
+import com.squareup.javapoet.FieldSpec;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -401,6 +402,25 @@ public final class SchemaSerdeModel {
     }
 
     /**
+     * @param shapeId a structure or union ShapeId whose {@link #builderClass} is not null
+     * @return the static fields that class declares besides hosted schemas: {@code SCHEMA}, the member schema
+     *     constants and {@code serialVersionUID}, for {@link SchemaOwners}' name collision check and size estimate
+     */
+    List<String> modelClassStaticFields(ShapeId shapeId) {
+        Entry entry = byShapeId.get(shapeId);
+        if (entry == null) {
+            throw new IllegalArgumentException("Shape " + shapeId + " has no model class with schema serde members");
+        }
+        List<String> names = new ArrayList<>();
+        names.add("SCHEMA");
+        for (MemberBinding member : entry.members()) {
+            names.add(member.constantName());
+        }
+        names.add("serialVersionUID");
+        return names;
+    }
+
+    /**
      * @param shapeId an enum ShapeId of the Smithy model
      * @return the generated enum class, or null
      */
@@ -410,14 +430,16 @@ public final class SchemaSerdeModel {
 
     /**
      * @param shape an enum shape of the IntermediateModel
-     * @return the expression of its schema if the enum implements {@code SmithyEnum}, else null
+     * @return the initializer of its {@code SCHEMA} if the enum implements {@code SmithyEnum}, else null: a reference
+     *     to its schema field, or under {@link SchemaLayout#SHAPE_LOCAL}, when the enum class owns its schema, the
+     *     {@code Schema.createEnum} expression
      */
     public CodeBlock enumSchemaReference(ShapeModel shape) {
         if (!isEnabled() || shape.shapeId() == null || !enumClasses.containsKey(shape.shapeId())) {
             return null;
         }
         SchemaField field = schemas.order().field(shape.shapeId());
-        return field == null ? null : schemas.fieldReference(field);
+        return field == null ? null : schemas.classSchema(field, enumClasses.get(shape.shapeId()));
     }
 
     /**
@@ -479,8 +501,9 @@ public final class SchemaSerdeModel {
 
     /**
      * @param entry a class
-     * @return the expression of its Root_Schema in its own class: a partition field, or null for a class that holds its
-     *     own schema ({@link Entry#hasOwnSchema()})
+     * @return the initializer of its {@code SCHEMA}: a reference to its schema field, or under
+     *     {@link SchemaLayout#SHAPE_LOCAL}, when the class owns its schema, the full schema expression; null for a class
+     *     that holds its own schema ({@link Entry#hasOwnSchema()})
      */
     public CodeBlock schemaReference(Entry entry) {
         if (entry.hasOwnSchema()) {
@@ -490,7 +513,17 @@ public final class SchemaSerdeModel {
         if (field == null) {
             throw new IllegalStateException("Shape " + entry.shapeId() + " has no schema");
         }
-        return schemas.fieldReference(field);
+        return schemas.classSchema(field, entry.className());
+    }
+
+    /**
+     * @param className a model class
+     * @return the package-private schema fields the class hosts after {@code SCHEMA} under
+     *     {@link SchemaLayout#SHAPE_LOCAL} (lists and maps anchored on its shape), in initialization order; none
+     *     otherwise
+     */
+    public List<FieldSpec> hostedFields(ClassName className) {
+        return schemas == null ? Collections.<FieldSpec>emptyList() : schemas.hostedFields(className);
     }
 
     /**

@@ -41,7 +41,6 @@ import software.amazon.smithy.model.shapes.MemberShape;
 import software.amazon.smithy.model.shapes.ServiceShape;
 import software.amazon.smithy.model.shapes.Shape;
 import software.amazon.smithy.model.shapes.ShapeId;
-import software.amazon.smithy.model.shapes.ShapeType;
 import software.amazon.smithy.model.traits.EnumTrait;
 import software.amazon.smithy.model.traits.EnumValueTrait;
 import software.amazon.smithy.model.traits.UnitTypeTrait;
@@ -80,25 +79,58 @@ public final class SchemasGenerator {
     private final SchemaFieldOrder order;
     private final SchemaSerdeModel serde;
     private final SchemaClassRefs classRefs;
+    private final SchemaOwners owners;
 
     SchemasGenerator(Model model, ServiceShape service, Set<ShapeId> rootShapes, SchemaTraits traits,
                      String modelPackage, String serviceName, Set<String> reservedNames, int partitionBudget,
-                     SchemaSerdeModel serde, SchemaClassRefs classRefs) {
+                     SchemaSerdeModel serde, SchemaLayout layout, SchemaClassRefs classRefs) {
         this.serde = serde;
         this.classRefs = classRefs;
         this.service = service;
         this.traits = traits;
         this.modelPackage = modelPackage;
         this.classPrefix = serviceName;
-        this.order = SchemaFieldOrder.create(model, service, rootShapes, reservedNames, this::estimate,
-                                             partitionBudget);
+        if (layout == SchemaLayout.SHAPE_LOCAL) {
+            this.owners = new SchemaOwners(serde, classRefs, holdersClass(), this::estimate,
+                                           SchemaCodegen.DEFAULT_PARTITION_BUDGET);
+            this.order = SchemaFieldOrder.create(model, service, rootShapes, reservedNames, this::estimate,
+                                                 partitionBudget, owners::assign);
+            owners.complete(order, this::partitionClass);
+        } else {
+            this.owners = null;
+            this.order = SchemaFieldOrder.create(model, service, rootShapes, reservedNames, this::estimate,
+                                                 partitionBudget);
+        }
     }
 
     /**
-     * @return the field order and partitions
+     * @return the field order and partitions; under {@link SchemaLayout#SHAPE_LOCAL} the partitions are the leaf
+     *     partitions
      */
     public SchemaFieldOrder order() {
         return order;
+    }
+
+    /**
+     * @return whether the layout is {@link SchemaLayout#SHAPE_LOCAL}
+     */
+    boolean isShapeLocal() {
+        return owners != null;
+    }
+
+    /**
+     * @return the owners of the schema fields under {@link SchemaLayout#SHAPE_LOCAL}, else null
+     */
+    SchemaOwners owners() {
+        return owners;
+    }
+
+    /**
+     * @return {@code <Svc>SchemaHolders}, which nests the SCC and single holders under
+     *     {@link SchemaLayout#SHAPE_LOCAL}
+     */
+    public ClassName holdersClass() {
+        return ClassName.get(modelPackage, classPrefix + "SchemaHolders");
     }
 
     /**
@@ -114,7 +146,85 @@ public final class SchemasGenerator {
      * @return an expression that reads the field from another class
      */
     public CodeBlock fieldReference(SchemaField field) {
-        return CodeBlock.of("$T.$L", partitionClass(field.partition()), field.fieldName());
+        return CodeBlock.of("$T.$L", ownerClass(field), ownerFieldName(field));
+    }
+
+    /**
+     * @return the class that holds the field: its partition, or under {@link SchemaLayout#SHAPE_LOCAL} its owner
+     */
+    private ClassName ownerClass(SchemaField field) {
+        return owners == null ? partitionClass(field.partition()) : owners.owner(field).className();
+    }
+
+    /**
+     * @return the field's name in its class: {@code SCHEMA} for a model or enum class's own shape, else
+     *     {@link SchemaField#fieldName()}
+     */
+    private String ownerFieldName(SchemaField field) {
+        return owners != null && owners.owner(field).selfField() == field ? "SCHEMA" : field.fieldName();
+    }
+
+    /**
+     * @param field a schema field
+     * @param className the model or enum class that declares {@code SCHEMA} for the field's shape
+     * @return the initializer of that {@code SCHEMA}: the full schema if the class owns the field
+     *     ({@link SchemaLayout#SHAPE_LOCAL}), else a reference to the field
+     */
+    CodeBlock classSchema(SchemaField field, ClassName className) {
+        if (owners != null && owners.owner(field).selfField() == field) {
+            if (!owners.owner(field).className().equals(className)) {
+                throw new IllegalStateException(field + " is owned by " + owners.owner(field) + ", not " + className);
+            }
+            return initializer(field, className, null, false);
+        }
+        return fieldReference(field);
+    }
+
+    /**
+     * @param className a model class
+     * @return the package-private schema fields it hosts besides {@code SCHEMA}, in initialization order; none outside
+     *     {@link SchemaLayout#SHAPE_LOCAL}
+     */
+    List<FieldSpec> hostedFields(ClassName className) {
+        SchemaOwners.Owner owner = owners == null ? null : owners.classOwner(className);
+        if (owner == null) {
+            return Collections.emptyList();
+        }
+        List<FieldSpec> result = new ArrayList<>();
+        for (SchemaField field : owner.fields()) {
+            if (field != owner.selfField()) {
+                result.add(FieldSpec.builder(SchemaRuntimeType.SCHEMA, field.fieldName(), Modifier.STATIC,
+                                             Modifier.FINAL)
+                                    .initializer(initializer(field, className, null, false))
+                                    .build());
+            }
+        }
+        return result;
+    }
+
+    /**
+     * @return {@code <Svc>SchemaHolders} with its SCC and single holder classes, or nothing if there are none (or the
+     *     layout is not {@link SchemaLayout#SHAPE_LOCAL})
+     */
+    public Optional<TypeSpec> holdersSpec() {
+        if (owners == null || owners.holders().isEmpty()) {
+            return Optional.empty();
+        }
+        TypeSpec.Builder type = TypeSpec.classBuilder(holdersClass())
+                                        .addAnnotation(PoetUtils.generatedAnnotation())
+                                        .addAnnotation(SdkInternalApi.class)
+                                        .addModifiers(Modifier.FINAL)
+                                        .addJavadoc("Holders of the schemas of the $L service that no model or enum "
+                                                    + "class owns: recursive components and single shapes.\n",
+                                                    service.getId());
+        type.addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build());
+        for (SchemaOwners.Owner holder : owners.holders()) {
+            TypeSpec.Builder nested = TypeSpec.classBuilder(holder.className())
+                                              .addModifiers(Modifier.STATIC, Modifier.FINAL);
+            addSchemaFields(nested, holder.className(), holder.fields(), null);
+            type.addType(nested.build());
+        }
+        return Optional.of(type.build());
     }
 
     /**
@@ -137,13 +247,22 @@ public final class SchemasGenerator {
                                         .addModifiers(Modifier.FINAL)
                                         .addJavadoc("Schemas of the shapes of the $L service$L.\n", service.getId(),
                                                     count == 1 ? "" : " (part " + (index + 1) + " of " + count + ")");
+        addSchemaFields(type, name, fields, shapesFor(name, fields));
+        return type.build();
+    }
+
+    /**
+     * Adds the {@code NS} constant if needed, the builder and schema fields in order, a private constructor and the
+     * {@code Shapes} classes of a partition or holder class.
+     */
+    private void addSchemaFields(TypeSpec.Builder type, ClassName name, List<SchemaField> fields,
+                                 ShapesClassSpec shapes) {
         if (usesServiceNamespace(fields)) {
             type.addField(FieldSpec.builder(String.class, SchemaFieldOrder.NAMESPACE_CONSTANT, Modifier.PRIVATE,
                                             Modifier.STATIC, Modifier.FINAL)
                                    .initializer("$S", service.getId().getNamespace())
                                    .build());
         }
-        ShapesClassSpec shapes = shapesFor(name, fields);
         int unit = -1;
         for (int i = 0; i < fields.size(); i++) {
             SchemaField field = fields.get(i);
@@ -157,7 +276,7 @@ public final class SchemasGenerator {
             }
             type.addField(FieldSpec.builder(SchemaRuntimeType.SCHEMA, field.fieldName(), Modifier.STATIC,
                                             Modifier.FINAL)
-                                   .initializer(initializer(field, name, shapes))
+                                   .initializer(initializer(field, name, shapes, true))
                                    .build());
         }
         type.addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build());
@@ -166,7 +285,6 @@ public final class SchemasGenerator {
                 type.addType(nested);
             }
         }
-        return type.build();
     }
 
     /**
@@ -183,7 +301,8 @@ public final class SchemasGenerator {
             ClassName builderClass = isAggregate(field.shape()) ? serde.builderClass(id) : null;
             if (builderClass != null) {
                 shapes.addStructure(id, builderClass);
-            } else if (classRefs == SchemaClassRefs.LAZY && isEnum(field.shape()) && serde.enumClass(id) != null) {
+            } else if (classRefs == SchemaClassRefs.LAZY && SchemaOwners.isEnum(field.shape())
+                       && serde.enumClass(id) != null) {
                 shapes.addEnum(id, serde.enumClass(id));
             }
         }
@@ -203,14 +322,6 @@ public final class SchemasGenerator {
         }
     }
 
-    /**
-     * Whether the shape's schema is a string enum schema, the only kind that names an enum class.
-     */
-    private static boolean isEnum(Shape shape) {
-        return shape.getType() == ShapeType.ENUM
-               || shape.getType() == ShapeType.STRING && shape.hasTrait(EnumTrait.class);
-    }
-
     private boolean usesServiceNamespace(List<SchemaField> fields) {
         for (SchemaField field : fields) {
             if (field.emittedId().getNamespace().equals(service.getId().getNamespace())) {
@@ -228,9 +339,16 @@ public final class SchemasGenerator {
                         .build();
     }
 
-    private CodeBlock initializer(SchemaField field, ClassName self, ShapesClassSpec shapes) {
+    /**
+     * @param self the class that declares the field
+     * @param shapes the {@code Shapes} entries of that class, or null for method references and class literals
+     * @param namespaceConstant whether shape IDs in the service namespace use the class's {@code NS} constant; model
+     *     and enum classes have none
+     */
+    private CodeBlock initializer(SchemaField field, ClassName self, ShapesClassSpec shapes,
+                                  boolean namespaceConstant) {
         Shape shape = field.shape();
-        CodeBlock id = shapeId(field.emittedId());
+        CodeBlock id = namespaceConstant ? shapeId(field.emittedId()) : qualifiedShapeId(field.emittedId());
         CodeBlock traitArgs = SchemaTraits.arguments(rootTraits(field));
         switch (shape.getType()) {
             case STRUCTURE:
@@ -257,12 +375,12 @@ public final class SchemasGenerator {
     }
 
     /**
-     * {@code Schema.createEnum(id, values[, X.class], traits)}, or under {@code lazy}, for an enum with an enum class,
-     * {@code Schema.createEnumWithClassSupplier(id, values, new Shapes(j), traits)}.
+     * {@code Schema.createEnum(id, values[, X.class], traits)}, or under {@code lazy} in a class with {@code Shapes},
+     * for an enum with an enum class, {@code Schema.createEnumWithClassSupplier(id, values, new Shapes(j), traits)}.
      */
     private CodeBlock enumSchema(Shape shape, CodeBlock id, CodeBlock values, CodeBlock traitArgs,
                                  ShapesClassSpec shapes) {
-        if (classRefs == SchemaClassRefs.LAZY && serde.enumClass(shape.getId()) != null) {
+        if (shapes != null && classRefs == SchemaClassRefs.LAZY && serde.enumClass(shape.getId()) != null) {
             return CodeBlock.of("$T.createEnumWithClassSupplier($L, $L, $L$L)", SchemaRuntimeType.SCHEMA, id, values,
                                 shapes.reference(shape.getId()), traitArgs);
         }
@@ -285,7 +403,7 @@ public final class SchemasGenerator {
         }
         ClassName shapeClass = serde.builderClass(field.shape().getId());
         if (shapeClass != null) {
-            switch (classRefs) {
+            switch (shapes == null ? SchemaClassRefs.EAGER : classRefs) {
                 case SWITCH:
                     code.add("\n.builderSupplier($L)", shapes.reference(field.shape().getId()))
                         .add("\n.shapeClass($T.class)", shapeClass);
@@ -374,10 +492,10 @@ public final class SchemasGenerator {
         if (from.isDeferred(member)) {
             return CodeBlock.of("$L", target.builderName());
         }
-        if (target.partition() == from.partition()) {
-            return CodeBlock.of("$L", target.fieldName());
+        if (ownerClass(target).equals(self)) {
+            return CodeBlock.of("$L", ownerFieldName(target));
         }
-        return CodeBlock.of("$T.$L", partitionClass(target.partition()), target.fieldName());
+        return fieldReference(target);
     }
 
     /**

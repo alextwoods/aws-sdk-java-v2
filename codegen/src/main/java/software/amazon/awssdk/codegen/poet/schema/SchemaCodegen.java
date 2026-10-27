@@ -25,6 +25,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
@@ -104,7 +105,7 @@ public final class SchemaCodegen {
 
         this.schemas = new SchemasGenerator(model, service, builder.rootShapes, traits, modelPackage, serviceName,
                                             builder.reservedNames, builder.partitionBudget, serde,
-                                            builder.schemaClassRefs);
+                                            builder.schemaLayout, builder.schemaClassRefs);
         if (serde.isEnabled()) {
             serde.attach(schemas);
         }
@@ -113,6 +114,10 @@ public final class SchemaCodegen {
         List<ClassSpec> specs = new ArrayList<>();
         for (TypeSpec partition : schemas.partitionSpecs()) {
             specs.add(new GeneratedClassSpec(ClassName.get(modelPackage, partition.name), partition));
+        }
+        Optional<TypeSpec> holders = schemas.holdersSpec();
+        if (holders.isPresent()) {
+            specs.add(new GeneratedClassSpec(schemas.holdersClass(), holders.get()));
         }
         specs.add(new GeneratedClassSpec(index.className(), index.spec()));
         if (typesOnly) {
@@ -236,10 +241,11 @@ public final class SchemaCodegen {
     }
 
     /**
-     * @return the partition classes, the schema index, the service schemas, the operations (with the per-operation
-     *     classes or shards of the {@linkplain OperationsShape operation shape}), the type registry and, with schema
-     *     serde members, the shared serde class, in that order; in types-only mode, the partition classes
-     *     and the schema index
+     * @return the partition classes (the leaf partitions under {@link SchemaLayout#SHAPE_LOCAL}, followed by
+     *     {@code <Svc>SchemaHolders} if it has holders), the schema index, the service schemas, the operations (with
+     *     the per-operation classes or shards of the {@linkplain OperationsShape operation shape}), the type registry
+     *     and, with schema serde members, the shared serde class, in that order; in types-only mode, the partition
+     *     classes and the schema index
      */
     public List<ClassSpec> classSpecs() {
         return classSpecs;
@@ -348,9 +354,6 @@ public final class SchemaCodegen {
         if (builder.schemaLayout == SchemaLayout.SHAPE_LOCAL && builder.schemaClassRefs == SchemaClassRefs.SWITCH) {
             throw new SchemaCodegenException("schemaClassRefs=switch applies only to schemaLayout=partitions; "
                                              + "shape-local structures reference their own class");
-        }
-        if (builder.schemaLayout == SchemaLayout.SHAPE_LOCAL) {
-            throw new SchemaCodegenException("schemaLayout=shapeLocal is not implemented yet");
         }
         if (builder.schemaIndexMode == SchemaIndexMode.WALK) {
             throw new SchemaCodegenException("schemaIndex=walk is not implemented yet");

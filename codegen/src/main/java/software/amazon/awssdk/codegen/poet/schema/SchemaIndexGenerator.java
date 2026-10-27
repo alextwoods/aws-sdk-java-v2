@@ -21,6 +21,7 @@ import com.squareup.javapoet.FieldSpec;
 import com.squareup.javapoet.MethodSpec;
 import com.squareup.javapoet.ParameterizedTypeName;
 import com.squareup.javapoet.TypeSpec;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +35,8 @@ import software.amazon.smithy.model.shapes.ShapeId;
 
 /**
  * Generates {@code <Svc>SchemaIndex}, the service's {@code SchemaIndex}: a map from each closure shape's schema
- * ShapeId to its schema, filled by one {@code _initN()} method per partition so no method grows with the service
+ * ShapeId to its schema, filled by one {@code _initN()} method per partition (per 1,000 fields under
+ * {@link SchemaLayout#SHAPE_LOCAL}) so no method grows with the service
  * (design A.17, Requirements 10.3, 10.10). Port of smithy-java {@code SchemaIndexGenerator}.
  *
  * <p>The class is public with a public no-argument constructor, because {@code ServiceLoader} instantiates it from
@@ -44,6 +46,12 @@ import software.amazon.smithy.model.shapes.ShapeId;
 @SdkInternalApi
 public final class SchemaIndexGenerator {
     private static final String MAP_FIELD = "SCHEMAS";
+
+    /**
+     * The fields per {@code _initN()} method under {@link SchemaLayout#SHAPE_LOCAL}, whose partitions hold only the
+     * leaf fields.
+     */
+    private static final int INIT_CHUNK = 1000;
 
     private final SchemasGenerator schemas;
     private final ClassName className;
@@ -87,19 +95,34 @@ public final class SchemaIndexGenerator {
         type.addField(FieldSpec.builder(mapType, MAP_FIELD, Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
                                .initializer("new $T<>($L)", LinkedHashMap.class, (int) (count / 0.75f) + 1)
                                .build());
+        List<List<SchemaField>> chunks = schemas.isShapeLocal() ? chunks(schemas.order().fields(), INIT_CHUNK)
+                                                                : partitions;
         CodeBlock.Builder init = CodeBlock.builder();
-        for (int i = 0; i < partitions.size(); i++) {
+        for (int i = 0; i < chunks.size(); i++) {
             init.addStatement("_init$L()", i);
         }
         type.addStaticBlock(init.build());
-        for (int i = 0; i < partitions.size(); i++) {
+        for (int i = 0; i < chunks.size(); i++) {
             MethodSpec.Builder method = MethodSpec.methodBuilder("_init" + i)
                                                   .addModifiers(Modifier.PRIVATE, Modifier.STATIC);
-            for (SchemaField field : partitions.get(i)) {
+            for (SchemaField field : chunks.get(i)) {
                 method.addStatement("put($L)", schemas.fieldReference(field));
             }
             type.addMethod(method.build());
         }
+        addAccessors(type);
+        return type.build();
+    }
+
+    private static List<List<SchemaField>> chunks(List<SchemaField> fields, int size) {
+        List<List<SchemaField>> result = new ArrayList<>();
+        for (int start = 0; start < fields.size(); start += size) {
+            result.add(fields.subList(start, Math.min(fields.size(), start + size)));
+        }
+        return result;
+    }
+
+    private static void addAccessors(TypeSpec.Builder type) {
         type.addMethod(MethodSpec.methodBuilder("put")
                                  .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
                                  .addParameter(SchemaRuntimeType.SCHEMA, "schema")
@@ -121,6 +144,5 @@ public final class SchemaIndexGenerator {
                                  .addStatement("visitor.accept(schema)")
                                  .endControlFlow()
                                  .build());
-        return type.build();
     }
 }

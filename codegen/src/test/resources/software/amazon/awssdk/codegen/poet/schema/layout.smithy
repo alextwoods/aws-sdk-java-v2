@@ -1,8 +1,9 @@
 $version: "2.0"
 
-// The schema layout test model (EC2 schema cold-start fix, SchemaLayoutTest): a recursive pair plus a list of one of
-// them, a class-less structure (an input of two operations, whose partition field names no single class), a map with a
-// scalar value and an enum key, a list of enums, a list of lists of structures, and a union with a Unit member.
+// The schema layout test model (EC2 schema cold-start fix, SchemaLayoutTest, SchemaOwnersTest): a recursive pair plus a
+// list of one of them, a class-less structure (an input of two operations, whose partition field names no single
+// class), a map with a scalar value and an enum key, a list of enums, a list of lists of structures, a list of a
+// recursive structure, scalar-only containers, and a union with a Unit member.
 namespace layout.test
 
 use aws.api#service
@@ -41,8 +42,11 @@ structure GetTreeInput {
 
 structure GetTreeOutput {
     Tree: TreeB
+    Trees: TreeBList
     Shade: Shade
     Size: Long
+    Names: NameList
+    Tags: TagMap
 }
 
 /// Shared by Enable and Disable, so its partition field has no model class.
@@ -63,6 +67,20 @@ structure TreeB {
 
 list TreeAList {
     member: TreeA
+}
+
+/// Not recursive itself: anchored on TreeB, of a recursive component.
+list TreeBList {
+    member: TreeB
+}
+
+list NameList {
+    member: String
+}
+
+map TagMap {
+    key: String
+    value: Integer
 }
 
 map ColorCounts {
