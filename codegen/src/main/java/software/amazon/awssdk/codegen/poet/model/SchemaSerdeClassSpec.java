@@ -27,7 +27,6 @@ import com.squareup.javapoet.FieldSpec;
 import com.squareup.javapoet.MethodSpec;
 import com.squareup.javapoet.ParameterizedTypeName;
 import com.squareup.javapoet.TypeName;
-import com.squareup.javapoet.TypeSpec;
 import com.squareup.javapoet.TypeVariableName;
 import com.squareup.javapoet.WildcardTypeName;
 import java.util.ArrayList;
@@ -55,14 +54,17 @@ import software.amazon.smithy.model.shapes.Shape;
  * The schema serde members of a generated model class and its builder (design A.6, task 3.7): the {@code SCHEMA} and
  * member schema constants, {@code sdkSchema()}, {@code serializeMembers}, {@code getMemberValue},
  * {@code newShapeBuilder()}, schema-derived {@code sdkFields()} and {@code toString()}, and on the builder
- * {@code sdkSchema()}, {@code deserialize}, {@code deserializeMember}, {@code setMemberValue} and the
- * {@code InnerDeserializer}.
+ * {@code sdkSchema()}, {@code deserialize}, {@code deserializeMember}, {@code setMemberValue} and
+ * {@code StructMemberConsumer.accept}.
  *
- * <p>Members are handled in member index order with {@code switch} statements on {@code Schema.memberIndex()}. Builder
- * fields are package-private so that the {@code InnerDeserializer}, a nested class of the builder, and the class
- * constructor read and write them without synthetic accessors; the {@code InnerDeserializer} assigns deserialized
- * values, including the unmodifiable collections of {@code <Svc>SharedSerde}, directly to the fields, except for unions,
- * whose fluent setters track the set member, and for the message of an exception.
+ * <p>Members are handled in member index order with {@code switch} statements on {@code Schema.memberIndex()}. The
+ * builder is its own {@code StructMemberConsumer}: {@code deserialize} calls {@code readStruct(SCHEMA, this, this)}, so
+ * no class per structure is generated for it. That {@code accept} method is not public API: every schema serde builder
+ * is the package-private {@code BuilderImpl} (events, whose builders are protected, never get schema serde members).
+ * Builder fields are package-private so that the class constructor reads them without synthetic accessors;
+ * {@code accept} assigns deserialized values, including the unmodifiable collections of {@code <Svc>SharedSerde},
+ * directly to the fields, except for unions, whose fluent setters track the set member, and for the message of an
+ * exception.
  */
 final class SchemaSerdeClassSpec {
     static final String SCHEMA_FIELD = "SCHEMA";
@@ -363,8 +365,7 @@ final class SchemaSerdeClassSpec {
                               .addModifiers(PUBLIC)
                               .returns(builderImpl)
                               .addParameter(SchemaRuntimeType.SHAPE_DESERIALIZER, DESERIALIZER)
-                              .addStatement("$N.readStruct($N, this, InnerDeserializer.INSTANCE)", DESERIALIZER,
-                                            SCHEMA_FIELD)
+                              .addStatement("$N.readStruct($N, this, this)", DESERIALIZER, SCHEMA_FIELD)
                               .addStatement("return this")
                               .build());
         methods.add(MethodSpec.methodBuilder("deserializeMember")
@@ -373,8 +374,8 @@ final class SchemaSerdeClassSpec {
                               .returns(builderImpl)
                               .addParameter(SchemaRuntimeType.SHAPE_DESERIALIZER, DESERIALIZER)
                               .addParameter(SchemaRuntimeType.SCHEMA, "schema")
-                              .addStatement("$N.readStruct(schema.assertMemberTargetIs($N), this, "
-                                            + "InnerDeserializer.INSTANCE)", DESERIALIZER, SCHEMA_FIELD)
+                              .addStatement("$N.readStruct(schema.assertMemberTargetIs($N), this, this)", DESERIALIZER,
+                                            SCHEMA_FIELD)
                               .addStatement("return this")
                               .build());
         methods.add(setMemberValueMethod());
@@ -421,11 +422,18 @@ final class SchemaSerdeClassSpec {
     }
 
     /**
-     * The builder's {@code InnerDeserializer}: a stateless {@code StructMemberConsumer} that sets the member a
-     * deserializer reads, selected by member index.
+     * The {@code StructMemberConsumer} interface the builder implements, so that it is the member consumer of its own
+     * {@code readStruct} calls.
      */
-    TypeSpec innerDeserializer() {
-        ClassName self = builderImpl.nestedClass("InnerDeserializer");
+    TypeName structMemberConsumer() {
+        return ParameterizedTypeName.get(STRUCT_MEMBER_CONSUMER, builderImpl);
+    }
+
+    /**
+     * The builder's {@code StructMemberConsumer.accept}: sets the member a deserializer reads, selected by member index,
+     * on the builder it is given (always the builder itself).
+     */
+    MethodSpec builderAcceptMethod() {
         MethodSpec.Builder accept = MethodSpec.methodBuilder("accept")
                                               .addAnnotation(Override.class)
                                               .addModifiers(PUBLIC)
@@ -443,15 +451,7 @@ final class SchemaSerdeClassSpec {
                   .addStatement("$>break$<")
                   .endControlFlow();
         }
-        return TypeSpec.classBuilder(self)
-                       .addModifiers(PRIVATE, STATIC, FINAL)
-                       .addSuperinterface(ParameterizedTypeName.get(STRUCT_MEMBER_CONSUMER, builderImpl))
-                       .addField(FieldSpec.builder(self, "INSTANCE", STATIC, FINAL)
-                                          .initializer("new $T()", self)
-                                          .build())
-                       .addMethod(MethodSpec.constructorBuilder().addModifiers(PRIVATE).build())
-                       .addMethod(accept.build())
-                       .build();
+        return accept.build();
     }
 
     private CodeBlock assignment(MemberBinding binding) {

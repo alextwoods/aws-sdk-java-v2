@@ -116,7 +116,7 @@ public final class DeleteThingResponse extends DemoResponse implements ToCopyabl
   public interface Builder extends DemoResponse.Builder, SdkPojo, CopyableBuilder<Builder, DeleteThingResponse> {
   }
 
-  static final class BuilderImpl extends DemoResponse.BuilderImpl implements Builder, ShapeBuilder<DeleteThingResponse> {
+  static final class BuilderImpl extends DemoResponse.BuilderImpl implements Builder, ShapeBuilder<DeleteThingResponse>, ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
     private BuilderImpl() {
     }
 
@@ -146,13 +146,13 @@ public final class DeleteThingResponse extends DemoResponse implements ToCopyabl
 
     @Override
     public BuilderImpl deserialize(ShapeDeserializer deserializer) {
-      deserializer.readStruct(SCHEMA, this, InnerDeserializer.INSTANCE);
+      deserializer.readStruct(SCHEMA, this, this);
       return this;
     }
 
     @Override
     public BuilderImpl deserializeMember(ShapeDeserializer deserializer, Schema schema) {
-      deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, InnerDeserializer.INSTANCE);
+      deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, this);
       return this;
     }
 
@@ -161,15 +161,8 @@ public final class DeleteThingResponse extends DemoResponse implements ToCopyabl
       throw SchemaUtils.notAMember(SCHEMA, member);
     }
 
-    private static final class InnerDeserializer implements ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
-      static final InnerDeserializer INSTANCE = new InnerDeserializer();
-
-      private InnerDeserializer() {
-      }
-
-      @Override
-      public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
-      }
+    @Override
+    public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
     }
   }
 }

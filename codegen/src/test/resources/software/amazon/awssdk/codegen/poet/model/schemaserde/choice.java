@@ -309,7 +309,7 @@ public final class Choice implements SdkPojo, Serializable, ToCopyableBuilder<Ch
         }
     }
 
-    static final class BuilderImpl implements Builder, ShapeBuilder<Choice> {
+    static final class BuilderImpl implements Builder, ShapeBuilder<Choice>, ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
         String text;
 
         Integer number;
@@ -405,13 +405,13 @@ public final class Choice implements SdkPojo, Serializable, ToCopyableBuilder<Ch
 
         @Override
         public BuilderImpl deserialize(ShapeDeserializer deserializer) {
-            deserializer.readStruct(SCHEMA, this, InnerDeserializer.INSTANCE);
+            deserializer.readStruct(SCHEMA, this, this);
             return this;
         }
 
         @Override
         public BuilderImpl deserializeMember(ShapeDeserializer deserializer, Schema schema) {
-            deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, InnerDeserializer.INSTANCE);
+            deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, this);
             return this;
         }
 
@@ -432,6 +432,23 @@ public final class Choice implements SdkPojo, Serializable, ToCopyableBuilder<Ch
             }
         }
 
+        @Override
+        public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
+            switch (member.memberIndex()) {
+            case 0:
+                builder.text(deserializer.readString(member));
+                break;
+            case 1:
+                builder.number(deserializer.readInteger(member));
+                break;
+            case 2:
+                builder.nothing(Unit.newShapeBuilder().deserializeMember(deserializer, member).build());
+                break;
+            default:
+                break;
+            }
+        }
+
         private final void handleUnionValueChange(Type type, Object oldValue, Object newValue) {
             if (this.type == type || oldValue == newValue) {
                 return;
@@ -447,30 +464,6 @@ public final class Choice implements SdkPojo, Serializable, ToCopyableBuilder<Ch
                 this.type = Type.UNKNOWN_TO_SDK_VERSION;
             } else {
                 this.type = null;
-            }
-        }
-
-        private static final class InnerDeserializer implements ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
-            static final InnerDeserializer INSTANCE = new InnerDeserializer();
-
-            private InnerDeserializer() {
-            }
-
-            @Override
-            public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
-                switch (member.memberIndex()) {
-                case 0:
-                    builder.text(deserializer.readString(member));
-                    break;
-                case 1:
-                    builder.number(deserializer.readInteger(member));
-                    break;
-                case 2:
-                    builder.nothing(Unit.newShapeBuilder().deserializeMember(deserializer, member).build());
-                    break;
-                default:
-                    break;
-                }
             }
         }
     }

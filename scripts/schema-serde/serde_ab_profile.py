@@ -60,7 +60,7 @@ Categories: each sample gets exactly ONE category, in two passes over its frames
        codec_read    parsers and tokenizers (Jackson parsers, StAX/Xerces, codecs *Deserializer, XmlDomParser)
        traversal     member traversal and dispatch: SdkField + marshalling registry and the legacy
                      protocols.*.internal.(un)marshall classes vs schemas, generated *SharedSerde, serializeMembers,
-                     deserializeMember, InnerDeserializer, XmlMemberLookup
+                     deserializeMember, InnerDeserializer (or BuilderImpl.accept), XmlMemberLookup
        pojo          POJO building: generated model classes and builders, auto-construct lists/maps, copiers
        vm            GC, allocation and VM frames (C++ frames, zeroing)
   3. Weak rules, leaf to root, only when no frame matched a work rule:
@@ -241,7 +241,7 @@ WORK_RULES = [
                              r"|^" + _S + r"schema\.|^" + _S + r"core\.schema\.|SharedSerde|\$InnerDeserializer"
                              r"|XmlMemberLookup|codecs\.[a-z]+\.internal\.\w*(MemberLookup|Members)"
                              r"|" + _S + r"services\.[^.]+\.model\.[^.$]+(\$BuilderImpl)?\."
-                             r"(serializeMembers|serialize|deserializeMember|deserialize|sdkFields|SDK_FIELDS)$")),
+                             r"(serializeMembers|serialize|deserializeMember|deserialize|accept|sdkFields|SDK_FIELDS)$")),
     ("pojo", re.compile(r"^" + _S + r"services\.[^.]+\.model\.|^" + _S + r"core\.util\.(DefaultSdkAuto|SdkAuto)"
                         r"|^" + _S + r"core\.(SdkPojo|SdkResponse|SdkRequest)|^" + _S + r"awscore\.Aws(Request|Response)"
                         r"|^java\.util\.Collections\.unmodifiable|^" + _S + r"utils\.CollectionUtils\.")),
@@ -872,6 +872,13 @@ def self_test():
                                         ".serializeRequest",
                                  "software/amazon/awssdk/codecs/json/internal/SmithyJsonSerializer.writeString"),
                              "codec_write")
+
+        def test_categorize_whenBuilderAcceptOrInnerDeserializer_mapsToTraversal(self):
+            # The builder's own StructMemberConsumer.accept (size lever 1) and the earlier nested InnerDeserializer.
+            self.assertEqual(cat(bench, "software/amazon/awssdk/services/dynamodb/model/AttributeValue$BuilderImpl"
+                                        ".accept"), "traversal")
+            self.assertEqual(cat(bench, "software/amazon/awssdk/services/dynamodb/model/AttributeValue$BuilderImpl"
+                                        "$InnerDeserializer.accept"), "traversal")
 
         def test_categorize_whenInnermostFrameDecides_attributesLeafWork(self):
             # Unmatched leaf (HashMap) under the registry: traversal; String.<init> under a parser: codec read.

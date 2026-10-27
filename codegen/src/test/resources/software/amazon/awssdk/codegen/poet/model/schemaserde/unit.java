@@ -121,7 +121,7 @@ public final class Unit implements SdkPojo, Serializable, ToCopyableBuilder<Unit
     public interface Builder extends SdkPojo, CopyableBuilder<Builder, Unit> {
     }
 
-    static final class BuilderImpl implements Builder, ShapeBuilder<Unit> {
+    static final class BuilderImpl implements Builder, ShapeBuilder<Unit>, ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
         private BuilderImpl() {
         }
 
@@ -150,13 +150,13 @@ public final class Unit implements SdkPojo, Serializable, ToCopyableBuilder<Unit
 
         @Override
         public BuilderImpl deserialize(ShapeDeserializer deserializer) {
-            deserializer.readStruct(SCHEMA, this, InnerDeserializer.INSTANCE);
+            deserializer.readStruct(SCHEMA, this, this);
             return this;
         }
 
         @Override
         public BuilderImpl deserializeMember(ShapeDeserializer deserializer, Schema schema) {
-            deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, InnerDeserializer.INSTANCE);
+            deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, this);
             return this;
         }
 
@@ -165,15 +165,8 @@ public final class Unit implements SdkPojo, Serializable, ToCopyableBuilder<Unit
             throw SchemaUtils.notAMember(SCHEMA, member);
         }
 
-        private static final class InnerDeserializer implements ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
-            static final InnerDeserializer INSTANCE = new InnerDeserializer();
-
-            private InnerDeserializer() {
-            }
-
-            @Override
-            public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
-            }
+        @Override
+        public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
         }
     }
 }

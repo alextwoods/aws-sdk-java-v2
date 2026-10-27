@@ -257,7 +257,7 @@ public final class PutDocRequest extends DocsRequest implements ToCopyableBuilde
         Consumer<AwsRequestOverrideConfiguration.Builder> builderConsumer);
   }
 
-  static final class BuilderImpl extends DocsRequest.BuilderImpl implements Builder, ShapeBuilder<PutDocRequest> {
+  static final class BuilderImpl extends DocsRequest.BuilderImpl implements Builder, ShapeBuilder<PutDocRequest>, ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
     Document doc;
 
     List<Document> docs = DefaultSdkAutoConstructList.getInstance();
@@ -356,13 +356,13 @@ public final class PutDocRequest extends DocsRequest implements ToCopyableBuilde
 
     @Override
     public BuilderImpl deserialize(ShapeDeserializer deserializer) {
-      deserializer.readStruct(SCHEMA, this, InnerDeserializer.INSTANCE);
+      deserializer.readStruct(SCHEMA, this, this);
       return this;
     }
 
     @Override
     public BuilderImpl deserializeMember(ShapeDeserializer deserializer, Schema schema) {
-      deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, InnerDeserializer.INSTANCE);
+      deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, this);
       return this;
     }
 
@@ -384,27 +384,20 @@ public final class PutDocRequest extends DocsRequest implements ToCopyableBuilde
       }
     }
 
-    private static final class InnerDeserializer implements ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
-      static final InnerDeserializer INSTANCE = new InnerDeserializer();
-
-      private InnerDeserializer() {
-      }
-
-      @Override
-      public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
-        switch (member.memberIndex()) {
-          case 0:
-            builder.doc = SchemaSerdeSupport.unwrapLegacy(deserializer.readDocument());
-            break;
-          case 1:
-            builder.docs = DocsSharedSerde.DocumentListSerde.read(member, deserializer);
-            break;
-          case 2:
-            builder.docMap = DocsSharedSerde.DocumentMapSerde.read(member, deserializer);
-            break;
-          default:
-            break;
-        }
+    @Override
+    public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
+      switch (member.memberIndex()) {
+        case 0:
+          builder.doc = SchemaSerdeSupport.unwrapLegacy(deserializer.readDocument());
+          break;
+        case 1:
+          builder.docs = DocsSharedSerde.DocumentListSerde.read(member, deserializer);
+          break;
+        case 2:
+          builder.docMap = DocsSharedSerde.DocumentMapSerde.read(member, deserializer);
+          break;
+        default:
+          break;
       }
     }
   }

@@ -469,7 +469,7 @@ public final class GetThingRequest extends DemoRequest implements ToCopyableBuil
         Consumer<AwsRequestOverrideConfiguration.Builder> builderConsumer);
   }
 
-  static final class BuilderImpl extends DemoRequest.BuilderImpl implements Builder, ShapeBuilder<GetThingRequest> {
+  static final class BuilderImpl extends DemoRequest.BuilderImpl implements Builder, ShapeBuilder<GetThingRequest>, ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
     String id;
 
     String token;
@@ -676,13 +676,13 @@ public final class GetThingRequest extends DemoRequest implements ToCopyableBuil
 
     @Override
     public BuilderImpl deserialize(ShapeDeserializer deserializer) {
-      deserializer.readStruct(SCHEMA, this, InnerDeserializer.INSTANCE);
+      deserializer.readStruct(SCHEMA, this, this);
       return this;
     }
 
     @Override
     public BuilderImpl deserializeMember(ShapeDeserializer deserializer, Schema schema) {
-      deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, InnerDeserializer.INSTANCE);
+      deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, this);
       return this;
     }
 
@@ -722,45 +722,38 @@ public final class GetThingRequest extends DemoRequest implements ToCopyableBuil
       }
     }
 
-    private static final class InnerDeserializer implements ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
-      static final InnerDeserializer INSTANCE = new InnerDeserializer();
-
-      private InnerDeserializer() {
-      }
-
-      @Override
-      public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
-        switch (member.memberIndex()) {
-          case 0:
-            builder.id = deserializer.readString(member);
-            break;
-          case 1:
-            builder.token = deserializer.readString(member);
-            break;
-          case 2:
-            builder.version = deserializer.readInteger(member);
-            break;
-          case 3:
-            builder.tags = DemoSharedSerde.TagMapSerde.read(member, deserializer);
-            break;
-          case 4:
-            builder.names = DemoSharedSerde.NameListSerde.read(member, deserializer);
-            break;
-          case 5:
-            builder.color = deserializer.readString(member);
-            break;
-          case 6:
-            builder.when = deserializer.readTimestamp(member);
-            break;
-          case 7:
-            builder.data = SchemaSerdeSupport.toSdkBytes(deserializer.readBlob(member));
-            break;
-          case 8:
-            builder.nested = Thing.newShapeBuilder().deserializeMember(deserializer, member).build();
-            break;
-          default:
-            break;
-        }
+    @Override
+    public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
+      switch (member.memberIndex()) {
+        case 0:
+          builder.id = deserializer.readString(member);
+          break;
+        case 1:
+          builder.token = deserializer.readString(member);
+          break;
+        case 2:
+          builder.version = deserializer.readInteger(member);
+          break;
+        case 3:
+          builder.tags = DemoSharedSerde.TagMapSerde.read(member, deserializer);
+          break;
+        case 4:
+          builder.names = DemoSharedSerde.NameListSerde.read(member, deserializer);
+          break;
+        case 5:
+          builder.color = deserializer.readString(member);
+          break;
+        case 6:
+          builder.when = deserializer.readTimestamp(member);
+          break;
+        case 7:
+          builder.data = SchemaSerdeSupport.toSdkBytes(deserializer.readBlob(member));
+          break;
+        case 8:
+          builder.nested = Thing.newShapeBuilder().deserializeMember(deserializer, member).build();
+          break;
+        default:
+          break;
       }
     }
   }

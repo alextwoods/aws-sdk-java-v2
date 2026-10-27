@@ -303,7 +303,7 @@ public final class Thing implements SdkPojo, Serializable, ToCopyableBuilder<Thi
     Builder children(Consumer<Builder>... children);
   }
 
-  static final class BuilderImpl implements Builder, ShapeBuilder<Thing> {
+  static final class BuilderImpl implements Builder, ShapeBuilder<Thing>, ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
     String name;
 
     String secret;
@@ -429,13 +429,13 @@ public final class Thing implements SdkPojo, Serializable, ToCopyableBuilder<Thi
 
     @Override
     public BuilderImpl deserialize(ShapeDeserializer deserializer) {
-      deserializer.readStruct(SCHEMA, this, InnerDeserializer.INSTANCE);
+      deserializer.readStruct(SCHEMA, this, this);
       return this;
     }
 
     @Override
     public BuilderImpl deserializeMember(ShapeDeserializer deserializer, Schema schema) {
-      deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, InnerDeserializer.INSTANCE);
+      deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, this);
       return this;
     }
 
@@ -463,33 +463,26 @@ public final class Thing implements SdkPojo, Serializable, ToCopyableBuilder<Thi
       }
     }
 
-    private static final class InnerDeserializer implements ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
-      static final InnerDeserializer INSTANCE = new InnerDeserializer();
-
-      private InnerDeserializer() {
-      }
-
-      @Override
-      public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
-        switch (member.memberIndex()) {
-          case 0:
-            builder.name = deserializer.readString(member);
-            break;
-          case 1:
-            builder.secret = deserializer.readString(member);
-            break;
-          case 2:
-            builder.count = deserializer.readLong(member);
-            break;
-          case 3:
-            builder.enabled = deserializer.readBoolean(member);
-            break;
-          case 4:
-            builder.children = DemoSharedSerde.ThingListSerde.read(member, deserializer);
-            break;
-          default:
-            break;
-        }
+    @Override
+    public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
+      switch (member.memberIndex()) {
+        case 0:
+          builder.name = deserializer.readString(member);
+          break;
+        case 1:
+          builder.secret = deserializer.readString(member);
+          break;
+        case 2:
+          builder.count = deserializer.readLong(member);
+          break;
+        case 3:
+          builder.enabled = deserializer.readBoolean(member);
+          break;
+        case 4:
+          builder.children = DemoSharedSerde.ThingListSerde.read(member, deserializer);
+          break;
+        default:
+          break;
       }
     }
   }

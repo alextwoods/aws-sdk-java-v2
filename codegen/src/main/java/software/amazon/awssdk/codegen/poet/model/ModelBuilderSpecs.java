@@ -156,10 +156,11 @@ class ModelBuilderSpecs {
         builderClassBuilder.addMethod(buildMethod());
         if (schemaSerde != null) {
             builderClassBuilder.addSuperinterface(schemaSerde.shapeBuilder());
+            builderClassBuilder.addSuperinterface(schemaSerde.structMemberConsumer());
             builderClassBuilder.addMethod(schemaSerde.sdkFieldsMethod());
             builderClassBuilder.addMethod(schemaSerde.sdkFieldNameToFieldMethod());
             builderClassBuilder.addMethods(schemaSerde.builderMethods());
-            builderClassBuilder.addType(schemaSerde.innerDeserializer());
+            builderClassBuilder.addMethod(schemaSerde.builderAcceptMethod());
         } else {
             builderClassBuilder.addMethod(sdkFieldsMethod());
             builderClassBuilder.addMethod(sdkFieldNameToFieldMethod());
@@ -218,8 +219,8 @@ class ModelBuilderSpecs {
     private List<FieldSpec> fields() {
         List<FieldSpec> fields = new ArrayList<>();
 
-        // Schema serde builders keep their fields package-private, so that the class constructor and the builder's
-        // InnerDeserializer access them without synthetic accessors.
+        // Schema serde builders keep their fields package-private, so that the class constructor reads them without
+        // synthetic accessors.
         Modifier[] modifiers = schemaSerde != null ? new Modifier[0] : new Modifier[] {Modifier.PRIVATE};
         for (MemberModel member : shapeModel.getNonStreamingMembers()) {
             FieldSpec fieldSpec = typeProvider.asField(member, modifiers);

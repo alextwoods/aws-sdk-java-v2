@@ -277,7 +277,7 @@ public final class EchoRequest extends SharedRequest implements ToCopyableBuilde
         Consumer<AwsRequestOverrideConfiguration.Builder> builderConsumer);
   }
 
-  static final class BuilderImpl extends SharedRequest.BuilderImpl implements Builder, ShapeBuilder<EchoRequest> {
+  static final class BuilderImpl extends SharedRequest.BuilderImpl implements Builder, ShapeBuilder<EchoRequest>, ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
     String name;
 
     Thing thing;
@@ -382,13 +382,13 @@ public final class EchoRequest extends SharedRequest implements ToCopyableBuilde
 
     @Override
     public BuilderImpl deserialize(ShapeDeserializer deserializer) {
-      deserializer.readStruct(SCHEMA, this, InnerDeserializer.INSTANCE);
+      deserializer.readStruct(SCHEMA, this, this);
       return this;
     }
 
     @Override
     public BuilderImpl deserializeMember(ShapeDeserializer deserializer, Schema schema) {
-      deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, InnerDeserializer.INSTANCE);
+      deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, this);
       return this;
     }
 
@@ -410,27 +410,20 @@ public final class EchoRequest extends SharedRequest implements ToCopyableBuilde
       }
     }
 
-    private static final class InnerDeserializer implements ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
-      static final InnerDeserializer INSTANCE = new InnerDeserializer();
-
-      private InnerDeserializer() {
-      }
-
-      @Override
-      public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
-        switch (member.memberIndex()) {
-          case 0:
-            builder.name = deserializer.readString(member);
-            break;
-          case 1:
-            builder.thing = Thing.newShapeBuilder().deserializeMember(deserializer, member).build();
-            break;
-          case 2:
-            builder.things = SharedSharedSerde.ThingListSerde.read(member, deserializer);
-            break;
-          default:
-            break;
-        }
+    @Override
+    public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
+      switch (member.memberIndex()) {
+        case 0:
+          builder.name = deserializer.readString(member);
+          break;
+        case 1:
+          builder.thing = Thing.newShapeBuilder().deserializeMember(deserializer, member).build();
+          break;
+        case 2:
+          builder.things = SharedSharedSerde.ThingListSerde.read(member, deserializer);
+          break;
+        default:
+          break;
       }
     }
   }

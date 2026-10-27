@@ -135,7 +135,7 @@ public final class ThingNotFoundException extends DemoException implements ToCop
     Builder numAttempts(Integer numAttempts);
   }
 
-  static final class BuilderImpl extends DemoException.BuilderImpl implements Builder, ShapeBuilder<ThingNotFoundException> {
+  static final class BuilderImpl extends DemoException.BuilderImpl implements Builder, ShapeBuilder<ThingNotFoundException>, ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
     String reason;
 
     private BuilderImpl() {
@@ -223,13 +223,13 @@ public final class ThingNotFoundException extends DemoException implements ToCop
 
     @Override
     public BuilderImpl deserialize(ShapeDeserializer deserializer) {
-      deserializer.readStruct(SCHEMA, this, InnerDeserializer.INSTANCE);
+      deserializer.readStruct(SCHEMA, this, this);
       return this;
     }
 
     @Override
     public BuilderImpl deserializeMember(ShapeDeserializer deserializer, Schema schema) {
-      deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, InnerDeserializer.INSTANCE);
+      deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, this);
       return this;
     }
 
@@ -247,24 +247,17 @@ public final class ThingNotFoundException extends DemoException implements ToCop
       }
     }
 
-    private static final class InnerDeserializer implements ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
-      static final InnerDeserializer INSTANCE = new InnerDeserializer();
-
-      private InnerDeserializer() {
-      }
-
-      @Override
-      public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
-        switch (member.memberIndex()) {
-          case 0:
-            builder.message(deserializer.readString(member));
-            break;
-          case 1:
-            builder.reason = deserializer.readString(member);
-            break;
-          default:
-            break;
-        }
+    @Override
+    public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
+      switch (member.memberIndex()) {
+        case 0:
+          builder.message(deserializer.readString(member));
+          break;
+        case 1:
+          builder.reason = deserializer.readString(member);
+          break;
+        default:
+          break;
       }
     }
   }
