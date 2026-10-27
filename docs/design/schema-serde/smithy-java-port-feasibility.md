@@ -4,21 +4,23 @@ Our schema serde runtime (`core/schema`, the codecs in `core/codecs`, `http-bind
 Java 8 port of smithy-java 1.7.0 (commit `142eecf4d`). smithy-java keeps optimizing the same code. This report asks
 whether we can keep taking those optimizations by having an agent port them. It covers one full round: the 40
 upstream commits from `142eecf4d` to the 1.8.0 release `95df4c14f`, triaged, ported, verified, measured on a laptop
-and reviewed by an agent. The metal measurement of the same round is running and is a placeholder here (section 7).
+and on the serde report's metal host (section 7), and reviewed by an agent.
 
 Sources. Unless a path is given, every number comes from the task directory
 `.agents/tasks/smithy-java-port-round2/` (not committed): `triage.md`, `plan.md`, `port-queue.json`,
 `ports/P1.md`–`ports/P5.md` and their `-review.md` files, `jmh/P<n>/compare.md`, `verification.md`,
 `final-review.md`, `merge.md` and `metal-status.md`. The code is on this branch as 14 commits, `dee335ca13b` to
 `a64bd7cb09b` (`merge.md`). The per-port notes were written before a rebase and cite the earlier shas; the table in
-section 3 lists both.
+section 3 lists both. The metal numbers come from the runs in `.agents/tasks/serde-benchmark-metal/runs/` and their
+analysis in `.agents/tasks/port-round2-metal/analysis.md` (section 7 names the file of each).
 
 ## 1. Summary
 
 **Verdict: feasible, with two limits.** The agent ported every upstream serde optimization that fits our
 constraints, quickly and without behavior changes. But in this release most of upstream's measured serde gain sits in
 code that a Java 8 port cannot reach, or that would need a change to V2's request lifecycle. So the mechanism works,
-and the payoff per release depends on what upstream optimized.
+and the payoff per release depends on what upstream optimized. The metal round confirms the laptop verdicts: in this
+round the payoff is P5's event stream gain, and the serde benchmark headline does not move measurably.
 
 - **Scope.** 6 of the 40 commits are serde performance work. The other 34 are endpoint rules (14, which V2
   generates as code instead), pipeline performance (7), benchmark harness and data (6), MCP, build and release (5)
@@ -31,9 +33,16 @@ and the payoff per release depends on what upstream optimized.
   `SerdeBenchmarkEquivalenceTest` 142/142 with no allowlist change, the zero-copy tests, `DynamoDbNewPathTest`,
   the architecture tests including the Java 8 API check, and the touched modules' unit tests with checkstyle and
   SpotBugs (`verification.md`). The final review approved the branch (`final-review.md`).
-- **Laptop results** (laptop-grade, PRELIMINARY; section 3). One clear win: P5, event stream encode and decode,
-  G = 0.876 (encode 0.829, decode 0.925). Three neutral: P1 0.998, P2 0.992, P3 0.999. One regression, reverted: P4
-  1.017. G is the port / previous geomean over each port's targeted cases; lower is faster.
+- **Laptop results** (laptop-grade; section 3). One clear win: P5, event stream encode and decode, G = 0.876 (encode
+  0.829, decode 0.925). Three neutral: P1 0.998, P2 0.992, P3 0.999. One regression, reverted: P4 1.017. G is the
+  port / previous geomean over each port's targeted cases; lower is faster.
+- **Metal results** (m6g.metal; section 7). P5 is a smaller win: G = 0.914 (encode 0.877, decode 0.953), every case
+  faster in both repetitions. P1–P3 share one jar on metal, so they were measured together: 0.994 on the 71 serde
+  cases (B/op 1.000) and 0.995 on the 28 schema benchmark cases, neutral within the 1–1.4% that the metal null run
+  resolves. Six cases are 0.6–3.1% faster beyond their floors in every repetition: the three Query responses,
+  `awsJson1_0_GetItemOutputBinary_L` and awsJson1_0 `PutItemRequest_ShallowMap_M` and `_L`. Of the laptop's open
+  questions, the allocation rises on P5's `bodyAndHeader` and `stringPayload` encode are confirmed, and the
+  `SchemaUnmarshall` JSON slowdown under P3 does not reproduce (section 7.8).
 - **What did not port.** Upstream's largest stated serde numbers are on the write side of `8c5cf2907` (CBOR
   serialize `ShallowMap_M` −25.0%, `MixedItem_M` −11.2%, PR #1393). They need `String` internals through
   `sun.misc.Unsafe`, which Java 8 public API does not offer (FU-23). Those two numbers are x86; the same PR reported
@@ -41,8 +50,10 @@ and the payoff per release depends on what upstream optimized.
   FU-23 is not certain for us (`triage.md`, `8c5cf2907` row). P4 showed that a Java 8 substitute for the
   matching read-side intrinsic loses time. Output buffer pooling (`0e88c8e76`) would hand pooled arrays to V2 HTTP
   clients and interceptors, which is a request lifecycle change, not a codec port (FU-22).
-- **Expected effect on the serde benchmark headline.** Small. P1 to P3 were neutral on the laptop, and P5 is outside
-  the 71 serde cases, because none of them covers event streams. The metal round decides (section 7).
+- **Effect on the serde benchmark headline.** None measurable. In the same metal run, the comparable aggregate against
+  the baseline is 0.320 ns/op before the ports and 0.317 after (−0.9%), and B/op is 0.383 and 0.384, inside the null
+  run's resolution (section 7.3). The serde report's headline stands. P5 is outside the 71 serde cases, because none
+  of them covers event streams.
 - **Where the time went.** Measurement, not porting. Each port took 49 to 269 minutes of wall clock with the
   recorded idle, sleep and reboot gaps removed (P1 179, P2 about 201, P3 about 269, P4 about 99, P5 about 49), and
   the code commit came within the first 2.5 to 22 of them. The rest went to shared checks, JMH rounds and reruns
@@ -122,6 +133,9 @@ changelog describes the rest without numbers (`triage.md`, "claimed gain" column
 | P4 | `8c5cf2907` (CBOR decode) | redesign (no intrinsic on Java 8) | 4 min | about 99 min (289 wall clock, less an idle gap of about 190) | `CborReadUtil` +7/−2 plus most of `CompactStringAccess` +89/−8; no read-path unit test | +31/−0 / +143/−0, then reverted | 1.017 | no | reverted |
 | P5 | `8e892b96c` | mechanical, five behavior-preserving deviations, new benchmark | 12 min (benchmark 5, port 7) | about 49 min (758 wall clock, less an idle gap of about 709) | +292/−117 / +165/−1, JMH +239 | +414/−93 / +276/−0, benchmark +355 | 0.876 | yes in direction; no upstream number | kept (win) |
 
+The "laptop G" column is the laptop gate; section 7.7 sets the metal results next to it (P5 0.914; P1–P3 neutral
+together).
+
 Times are from the "Time" section of each `ports/P<n>.md`: start, code commit and end timestamps, with idle and
 sleep gaps called out there. The gaps were periods when the session was not running or the laptop was asleep, not
 agent work. Upstream
@@ -197,7 +211,8 @@ decide whether a port is kept, not what gain we report.
   G = 0.992. Per class 0.971–0.989 on the DynamoDB classes, against 0.997 and 1.042 on the controls, so the gains are
   inside the noise. Five earlier rounds under other users' builds (load median 35, peak 252) gave 0.936 and did not
   reproduce. `rpcv2Cbor_GetItemOutput_L` allocated 100–773 B less in all ten rounds (of 83 KB); the port changes no
-  allocation, so this is held for a 4-fork metal check.
+  allocation, so this was held for a 4-fork metal check. On metal it allocated 228–452 B less in all three
+  repetitions, with 6 forks per arm (section 7.8).
 - **JIT evidence.** `memberTarget` was inlined as hot in both codecs' `writeStruct` on both jars, so the change is a
   plain load instead of a volatile one, not new inlining.
 - **Matched upstream?** The saving upstream removed does not exist in our code, so less was available. Neutral.
@@ -271,7 +286,8 @@ decide whether a port is kept, not what gain we report.
   0.86–0.97). No case above 1.05 in any round. B/op fell in every round on encode `structure` (−52 to −104 B),
   `blobPayload` (−48 to −76) and `initialRequest` (−16 to −32), because the header pass is skipped for events without
   header members. B/op rose on encode `bodyAndHeader` (+16 to +64) and `stringPayload` (+8 to +24). One extra field
-  per filtering view explains +16 B; the larger rises are not explained and are on the metal checklist.
+  per filtering view explains +16 B; the larger rises are not explained. Metal confirms both rises (section 7.5).
+- **Metal.** G = 0.914 (encode 0.877, decode 0.953), every case faster in both repetitions (section 7.5).
 - **Limit of the measurement.** The benchmark and the new tests use only the JSON codec. G = 0.876 was measured with
   JSON event bodies only (P5 review, final review).
 - **Matched upstream?** Yes in direction; upstream gave no number to compare with.
@@ -363,7 +379,9 @@ a misquoted upstream number (P3) and kept a misleading micro benchmark geomean o
 - Metal, once per round: the same m6g.metal host and settings as the serde report, with three arms (baseline, branch
   before the ports, branch after), all 71 serde cases, the null floors of `20261023-011610`, a profiling pass for the
   work boundary, and the ports' own benchmarks. Report the port effect as the change from the before-ports ratios to
-  the after-ports ratios.
+  the after-ports ratios, read in the as-measured view: when no port touches the boundary code, the comparable view
+  between two feature jars only adds profile noise (section 7.6). This round's metal jars held P1–P3 together, so the
+  metal round could not give a per-port number; build one jar per kept port when that number matters.
 
 **Decide FU-23 first.** A JDK 9+ code path for the codecs (a multi-release JAR or a runtime-selected
 implementation) is what would make upstream's `String` fast paths available. Without it, every future upstream
@@ -372,15 +390,24 @@ that path: upstream's only ARM number for it is a regression (section 1).
 
 ## 6. Risks and limits
 
-- **Laptop numbers only, so far.** Every gain and every "neutral" in section 3 is laptop-grade. The metal round may
-  move them. The keep rule accepts neutral ports, so the branch carries P1–P3 without a measured gain; the argument
-  for keeping them is that they keep upstream's code shape for later ports and change no behavior.
+- **Metal resolves about 1%, and P1–P3 only together.** The per-port numbers in section 3 are laptop-grade. The
+  metal round confirms them (section 7.7), but P1–P3 were measured as one change, and its aggregate resolution is
+  about 1–1.4% with 3 repetitions against floors measured with 4. The keep rule accepts neutral ports, so the branch
+  carries P1–P3 without a gain measured at that resolution; the argument for keeping them is that they keep
+  upstream's code shape for later ports and change no behavior.
+- **Bimodal cases.** Two small serde cases run in one of two speeds per JMH fork on metal
+  (`awsJson1_0_PutItemRequest_ShallowMap_S` on feature-port, `restJson1_CopyObjectOutput_Baseline` on
+  feature-marshall), which moves restJson1's protocol geomean by 2% (section 7.2). With 6 forks per arm, such a case
+  can look like a port effect in either direction.
 - **Gate statistic chosen after the first data.** P1's statistic was changed after two rounds. Under the original one,
   G = 1.085 would have meant a revert. The P1 review accepted the change and had it fixed in the plan before P2.
 - **P5 is measured with JSON bodies only.** No XML or CBOR event body is benchmarked or tested.
-- **Unexplained allocation changes** on large cases (P2 `rpcv2Cbor_GetItemOutput_L`, P3
-  `awsJson1_0_GetItemOutputBinary_L`, P4 `GetItemOutputBinary_L`) and the P5 `bodyAndHeader` rise. None comes from an
-  allocation the ports add or remove; they are on the metal checklist.
+- **Unexplained allocation changes.** On the laptop: P2 `rpcv2Cbor_GetItemOutput_L`, P3
+  `awsJson1_0_GetItemOutputBinary_L`, P4 `GetItemOutputBinary_L` and the P5 `bodyAndHeader` rise. On metal
+  (section 7.8), `rpcv2Cbor_GetItemOutput_L` again allocates less (−354 B of 83 KB, every repetition),
+  `awsJson1_0_GetItemOutputBinary_L` does not move, P4 was not measured, and P5's encode rises are confirmed, with a
+  new +24 B on decode `bodyAndHeader`. Only P5's +16 B per filtering view is explained by an allocation the ports
+  add.
 - **No Java 8 runtime run.** Gate 6 checked compilation and API signatures only.
 - **The branch was rebased after the gates.** The base moved 13 commits (`git rev-list --count
   a8557684f83..fae161e1f79`), and the 14 port commits were rebased onto it; the only main-code change among them is
@@ -396,71 +423,234 @@ that path: upstream's only ARM number for it is a regression (section 1).
   does not use, and the serde commits with the largest stated numbers depend on `String` internals. A release whose
   work is mostly of that kind yields little through porting.
 
-## 7. Metal results (pending run 20261026-180212)
+## 7. Metal results
 
-The metal round is running on the serde report's host (`i-018869b3464a7fae5`, m6g.metal, Corretto 25.0.4.1), session
-`serde-ab-port-r2-session-20261026-162006`. Run 1 started at 18:02:12Z on 2026-10-26; the session ETA is about
-05:25Z on 2026-10-27 (`metal-status.md`).
+The metal round ran on the serde report's host (`i-018869b3464a7fae5`, m6g.metal, Graviton2, Corretto
+25.0.4.1+11-LTS), session `serde-ab-port-r2-session-20261026-162006`, from 18:02Z on 2026-10-26 until `SESSION DONE`
+(exit 0) at 05:19:51Z on 2026-10-27. The run data is in `.agents/tasks/serde-benchmark-metal/runs/<id>/`. The
+analysis, with every table of this section, the commands and the scripts, is
+`.agents/tasks/port-round2-metal/analysis.md` (not committed). In this section, a file named without a directory is
+in that run directory or in `.agents/tasks/port-round2-metal/`.
 
-Arms: `baseline` (`fc8b74e9fe21`, legacy), `feature-marshall` (`a8557684f83`, before the ports), `feature-port`
-(`a64bd7cb09b`, SDK pin `cd581132efd`), and for run 3b only `feature-port-pre5` (`4c096e61f2a`, the P5 benchmark
-without the P5 port).
+| run | id | what | arms | settings | completed |
+|---|---|---|---|---|---|
+| 1 | `20261026-180212` | A/B, all 10 serde classes, 71 cases | baseline, feature-marshall, feature-port | `--reps 3`, `-f 2 -wi 5 -w 2s -i 5 -r 2s`, cores 32–47 (the serde report's settings) | 90 of 90 JMH runs ok; verify 102 of 102 checks PASS (`runs.tsv`, `verify/verify.md`) |
+| 2 | `20261027-013921` | profiling pass, cpu and alloc | the same 3 | `-f 1 -wi 2 -w 2s -i 3 -r 3s` | 426 of 426 profiles ok; code path 213 of 213 PASS (`profile-runs.tsv`, `profile-path.tsv`) |
+| 3a | `20261027-032809` | `SchemaMarshallBenchmark`, `SchemaUnmarshallBenchmark`, 7 protocols × SMALL/LARGE | feature-marshall, feature-port | `--reps 2`, run 1's JMH options | 8 of 8 ok |
+| 3b | `20261027-044629` | `EventStreamCodecBenchmark` encode and decode, 6 archetypes | feature-port-pre5, feature-port | `--reps 2` (4 forks per arm), run 1's JMH options | 4 of 4 ok |
 
-What will be filled in here:
+Arms: `baseline` (`fc8b74e9fe21`, legacy), `feature-marshall` (`a8557684f83`, the branch before the ports),
+`feature-port` (`a64bd7cb09b`: P1, P2, P3 and P5; SDK pin `cd581132efd`) and, in run 3b only, `feature-port-pre5`
+(`4c096e61f2a`, the P5 benchmark without the P5 port). Runs 1 to 3a use the same feature-marshall and feature-port
+jars (`arms.tsv`, sha256 `079653dfb8e4…` and `cd47ae3e1eec…`). P1, P2 and P3 are in one jar, so the metal round
+measures them as one change. Only P5 has a pair of jars of its own.
 
-1. **Run 1** (`20261026-180212`): all 71 serde cases on three arms, `--reps 3`, `-f 2 -wi 5 -w 2s -i 5 -r 2s`, cores
-   32–47. The per-protocol and aggregate geomeans of feature-marshall / baseline and feature-port / baseline, with
-   the null floors. The port effect on serde is the change between the two. The null floors were measured with
-   `--reps 4` and run 1 uses `--reps 3`, so run 1's own spread is slightly wider and a case near its floor needs
-   care (`metal-status.md`, "Reps 3, not 4").
-2. **Run 2** (profiling pass, id assigned when run 1 ends): CPU and allocation profiles for the three arms, the work
-   boundary for the comparable view, and `profile-comparison.md`, to check that the ports change no work outside the
-   code they touch.
-3. **Run 3a**: `SchemaMarshallBenchmark` and `SchemaUnmarshallBenchmark`, 7 protocols × SMALL/LARGE, feature-marshall
-   vs feature-port (P1–P3).
-4. **Run 3b**: `EventStreamCodecBenchmark` encode and decode, 6 archetypes, feature-port-pre5 vs feature-port (P5),
-   4 forks per arm.
-5. **The metal checklist** (`plan.md`, P2–P5 reviews): B/op of `rpcv2Cbor_PutItemRequest_ShallowMap_M` and
-   `rpcv2Cbor_GetItemOutput_L`; `SchemaUnmarshall` AWS_JSON_1_0, AWS_JSON_1_1 and REST_JSON_1 against
-   `JsonRpc10Unmarshall` `GetItemOutput_L` and `GetItemOutputBinary_L`; Query `GetMetricDataResponse_L`; B/op of
-   `awsJson1_0_GetItemOutputBinary_L`; B/op of event stream encode `bodyAndHeader` and `stringPayload`. Also
-   `awsJson1_0_PutItemRequest_BinaryData_L`, where feature-port allocated 428 B/op more than feature-marshall in the
-   first repetition of run 1.
-6. **Section 1 and 3 updates**: per port, whether the metal result confirms the laptop verdict.
+### 7.1 Method
 
-The only data so far is the first repetition of `JsonRpc10MarshallBenchmark` in run 1, where feature-port is within
-a few percent of feature-marshall (for example `awsJson1_0_GetItemInput_Baseline` 573.4 against 579.2 ns/op, both
-1,160 B/op). That is expected, because P1–P3 target deserialization and P5 event streams. It is one repetition and is
-not a result.
+- **Statistics** are the serde report's (its section 2.5): per case, the mean over repetitions of the paired ratio of
+  JMH means (ns/op) and of `gc.alloc.rate.norm` (B/op); class geomeans; a protocol is the geomean of its
+  marshall-class and unmarshall-class geomeans; the aggregate is the geomean of the five protocols. Below 1 favors
+  the second arm.
+- **The port effect** is feature-port / feature-marshall inside run 1, where the two arms ran back to back in every
+  repetition. The floors come from the null run `20261023-011610`, which compared the feature jar with itself, so
+  they fit a comparison of two feature jars. `serde_ab_summary.py` uses the first arm as the reference, so the
+  analysis ran it on a copy of run 1 without the baseline arm (`run1-port-vs-marshall-summary.md`).
+- **Reps 3 against floors measured at reps 4.** Run 1 has 3 repetitions and the null run had 4. Recomputed from each
+  3-repetition subset of the null run, the ns/op floors rise by a median of 0.2 points and at most 5.2
+  (`restJson1_CopyObjectOutput_Baseline`, 18.1% → 23.3%); the B/op floors do not change. With those floors, 2 of the
+  12 ns/op verdicts of feature-port / feature-marshall outside their floor become "within floor"
+  (`restJson1_CopyObjectOutput_Baseline` and `rpcv2Cbor_GetItemOutput_Baseline`), and no B/op verdict changes. The
+  null aggregate is 0.990 ns/op with 4 repetitions and 0.986–0.992 over the 3-repetition subsets (B/op 0.999 and
+  0.998–0.999). So the aggregate resolves about 1–1.4% here (`analyze.out`, "Null experiment").
+- **As measured for the port effect.** No port changes the work-boundary code (the status check and metadata of
+  `HttpClientProtocol`, `QueryFormSerializer`; `git diff --stat a8557684f83 a64bd7cb09b -- '*/src/main/*'`). Between
+  the two feature arms, the comparable view can therefore differ from the as-measured view only through the profile
+  shares, and on two cases those shares are wrong (section 7.6). The headline against the baseline (section 7.3) stays
+  in the serde report's comparable view, with those two cases corrected.
 
-How to fetch and summarize, after `SESSION DONE` (from `metal-status.md`; `<profile>`, `<schema>` and
-`<eventstream>` are the run ids printed as `Run directory:` in the session log):
+### 7.2 The ports on the 71 serde cases (run 1)
+
+feature-port / feature-marshall, as measured (`run1-port-vs-marshall-summary.md`; the per-repetition ranges and the
+null column from `analyze.out`):
+
+| protocol | marshall ns/op | unmarshall ns/op | **protocol ns/op** (per-rep range) | protocol B/op (per-rep range) | null run, protocol ns/op |
+|---|---:|---:|---:|---:|---:|
+| awsJson1_0 | 1.004 | 0.995 | **0.999** (0.995–1.001) | 1.001 (1.000–1.002) | 1.007 |
+| awsQuery | 0.992 | 0.992 | **0.992** (0.983–0.996) | 0.999 (0.997–1.002) | 0.998 |
+| restJson1 | 1.003 | 0.959 | **0.981** (0.971–0.991) | 0.998 (0.995–1.000) | 0.954 |
+| restXml | 1.005 | 1.010 | **1.007** (1.004–1.012) | 1.004 (1.001–1.007) | 0.999 |
+| rpcv2Cbor | 0.991 | 0.991 | **0.991** (0.982–0.998) | 1.001 (0.997–1.003) | 0.990 |
+| **aggregate** | | | **0.994** (0.991–0.996) | **1.000** (0.999–1.002) | 0.990 |
+
+The null column is the same aggregation on the null run; its B/op aggregate is 0.999. The class B/op geomeans are
+0.995–1.007 (`run1-port-vs-marshall-summary.md`).
+
+What the numbers say:
+
+- **Neutral at the aggregate.** 0.994 ns/op is inside the 1–1.4% the null run resolves, and B/op is 1.000. All 71
+  cases pooled give 0.995, the 43 marshall cases 0.998 and the 28 unmarshall cases 0.990 (`analyze.out`).
+- **restJson1's 0.981 is one case.** `restJson1_CopyObjectOutput_Baseline` is 0.813 because its feature-marshall
+  forks are bimodal: three of six run near 510 ns/op and three at 804–834, while feature-port's six run at 507–562
+  (`forks.py`). Without it and the bimodal `ShallowMap_S` case below, restJson1 is 1.001 and the aggregate 0.997.
+- **Per case** (4-repetition floors): ns/op 9 faster, 59 within floor, 3 slower; B/op 2 less, 65 within, 4 more.
+  - Faster in every repetition: Query `GetMetricDataResponse_S`, `_M` and `_L` (0.994, 0.991, 0.990; floors
+    0.2–0.5%), `awsJson1_0_GetItemOutputBinary_L` (0.988; floor 0.6%), and awsJson1_0 `PutItemRequest_ShallowMap_M`
+    and `_L` (0.969 and 0.973; floor 2.7%\*). `awsJson1_0_GetItemOutput_L` is 0.972–0.975 in every repetition,
+    within its inferred 3.6% floor. These are large JSON and XML responses and large DynamoDB requests, which is the
+    code P3 and P2 change. The jars cannot tell the ports apart.
+  - Slower: `awsJson1_0_PutItemRequest_ShallowMap_S`, 1.122 (floor 2.7%\*), is bimodal per fork. Four of
+    feature-port's six forks run at 1,590–1,754 ns/op and two at 1,369–1,370, the speed of all six feature-marshall
+    forks (1,369–1,396). The profiling pass's single fork has the arms the other way round: 1,417 ns/op for
+    feature-port, 1,686 for feature-marshall (`forks.py`). `awsJson1_0_PutItemRequest_BinaryData_S` is 1.034
+    (1.014–1.048 per repetition; floor 2.7%\*; about 28 ns) and `restXml_CopyObjectOutput_Baseline` 1.040 (floor
+    3.8%; about 11 ns). Neither is explained.
+  - The other faster rows are `awsQuery_PutMetricDataRequest_M` (0.944, with a 9.0% spread, far above its floor),
+    `restJson1_CopyObjectOutput_Baseline` (above) and `rpcv2Cbor_GetItemOutput_Baseline` (0.957, floor 4.1%; within
+    the 3-repetition floor of 4.3%).
+  - The 4 B/op rows marked "more" are against 0.0% floors and differ by 0–16 B: `awsJson1_0_HealthcheckResponse_Example`
+    643 → 648, `awsQuery_GetMetricDataRequest_M` and `_L` +16 B, `restJson1_PutObject_L` 1,112 on both.
+
+\* inferred floor: the largest floor of the class's null rows.
+
+### 7.3 Effect on the serde headline (run 1)
+
+Against the baseline, in the serde report's two views (`run1-summary.md`; the corrected column and the per-repetition
+ranges from `analyze.out`):
+
+| protocol | feature-marshall, comparable ns/op | feature-port, comparable ns/op | feature-marshall, as measured ns/op | feature-port, as measured ns/op |
+|---|---:|---:|---:|---:|
+| awsJson1_0 | 0.463 | 0.464 | 0.493 | 0.492 |
+| awsQuery | 0.236 | 0.234 | 0.276 | 0.273 |
+| restJson1 | 0.282 | 0.274 | 0.298 | 0.292 |
+| restXml | 0.252 | 0.254 | 0.267 | 0.269 |
+| rpcv2Cbor | 0.430 | 0.426 | 0.449 | 0.444 |
+| **aggregate, ns/op** | **0.320** (0.319–0.320) | **0.317** (0.317–0.318) | 0.345 (0.344–0.345) | 0.342 (0.342–0.343) |
+| **aggregate, B/op** | **0.383** | **0.384** | 0.398 | 0.398 |
+
+feature-port's comparable column uses feature-marshall's work-boundary shares on `restJson1_GetObject_L` and
+`restXml_GetObject_L` (section 7.6). With feature-port's own shares, its comparable aggregate would be 0.312
+(restJson1 0.264, restXml 0.244); that difference is the profiling artifact, not the ports.
+
+feature-marshall / baseline in this run reproduces the serde report's set 3 (0.319 ns/op and 0.383 B/op comparable,
+0.343 and 0.398 as measured) within 0.002. The ports move the comparable ns/op aggregate from 0.320 to 0.317 (−0.9%)
+and the as-measured one from 0.345 to 0.342, both inside the null run's resolution, and leave B/op where it was. The
+serde report's headline (3.1× faster, 62% less allocation) is unchanged by this round.
+
+### 7.4 Schema benchmarks (run 3a)
+
+Run 3a measured feature-marshall and feature-port again on the `schema.*` classes, which the laptop gates used next to
+the serde classes (P1 and P3 targets, P2 control). Units are µs/op (AverageTime). With the laptop's statistic
+(`run3a-jmh-compare.md`), G = 0.995 over 28 cases: `SchemaMarshall` 0.996 and `SchemaUnmarshall` 0.994. By payload,
+unmarshall SMALL is 1.001 and LARGE 0.986; marshall SMALL 0.986 and LARGE 1.006 (`analyze.out`).
+
+The cases range from 0.934 to 1.032. Three are more than 2% from 1 in both repetitions: unmarshall LARGE REST_XML
+0.967 (0.968, 0.965), on the XML decode that P3 changes, and marshall SMALL REST_JSON_1 0.934 (0.935, 0.933) and
+marshall LARGE REST_XML 1.032 (1.031, 1.033), on write paths where only P2's cached member target applies. Unmarshall
+LARGE REST_JSON_1 is 0.973 (0.965, 0.982). These classes have no null floors, so their per-case resolution is
+unknown. No case is above 1.05 in both repetitions, and no B/op rises by more than 16 B in both.
+
+This agrees with run 1: there the 71 serde cases pool to 0.995 and the 28 unmarshall cases to 0.990; here the 28
+schema cases give 0.995 and the 14 unmarshall cases 0.994.
+
+### 7.5 Event streams, P5 (run 3b)
+
+feature-port / feature-port-pre5 with 4 forks per arm (`run3b-jmh-compare.md`), against the laptop
+(`.agents/tasks/smithy-java-port-round2/jmh/P5/compare.md`):
+
+| cases | metal G | laptop G |
+|---|---:|---:|
+| encode (6) | 0.877 | 0.829 |
+| decode (6) | 0.953 | 0.925 |
+| **all 12** | **0.914** | **0.876** |
+
+Every case is faster in both metal repetitions: encode from 0.824 (`structure`) to 0.920 (`initialRequest`), decode
+from 0.914 (`initialRequest`) to 0.988 (`structure`). P5 saves 8.6% on metal against 12.4% on the laptop, so it stays
+a win, smaller on metal. The metal times are 137–560 ns/op, against 37–168 on the laptop.
+
+B/op per repetition: encode `structure` −80 and −104 B, `blobPayload` −48 and −40, `initialRequest` −16 and −24, as
+on the laptop (the header pass is skipped). The rises the P5 review asked about are confirmed with 4 forks: encode
+`bodyAndHeader` +16 and +64 B (752 → 768 and 816; laptop +16 to +64) and `stringPayload` +8 and +8 (520 → 528;
+laptop +8 to +24). The extra field per filtering view explains +16 B; the +64 B repetition is still unexplained.
+Decode `bodyAndHeader` rose +24 B in both repetitions (712 → 736); on the laptop both jars allocated 736 B. The
+benchmark still uses JSON event bodies only (section 3.7).
+
+### 7.6 Profiling pass (run 2)
+
+All 213 cpu profiles take the expected code path, with no samples on the other path (`profile-comparison.md`,
+"Runtime code path"). The fetched `boundary.tsv` is identical to one regenerated with the current
+`serde_ab_profile.py` (`analysis.md`, "Verification").
+
+The CPU work-boundary shares of the two feature arms agree within 5 points on 69 of the 71 cases. On
+`restJson1_GetObject_L` and `restXml_GetObject_L`, feature-port's profile puts 33.2% and 34.0% of CPU in A2 (response
+metadata), against 1.1% on feature-marshall. That is the profiler's stack walk, not the code. In `restJson1_GetObject_L`,
+the array-copy and zeroing stubs (`copy_byte_f`, `zero_blocks`) are the leaf of 81.4% of samples on feature-marshall
+and 81.3% on feature-port. On feature-marshall, 32.5% of samples are under `ResponseBodyReader.readKnownLength`,
+which copies the 1 MB body into its array. On feature-port only 1.2% are, and 32.3% show `String.hashCode` under
+`HttpClientProtocol.responseMetadata` above the same stubs. Hashing a header name does not zero or copy a megabyte
+(`a2_stacks.py`, `leaf_callers.py`). The timing agrees: as measured, the two cases are 0.993 and 1.003. With
+feature-port's own shares, the comparable port effect would be 0.977 instead of 0.994, nearly all of it from these
+two cases.
+
+### 7.7 Laptop and metal per port
+
+| port | laptop verdict, G (cases) | metal, the same cases | metal confirms the laptop? |
+|---|---|---:|---|
+| P1 | neutral, 0.998 (42) | 0.991 | yes (P1–P3 together): neutral |
+| P2 | neutral, 0.992 (28) | 0.991 | yes (P1–P3 together): neutral. In run 1, awsJson1_0 `PutItemRequest_ShallowMap_M` and `_L` are 2.7–3.1% faster beyond their floors |
+| P3 | neutral, 0.999 (33) | 0.990 | yes (P1–P3 together): neutral. The Query responses are 0.6–1.0% faster beyond their floors |
+| P4 | reverted, 1.017 (9) | not measured | - |
+| P5 | win, 0.876 (12) | 0.914 | yes: a win, smaller |
+
+The metal column is the geomean over each port's laptop cases of the run 1 (serde) and run 3a (schema) ratios
+(`per_port_sets.out`). It uses the serde report's statistic (JMH means, mean of repetition ratios); the laptop G used
+the p50 of the `serde.*` classes and the median of round ratios (section 3.2). For the AverageTime classes of runs 3a
+and 3b, the two statistics are the same with 2 repetitions. The P1 and P3 sets contain
+`restJson1_CopyObjectOutput_Baseline` (0.813, bimodal on feature-marshall). All three sets come from the same pair of
+jars, so they do not separate P1, P2 and P3; the metal round confirms the neutral verdict for the three together.
+P5's metal number is its own pair of jars.
+
+### 7.8 The metal checklist
+
+| check (requested by) | laptop | metal (run 1 unless noted) |
+|---|---|---|
+| B/op `rpcv2Cbor_PutItemRequest_ShallowMap_M` (P2 review) | rose 48–96 B in 3 of 5 rounds | 2,833 → 2,801 (0.989, within the 2.8%\* floor); both arms move in 48 B steps between repetitions. No rise |
+| B/op `rpcv2Cbor_GetItemOutput_L` (P2) | fell 100–773 B in all 10 rounds | 83,451 → 83,097 (−228, −452 and −380 B per repetition, 6 forks per arm; 0.996, within the 3.7%\* floor). Same direction; P2 changes no allocation, so the cause is open |
+| `SchemaUnmarshall` AWS_JSON_1_0, AWS_JSON_1_1, REST_JSON_1 (P3) | 1–5% slower in most rounds (AWS_JSON_1_0 SMALL median 1.052) | run 3a: SMALL 1.004, 1.007, 0.998; LARGE 0.993, 0.991, 0.973. The slowdown does not reproduce |
+| `awsJson1_0_GetItemOutput_L`, `GetItemOutputBinary_L` (P3) | 2–3% faster (0.966, 0.979 over 10 rounds) | 0.973 (within the 3.6%\* floor) and 0.988 (faster beyond 0.6%) |
+| Query `GetMetricDataResponse_L` (P3) | faster in all 10 rounds, median 0.964 | 0.990 (0.985–0.993), faster beyond the 0.2% floor; `_S` 0.994 and `_M` 0.991 are faster too |
+| B/op `awsJson1_0_GetItemOutputBinary_L` (P3) | about −1 KB in 7 of 10 rounds | 91,838 → 91,847 (1.000). Does not reproduce |
+| B/op `awsJson1_0_PutItemRequest_BinaryData_L` (`metal-status.md`) | | +428 B in repetition 1, then −536 and 0 (1.000 over the three) |
+| B/op event stream encode `bodyAndHeader`, `stringPayload` (P5 review, final review) | +16 to +64; +8 to +24 | run 3b, 4 forks: +16 and +64; +8 and +8 (section 7.5) |
+
+Laptop numbers are from `ports/P2.md`, `ports/P3.md`, `jmh/P3/compare-all10-p50-median.md` and `jmh/P5/compare.md`;
+metal per-repetition values are in `analyze.out`. \* inferred floor.
+
+### 7.9 Reproduction
+
+The runs were fetched with `scripts/schema-serde/serde-ab-remote.sh fetch <id> --remote-dir serde-ab-port-r2`
+(`fetch-notes.md`). From the repo root, with the fetched runs in place:
 
 ```bash
-export SERDE_AB_REMOTE_TARGET=ec2-user@<host>
-export SERDE_AB_REMOTE_KEY=<key.pem>
-R=scripts/schema-serde/serde-ab-remote.sh
-RD=(--remote-dir serde-ab-port-r2)
-DEST=.agents/tasks/smithy-java-port-round2/runs
-/bin/bash $R status "${RD[@]}"
-/bin/bash $R log 400 "${RD[@]}" | grep 'Run directory'
-/bin/bash $R fetch 20261026-180212 "${RD[@]}" --dest "$DEST"
-/bin/bash $R fetch <profile> "${RD[@]}" --dest "$DEST"
-/bin/bash $R fetch <schema> "${RD[@]}" --dest "$DEST"
-/bin/bash $R fetch <eventstream> "${RD[@]}" --dest "$DEST"
-# Run 1 with the null floors and the run 2 work boundary
-python3 scripts/schema-serde/serde_ab_summary.py summarize "$DEST/20261026-180212/serde-ab.json" \
-  --null .agents/tasks/serde-benchmark-metal/runs/20261023-011610/serde-ab.json \
-  --boundary "$DEST/<profile>/boundary.tsv" > .agents/tasks/smithy-java-port-round2/metal-ab-summary.md
+R=.agents/tasks/serde-benchmark-metal/runs
+T=.agents/tasks/port-round2-metal
+# Run 1, each feature arm against the baseline, with the null floors and the run 2 work boundary
+python3 scripts/schema-serde/serde_ab_summary.py summarize $R/20261026-180212/serde-ab.json \
+  --null $R/20261023-011610/serde-ab.json --boundary $R/20261027-013921/boundary.tsv > $T/run1-summary.md
+# Run 1, feature-port against feature-marshall (a copy of run 1 without the baseline arm)
+python3 $T/derive_port_vs_marshall.py $R/20261026-180212/serde-ab.json $T/run1-port-vs-marshall.json
+python3 scripts/schema-serde/serde_ab_summary.py summarize $T/run1-port-vs-marshall.json \
+  --null $R/20261023-011610/serde-ab.json --boundary $R/20261027-013921/boundary.tsv \
+  > $T/run1-port-vs-marshall-summary.md
 # Runs 3a and 3b (no null floors; the first arm is the reference)
-python3 scripts/schema-serde/serde_ab_summary.py summarize "$DEST/<schema>/serde-ab.json" \
-  > .agents/tasks/smithy-java-port-round2/metal-schema-summary.md
-python3 scripts/schema-serde/serde_ab_summary.py summarize "$DEST/<eventstream>/serde-ab.json" \
-  > .agents/tasks/smithy-java-port-round2/metal-eventstream-summary.md
+python3 scripts/schema-serde/serde_ab_summary.py summarize $R/20261027-032809/serde-ab.json > $T/run3a-summary.md
+python3 scripts/schema-serde/serde_ab_summary.py summarize $R/20261027-044629/serde-ab.json > $T/run3b-summary.md
+# Per-repetition ranges, the share substitution, 3-repetition floors, checklist rows, per-port case sets
+python3 $T/analyze.py > $T/analyze.out
+python3 $T/per_port_sets.py > $T/per_port_sets.out
 ```
 
-`metal-status.md` also has the `jmh_compare.py` commands that compute the laptop gate's statistic (median of rep
-ratios) on the run 3 data, so the metal and laptop G can be compared directly.
+The laptop gate's statistic on runs 3a and 3b comes from `.agents/tasks/smithy-java-port-round2/jmh_compare.py
+--pool median`, with the `--round` arguments of `metal-status.md` (`run3a-jmh-compare.md`, `run3b-jmh-compare.md`).
 
 ## Appendix: Upstream fixes to track
 
