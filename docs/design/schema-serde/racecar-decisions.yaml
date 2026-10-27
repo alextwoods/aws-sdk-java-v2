@@ -222,7 +222,7 @@
   component: "Ported JSON reader (`SmithyJsonDeserializer`)"
   reason: "−3.4% batch-get in racecar; measure against the ported reader first"
   task: "9.22"
-  note: "candidate on branch opt/E7 (49205e395d8), measurement pending (user decision)"
+  note: "candidate on branch opt/E7 (49205e395d8), not merged; not measured on the metal host (scope cut, user decision 2026-10-25); the laptop smoke JMH was +4.8% slower on SchemaUnmarshallBenchmark AWS_JSON_1_0 LARGE (+4.8% and +6.2% on a rerun); check C2 inlining (-XX:+PrintInlining) before measuring; record optimizations/E7.md"
 
 - id: "E8"
   optimization: "Grouped string scan on read"
