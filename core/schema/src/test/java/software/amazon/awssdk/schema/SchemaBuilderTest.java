@@ -27,6 +27,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.schema.traits.JsonNameTrait;
 import software.amazon.awssdk.schema.traits.SensitiveTrait;
@@ -309,6 +310,117 @@ class SchemaBuilderTest {
             assertThat(deferred.resolve().member("next")).isSameAs(distinct.iterator().next());
         } finally {
             executor.shutdownNow();
+        }
+    }
+
+    // Shape classes resolved on first use (ShapeClassSupplier)
+
+    @Test
+    void builderSupplierThatSuppliesTheClass_isTheClassSource() {
+        ShapesLike shapes = new ShapesLike(0);
+        Schema struct = Schema.structureBuilder(id("S"))
+                              .putMember("name", PreludeSchemas.STRING)
+                              .builderSupplier(shapes)
+                              .build();
+
+        assertThat(shapes.classCalls).isZero();
+        assertThat(struct.shapeBuilder()).isInstanceOf(TestStruct.Builder.class);
+        assertThat(struct.shapeBuilder()).isNotSameAs(struct.shapeBuilder());
+        assertThat(struct.shapeClass()).isEqualTo(TestStruct.class);
+        assertThat(struct.shapeClass()).isEqualTo(TestStruct.class);
+        assertThat(shapes.classCalls).isEqualTo(1);
+    }
+
+    @Test
+    void explicitShapeClass_winsOverSupplier() {
+        ShapesLike shapes = new ShapesLike(0);
+        Schema struct = Schema.structureBuilder(id("S"))
+                              .builderSupplier(shapes)
+                              .shapeClass(String.class)
+                              .build();
+
+        assertThat(struct.shapeClass()).isEqualTo(String.class);
+        assertThat(shapes.classCalls).isZero();
+        assertThat(struct.shapeBuilder()).isInstanceOf(TestStruct.Builder.class);
+    }
+
+    @Test
+    void plainBuilderSupplier_givesNoShapeClass() {
+        Schema struct = Schema.structureBuilder(id("S")).builderSupplier(TestStruct::builder).build();
+
+        assertThat(struct.shapeClass()).isNull();
+    }
+
+    @Test
+    void resolvedRootSchema_keepsTheClassSource() {
+        ShapesLike shapes = new ShapesLike(0);
+        SchemaBuilder nodeBuilder = Schema.structureBuilder(id("Node")).builderSupplier(shapes);
+        Schema deferred = nodeBuilder.putMember("next", nodeBuilder).build();
+        Schema resolved = deferred.resolve();
+
+        assertThat(resolved).isNotSameAs(deferred);
+        assertThat(shapes.classCalls).isZero();
+        assertThat(resolved.shapeClass()).isEqualTo(TestStruct.class);
+        assertThat(resolved.shapeBuilder()).isInstanceOf(TestStruct.Builder.class);
+        assertThat(deferred.shapeClass()).isEqualTo(TestStruct.class);
+        assertThat(shapes.classCalls).isEqualTo(2);
+    }
+
+    @Test
+    void resolvedRootSchema_copiesAClassAlreadyResolved() {
+        ShapesLike shapes = new ShapesLike(0);
+        SchemaBuilder nodeBuilder = Schema.structureBuilder(id("Node")).builderSupplier(shapes);
+        Schema deferred = nodeBuilder.putMember("next", nodeBuilder).build();
+
+        assertThat(deferred.shapeClass()).isEqualTo(TestStruct.class);
+        Schema resolved = deferred.resolve();
+        assertThat(resolved.shapeClass()).isEqualTo(TestStruct.class);
+        assertThat(shapes.classCalls).isEqualTo(1);
+    }
+
+    @Test
+    void shapesLikeSupplier_unknownIndex_throwsFromBothMethods() {
+        Schema struct = Schema.structureBuilder(id("S")).builderSupplier(new ShapesLike(7)).build();
+
+        assertThatThrownBy(struct::shapeBuilder)
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("No shape builder for index 7 of ShapesLike");
+        assertThatThrownBy(struct::shapeClass)
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("No shape class for index 7 of ShapesLike");
+    }
+
+    /**
+     * Shaped like the generated {@code Shapes} class of a schema partition under {@code schemaClassRefs=lazy}: one
+     * instance per shape, a switch over the index for the builder and for the class.
+     */
+    private static final class ShapesLike implements Supplier<ShapeBuilder<?>>, ShapeClassSupplier {
+        private final int index;
+        private int classCalls;
+
+        ShapesLike(int index) {
+            this.index = index;
+        }
+
+        @Override
+        public ShapeBuilder<?> get() {
+            switch (index) {
+                case 0:
+                    return TestStruct.builder();
+                default:
+                    throw new IllegalStateException("No shape builder for index " + index + " of ShapesLike");
+            }
+        }
+
+        @Override
+        public Class<?> shapeClass() {
+            classCalls++;
+            switch (index) {
+                case 0:
+                    return TestStruct.class;
+                default:
+                    throw new IllegalStateException("No shape class for index " + index + " of ShapesLike");
+            }
         }
     }
 

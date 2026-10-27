@@ -122,7 +122,9 @@ public final class SchemaBuilder {
      * Sets the supplier of new builders for the generated class of this shape. {@link Schema#shapeBuilder()} invokes
      * it on every call.
      *
-     * <p>Generated code passes a method reference such as {@code GetQueueUrlRequest::newShapeBuilder}.
+     * <p>Generated code passes a method reference such as {@code GetQueueUrlRequest::newShapeBuilder}. If the supplier
+     * also implements {@link ShapeClassSupplier} and no class is set with {@link #shapeClass(Class)}, the built
+     * schema gets its class from the supplier on first request.
      *
      * @param builderSupplier the supplier, or null for none
      * @return this builder
@@ -188,11 +190,17 @@ public final class SchemaBuilder {
             }
         }
 
+        // An explicit class wins; otherwise a builder supplier that can also name the class becomes its source.
+        Object classSource = shapeClass;
+        if (classSource == null && builderSupplier instanceof ShapeClassSupplier) {
+            classSource = builderSupplier;
+        }
+
         List<MemberSchemaBuilder> memberBuilders = Collections.unmodifiableList(new ArrayList<>(members));
         if (hasDeferredMember) {
-            result = new DeferredRootSchema(type, id, traits, memberBuilders, builderSupplier, shapeClass, this);
+            result = new DeferredRootSchema(type, id, traits, memberBuilders, builderSupplier, classSource, this);
         } else {
-            result = new RootSchema(type, id, traits, buildMembers(type, memberBuilders), builderSupplier, shapeClass);
+            result = new RootSchema(type, id, traits, buildMembers(type, memberBuilders), builderSupplier, classSource);
         }
         builtShape = result;
         return result;

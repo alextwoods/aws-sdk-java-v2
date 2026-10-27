@@ -42,7 +42,7 @@ final class RootSchema extends Schema {
      * Creates an enum or int enum schema. The value sets must already be unmodifiable.
      */
     RootSchema(ShapeType type, ShapeId id, TraitMap traits, Set<String> stringEnumValues, Set<Integer> intEnumValues,
-               Class<?> shapeClass) {
+               Object shapeClass) {
         super(type, id, traits, null, shapeClass);
         this.members = SchemaBuilder.Members.NONE;
         this.stringEnumValues = stringEnumValues;
@@ -53,7 +53,7 @@ final class RootSchema extends Schema {
      * Creates a structure, union, list or map schema.
      */
     RootSchema(ShapeType type, ShapeId id, TraitMap traits, SchemaBuilder.Members members,
-               Supplier<? extends ShapeBuilder<?>> builderSupplier, Class<?> shapeClass) {
+               Supplier<? extends ShapeBuilder<?>> builderSupplier, Object shapeClass) {
         super(type, id, traits, builderSupplier, shapeClass);
         this.members = members;
         this.stringEnumValues = Collections.emptySet();

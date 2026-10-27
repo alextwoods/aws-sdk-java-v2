@@ -245,6 +245,105 @@ class SchemaTest {
             .isEqualTo(StringBuilder.class);
     }
 
+    // Shape classes resolved on first use (ShapeClassSupplier)
+
+    @Test
+    void shapeClass_fromSupplier_isResolvedOnceThenCached() {
+        CountingClassSupplier supplier = new CountingClassSupplier(StringBuilder.class);
+        Schema stringEnum = Schema.createEnumWithClassSupplier(id("E"), setOf("a"), supplier);
+
+        assertThat(supplier.calls).isZero();
+        assertThat(stringEnum.shapeClass()).isEqualTo(StringBuilder.class);
+        assertThat(stringEnum.shapeClass()).isEqualTo(StringBuilder.class);
+        assertThat(supplier.calls).isEqualTo(1);
+    }
+
+    @Test
+    void shapeClass_nullFromSupplier_isNotCached() {
+        CountingClassSupplier supplier = new CountingClassSupplier(null);
+        Schema stringEnum = Schema.createEnumWithClassSupplier(id("E"), setOf("a"), supplier);
+
+        assertThat(stringEnum.shapeClass()).isNull();
+        assertThat(stringEnum.shapeClass()).isNull();
+        assertThat(supplier.calls).isEqualTo(2);
+
+        supplier.result = StringBuilder.class;
+        assertThat(stringEnum.shapeClass()).isEqualTo(StringBuilder.class);
+        assertThat(stringEnum.shapeClass()).isEqualTo(StringBuilder.class);
+        assertThat(supplier.calls).isEqualTo(3);
+    }
+
+    @Test
+    void shapeClass_supplierException_propagatesAndIsNotCached() {
+        IllegalStateException failure = new IllegalStateException("no class");
+        int[] calls = {0};
+        Schema stringEnum = Schema.createEnumWithClassSupplier(id("E"), setOf("a"), () -> {
+            calls[0]++;
+            if (calls[0] == 1) {
+                throw failure;
+            }
+            return StringBuilder.class;
+        });
+
+        assertThatThrownBy(stringEnum::shapeClass).isSameAs(failure);
+        assertThat(stringEnum.shapeClass()).isEqualTo(StringBuilder.class);
+        assertThat(stringEnum.shapeClass()).isEqualTo(StringBuilder.class);
+        assertThat(calls[0]).isEqualTo(2);
+    }
+
+    @Test
+    void createEnumWithClassSupplier_createsAnEnumSchema() {
+        Schema stringEnum = Schema.createEnumWithClassSupplier(id("E"), setOf("b", "a"), () -> StringBuilder.class,
+                                                               new JsonNameTrait("e"));
+
+        assertThat(stringEnum.type()).isEqualTo(ShapeType.ENUM);
+        assertThat(stringEnum.id()).isEqualTo(id("E"));
+        assertThat(stringEnum.stringEnumValues()).containsExactly("b", "a");
+        assertThat(stringEnum.getTrait(TraitKey.JSON_NAME_TRAIT).getValue()).isEqualTo("e");
+        assertThat(stringEnum.shapeBuilder()).isNull();
+        assertThat(stringEnum.shapeClass()).isEqualTo(StringBuilder.class);
+    }
+
+    @Test
+    void createEnumWithClassSupplier_nullArguments_throw() {
+        assertThatThrownBy(() -> Schema.createEnumWithClassSupplier(id("E"), setOf("a"), null))
+            .isInstanceOf(NullPointerException.class)
+            .hasMessageContaining("shapeClass");
+        assertThatThrownBy(() -> Schema.createEnumWithClassSupplier(null, setOf("a"), () -> StringBuilder.class))
+            .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> Schema.createEnumWithClassSupplier(id("E"), null, () -> StringBuilder.class))
+            .isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    @SuppressWarnings("all")
+    void createEnum_existingOverloads_resolveAndBehaveAsBefore() {
+        Schema withoutClass = Schema.createEnum(id("E"), setOf("a"), new JsonNameTrait("e"));
+        Schema withClass = Schema.createEnum(id("E"), setOf("a"), StringBuilder.class, new JsonNameTrait("e"));
+        Schema withNullClass = Schema.createEnum(id("E"), setOf("a"), (Class<?>) null);
+
+        assertThat(withoutClass.shapeClass()).isNull();
+        assertThat(withoutClass.getTrait(TraitKey.JSON_NAME_TRAIT).getValue()).isEqualTo("e");
+        assertThat(withClass.shapeClass()).isEqualTo(StringBuilder.class);
+        assertThat(withClass.getTrait(TraitKey.JSON_NAME_TRAIT).getValue()).isEqualTo("e");
+        assertThat(withNullClass.shapeClass()).isNull();
+        // A three-argument call with a literal null still binds to createEnum(ShapeId, Set, Trait...) with a null
+        // trait array, which is rejected as before, rather than becoming ambiguous with the supplier factory.
+        assertThatThrownBy(() -> Schema.createEnum(id("E"), setOf("a"), null))
+            .isInstanceOf(NullPointerException.class)
+            .hasMessageContaining("traits");
+    }
+
+    @Test
+    void memberSchema_ofEnumWithClassSupplier_hasNoShapeClass() {
+        CountingClassSupplier supplier = new CountingClassSupplier(StringBuilder.class);
+        Schema stringEnum = Schema.createEnumWithClassSupplier(id("E"), setOf("a"), supplier);
+        Schema struct = Schema.structureBuilder(id("S")).putMember("e", stringEnum).build();
+
+        assertThat(struct.member("e").shapeClass()).isNull();
+        assertThat(supplier.calls).isZero();
+    }
+
     // Requirement 3.6
 
     @Test
@@ -493,5 +592,20 @@ class SchemaTest {
     @SafeVarargs
     private static <T> Set<T> setOf(T... values) {
         return Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(values)));
+    }
+
+    private static final class CountingClassSupplier implements ShapeClassSupplier {
+        private Class<?> result;
+        private int calls;
+
+        CountingClassSupplier(Class<?> result) {
+            this.result = result;
+        }
+
+        @Override
+        public Class<?> shapeClass() {
+            calls++;
+            return result;
+        }
     }
 }

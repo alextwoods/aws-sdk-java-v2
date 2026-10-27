@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.function.Supplier;
 import software.amazon.awssdk.annotations.SdkInternalApi;
+import software.amazon.awssdk.annotations.SdkProtectedApi;
 import software.amazon.awssdk.annotations.SdkPublicApi;
 import software.amazon.awssdk.schema.traits.GenericTrait;
 import software.amazon.awssdk.schema.traits.Trait;
@@ -69,7 +70,13 @@ public abstract class Schema implements MemberLookup {
     final boolean isRequiredByValidation;
 
     final Supplier<? extends ShapeBuilder<?>> builderSupplier;
-    final Class<?> shapeClass;
+
+    /**
+     * The generated class: a {@code Class<?>}, a {@link ShapeClassSupplier} that {@link #shapeClass()} replaces with
+     * its first non-null result, or null. Not final because of that replacement; a {@code Class} reference is safe to
+     * publish through a data race, and every resolution returns the same class.
+     */
+    Object shapeClass;
 
     private final ShapeType type;
     private final ShapeId id;
@@ -92,7 +99,7 @@ public abstract class Schema implements MemberLookup {
      * Creates a root schema.
      */
     Schema(ShapeType type, ShapeId id, TraitMap traits, Supplier<? extends ShapeBuilder<?>> builderSupplier,
-           Class<?> shapeClass) {
+           Object shapeClass) {
         this.type = type;
         this.id = id;
         this.traits = traits;
@@ -279,6 +286,25 @@ public abstract class Schema implements MemberLookup {
      */
     public static Schema createEnum(ShapeId id, Set<String> values, Class<?> shapeClass, Trait... traits) {
         Validate.paramNotNull(id, "id");
+        return new RootSchema(ShapeType.ENUM, id, TraitMap.create(traits), copyOf(values, "values"),
+                              Collections.<Integer>emptySet(), shapeClass);
+    }
+
+    /**
+     * Creates a string enum schema whose generated enum class is loaded only when {@link #shapeClass()} is first
+     * called.
+     *
+     * @param id the shape ID
+     * @param values the modeled enum values; copied, keeping iteration order
+     * @param shapeClass supplies the generated enum class on first request; must not be null
+     * @param traits the shape's traits
+     * @return the schema
+     */
+    @SdkProtectedApi
+    public static Schema createEnumWithClassSupplier(ShapeId id, Set<String> values, ShapeClassSupplier shapeClass,
+                                                     Trait... traits) {
+        Validate.paramNotNull(id, "id");
+        Validate.paramNotNull(shapeClass, "shapeClass");
         return new RootSchema(ShapeType.ENUM, id, TraitMap.create(traits), copyOf(values, "values"),
                               Collections.<Integer>emptySet(), shapeClass);
     }
@@ -751,12 +777,23 @@ public abstract class Schema implements MemberLookup {
     }
 
     /**
-     * Returns the generated class associated with this schema.
+     * Returns the generated class associated with this schema. When the schema was built with a
+     * {@link ShapeClassSupplier}, the first call that gets a non-null class from it caches that class; a null result
+     * is not cached, and an exception propagates without caching anything.
      *
      * @return the class, or null if there is none (including every member schema)
      */
     public final Class<?> shapeClass() {
-        return shapeClass;
+        Object value = shapeClass;
+        if (value instanceof ShapeClassSupplier) {
+            Class<?> resolved = ((ShapeClassSupplier) value).shapeClass();
+            if (resolved != null) {
+                // Benign race: every resolution returns the same class.
+                shapeClass = resolved;
+            }
+            return resolved;
+        }
+        return (Class<?>) value;
     }
 
     /**

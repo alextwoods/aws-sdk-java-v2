@@ -54,6 +54,20 @@ class PortedSchemaTest {
         assertThat(schema.stringEnumValues()).containsExactlyInAnyOrder("a", "b");
     }
 
+    /**
+     * SDK addition (not in smithy-java): the enum test above with the class named through a
+     * {@link ShapeClassSupplier}, which generated code uses so that building the schema loads no enum class.
+     */
+    @Test
+    void enumWorksWithEnumSchemaWithClassSupplier() {
+        Schema schema = Schema.createEnumWithClassSupplier(ShapeId.from("smithy.example#Foo"),
+                                                           new LinkedHashSet<>(Arrays.asList("a", "b")),
+                                                           () -> ShapeType.class);
+
+        assertThat(schema.stringEnumValues()).containsExactlyInAnyOrder("a", "b");
+        assertThat(schema.shapeClass()).isEqualTo(ShapeType.class);
+    }
+
     @Test
     void intEnumWorksWithIntEnumSchema() {
         Schema schema = Schema.createIntEnum(ShapeId.from("smithy.example#Foo"),

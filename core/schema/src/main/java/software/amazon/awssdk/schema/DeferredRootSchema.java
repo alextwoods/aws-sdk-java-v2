@@ -33,7 +33,7 @@ final class DeferredRootSchema extends Schema {
     private volatile SchemaBuilder.Members members;
 
     DeferredRootSchema(ShapeType type, ShapeId id, TraitMap traits, List<MemberSchemaBuilder> memberBuilders,
-                       Supplier<? extends ShapeBuilder<?>> builderSupplier, Class<?> shapeClass,
+                       Supplier<? extends ShapeBuilder<?>> builderSupplier, Object shapeClass,
                        SchemaBuilder schemaBuilder) {
         super(type, id, traits, builderSupplier, shapeClass);
         this.memberBuilders = memberBuilders;
