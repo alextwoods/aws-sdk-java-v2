@@ -590,7 +590,8 @@ public final class GetQueueUrlRequest extends SqsRequest
         @Override Builder overrideConfiguration(Consumer<AwsRequestOverrideConfiguration.Builder> c);
     }
 
-    static final class BuilderImpl extends SqsRequest.BuilderImpl implements Builder, ShapeBuilder<GetQueueUrlRequest> {
+    static final class BuilderImpl extends SqsRequest.BuilderImpl
+            implements Builder, ShapeBuilder<GetQueueUrlRequest>, ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
         private String queueName;
         private String queueOwnerAWSAccountId;
         // existing constructors, setters, bean getters ...
@@ -598,12 +599,12 @@ public final class GetQueueUrlRequest extends SqsRequest
         @Override public Schema sdkSchema() { return SCHEMA; }
 
         @Override public BuilderImpl deserialize(ShapeDeserializer d) {
-            d.readStruct(SCHEMA, this, InnerDeserializer.INSTANCE);               // static, non-capturing (Requirement 6.7)
+            d.readStruct(SCHEMA, this, this);                                     // the builder is the consumer: non-capturing (Requirement 6.7)
             return this;
         }
 
         @Override public BuilderImpl deserializeMember(ShapeDeserializer d, Schema member) {
-            d.readStruct(member.assertMemberTargetIs(SCHEMA), this, InnerDeserializer.INSTANCE);
+            d.readStruct(member.assertMemberTargetIs(SCHEMA), this, this);
             return this;
         }
 
@@ -617,24 +618,25 @@ public final class GetQueueUrlRequest extends SqsRequest
 
         @Override public GetQueueUrlRequest build() { return new GetQueueUrlRequest(this); }
 
-        private static final class InnerDeserializer implements ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
-            static final InnerDeserializer INSTANCE = new InnerDeserializer();
-            @Override public void accept(BuilderImpl b, Schema member, ShapeDeserializer d) {
-                switch (member.memberIndex()) {                                     // no name comparison
-                    case 0: b.queueName = d.readString(member); break;
-                    case 1: b.queueOwnerAWSAccountId = d.readString(member); break;
-                    default: break;                                                // unknown members never reach here
-                }
+        @Override public void accept(BuilderImpl b, Schema member, ShapeDeserializer d) {   // StructMemberConsumer
+            switch (member.memberIndex()) {                                         // no name comparison
+                case 0: b.queueName = d.readString(member); break;
+                case 1: b.queueOwnerAWSAccountId = d.readString(member); break;
+                default: break;                                                    // unknown members never reach here
             }
         }
     }
 }
 ```
 
+(Changed on `perf/size-levers`, size lever 1: the builder implements `StructMemberConsumer` itself; the generated code
+first had a nested `BuilderImpl.InnerDeserializer` class with a static `INSTANCE`, as smithy-java does. `BuilderImpl`
+is package-private, so its `accept` method is not public API.)
+
 Generation rules:
 
 - **Unset vs. empty collections (Requirement 6.5).** The guard for a list or map member is `if (x != null && !(x instanceof SdkAutoConstructList))` (or `SdkAutoConstructMap`). A never-set collection is not written. An explicitly empty one is written.
-- **Collection deserialization.** List and map members read through static consumers in a per-package `<Svc>SharedSerde` class: one consumer per collection shape, ported from smithy-java's `SharedSerde`. The consumer pre-sizes from `containerSize()` capped at `containerPreAllocationLimit()`. `InnerDeserializer` assigns the built, unmodifiable collection directly to the field. It does not run the setter's defensive copier. This re-implements, on the deserialization side, the allocation saving racecar measured in E4.
+- **Collection deserialization.** List and map members read through static consumers in a per-package `<Svc>SharedSerde` class: one consumer per collection shape, ported from smithy-java's `SharedSerde`. The consumer pre-sizes from `containerSize()` capped at `containerPreAllocationLimit()`. The builder's `accept` (an `InnerDeserializer` before size lever 1 on `perf/size-levers`) assigns the built, unmodifiable collection directly to the field. It does not run the setter's defensive copier. This re-implements, on the deserialization side, the allocation saving racecar measured in E4.
 - **String enums** are stored as strings, as today. `serializeMembers` and `getMemberValue` use the wire string, including unknown values (Requirements 6.5, 6.6). Enum classes implement `SmithyEnum`, expose `public static final Schema SCHEMA`, and add `getValue()`. `UNKNOWN_TO_SDK_VERSION.getValue()` returns `null`. Int enums implement `SmithyIntEnum`.
 - **Blobs.** `SdkBytes` lives in `sdk-core`, above the schema module. Serialization writes `blob.asByteBuffer()`, a read-only view with no copy. Deserialization calls `SchemaSerdeSupport.toSdkBytes(ByteBuffer)`. When the buffer exactly wraps a fresh array, that uses `SdkBytes.fromByteArrayUnsafe` with no copy; otherwise it copies.
 - **Document members** keep Legacy_Document accessors (Requirement 21.4):
@@ -1905,9 +1907,9 @@ For batch operations with ≥ 100 KB bodies, the E2E harness reports `MARSHALLIN
 
 **Hot-path rules (Requirement 34.6), verified with async-profiler call and allocation traces of the criterion 1 benchmarks:**
 
-- no `java.lang.reflect` (generated `serializeMembers` and `InnerDeserializer` only)
+- no `java.lang.reflect` (generated `serializeMembers` and the builder's `accept` only; changed on `perf/size-levers`: was `InnerDeserializer`)
 - trait access only through `TraitKey` arrays, and codec metadata only through schema extensions; no `HashMap<ShapeId, …>` or `Class`-keyed lookups after warm-up
-- no capturing lambdas per member: static consumers, `BiConsumer` list/map writers are static fields in `<Svc>SharedSerde`, and the list/map state is passed as the `T state` argument
+- no capturing lambdas per member: static consumers (the builder is its own struct consumer since `perf/size-levers`), `BiConsumer` list/map writers are static fields in `<Svc>SharedSerde`, and the list/map state is passed as the `T state` argument
 
 #### Trade-off analysis
 
@@ -1996,7 +1998,7 @@ _Requirements: 36.1–36.8, 23.6_
 
 - `<Svc>Schemas*` (one static field per shape, plus member traits)
 - per-member `Schema` constants in POJOs
-- `serializeMembers`, `getMemberValue`, `setMemberValue` and `InnerDeserializer` per structure
+- `serializeMembers`, `getMemberValue`, `setMemberValue` and the builder's `accept` per structure (changed on `perf/size-levers`: was an `InnerDeserializer` class)
 - `<Svc>SharedSerde`, `<Svc>Operations`, `<Svc>ServiceSchemas`, `<Svc>SchemaIndex` and the registries
 
 `size-report` (a module under `test/size-report`) builds both arms with the same JDK and compiler flags (Requirement 36.7). For each service it records:
@@ -2089,7 +2091,7 @@ Racecar is a reference proof of concept and is not merged. "Applied (re-implemen
 | E2.4 | Pre-encoded field-name tokens | Superseded | Pre-encoded names in `JsonSchemaExtensions`/`CborSchemaExtensions` | |
 | E2.6 | Generated `marshallJsonFields` | Superseded | Generated `serializeMembers` | |
 | E3.1 | Remove JsonNode detours | Superseded | Streaming `SmithyJsonDeserializer` | |
-| E3.2 | Generated `readJsonFields`, `JsonMemberTable` | Superseded | Generated `InnerDeserializer` plus `SmithyMemberLookup` | |
+| E3.2 | Generated `readJsonFields`, `JsonMemberTable` | Superseded | Generated `BuilderImpl.accept` (an `InnerDeserializer` before `perf/size-levers`) plus `SmithyMemberLookup` | |
 | E3.3 | `FastJsonStructuredReader` (byte-level parser, packed-long member matching, string dedup) | Superseded | Ported `SmithyJsonDeserializer`/`SmithyMemberLookup` | Equivalent technique |
 | E3.3 gate | Byte reader only when Content-Length is known | Applied (re-implemented here) | `ResponseBodies.asByteBuffer` reads into an exact-size array when the length is known, and uses a growable buffer otherwise | The first E3.3 run regressed small responses by +82–91% |
 | D2 | Dense-array `ExecutionAttributes` | Deferred (later individual optimization) | `sdk-core` | Changes `getAttributes()` to a snapshot; needs its own API review |
@@ -2106,7 +2108,7 @@ Racecar is a reference proof of concept and is not merged. "Applied (re-implemen
 | E11 | Parse the owned async buffer directly | Applied (re-implemented here) | `ResponseBodies.asByteBuffer` recognizes the owned buffer, then `Codec.createDeserializer(ByteBuffer)` | 0 B/op body copy |
 | E12 | Direct CRT header array | Deferred (later individual optimization) | `aws-crt-client` | HTTP client micro-optimization |
 | E13 | Lazy auth-property rebuild | Deferred (later individual optimization) | `AuthSchemeResolver` | Micro-optimization; H7 caching covers the common case |
-| E14 | Unions read without a builder (`beginStruct`/`nextMember`, direct factories) | Superseded | Generated union `ShapeBuilder` whose `InnerDeserializer` calls the direct `fromX` factory on `build()`, with no intermediate `EnumSet` | Schema deserializers own the member loop; to be measured against racecar's −16% |
+| E14 | Unions read without a builder (`beginStruct`/`nextMember`, direct factories) | Superseded | Generated union `ShapeBuilder` whose `accept` (an `InnerDeserializer` before `perf/size-levers`) calls the direct `fromX` factory on `build()`, with no intermediate `EnumSet` | Schema deserializers own the member loop; to be measured against racecar's −16% |
 | E15 | Latin-1 + SWAR string write | Rejected | — | Needs `Unsafe`; Java 8 release |
 | E16 | smithy-java HTTP client as SDK transport | Rejected | — | Java 21, Netty internals |
 | H1 | Flat strided-array request headers (`StridedHeaders`) | Deferred (later individual optimization) | `http-client-spi` | Changes `Builder.headers()` to a snapshot; needs its own API review |

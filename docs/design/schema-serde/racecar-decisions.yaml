@@ -141,7 +141,7 @@
 - id: "E3.2"
   optimization: "Generated `readJsonFields`, `JsonMemberTable`"
   decision: "Superseded"
-  component: "Generated `InnerDeserializer` (a `ShapeDeserializer.StructMemberConsumer`) plus `SmithyMemberLookup`"
+  component: "Generated `BuilderImpl.accept` (the builder is its own `ShapeDeserializer.StructMemberConsumer`; a nested `InnerDeserializer` before size lever 1) plus `SmithyMemberLookup`"
   reason: "Member tables live in the schema extensions; the generated consumer assigns builder fields directly"
   classes: ["software.amazon.awssdk.schema.serde.ShapeDeserializer$StructMemberConsumer", "software.amazon.awssdk.codecs.json.internal.SmithyMemberLookup"]
   task: "3.7, 7.1"
@@ -279,7 +279,7 @@
 - id: "E14"
   optimization: "Unions read without a builder (`beginStruct`/`nextMember`, direct factories)"
   decision: "Deferred (later individual optimization)"
-  component: "Generated union `BuilderImpl` and its `InnerDeserializer`"
+  component: "Generated union `BuilderImpl` and its `accept` method (its `InnerDeserializer` before size lever 1)"
   reason: "The schema deserializer owns the member loop, but the generated union reader still sets the variant through the builder's fluent setters, which track it in an `EnumSet`. Reading through the direct `fromX` factories is not implemented; measure against racecar's −16% first"
   d6_decision: "Superseded"
   note: "D.6 records E14 as Superseded by a union `ShapeBuilder` whose `InnerDeserializer` calls the direct `fromX` factory with no `EnumSet`. Task 3.7 generated the builder-based reader instead (golden file `codegen/src/test/resources/.../poet/model/schemaserde/choice.java`), so the optimization is not in the code"
