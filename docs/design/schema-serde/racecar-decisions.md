@@ -17,8 +17,8 @@ Edit `racecar-decisions.yaml` and regenerate this file with `python3 scripts/sch
 |---|---:|
 | Applied (re-implemented here) | 15 |
 | Superseded | 9 |
-| Deferred (later individual optimization) | 12 |
-| Rejected | 8 |
+| Deferred (later individual optimization) | 11 |
+| Rejected | 9 |
 | Total | 44 |
 
 ## Decisions
@@ -29,7 +29,7 @@ Edit `racecar-decisions.yaml` and regenerate this file with `python3 scripts/sch
 | B1 | Shallow header copy-on-write (`LowCopyListMap`) | Rejected ([A/B record](optimizations/B1.md)) | — | Framework micro-optimization, not needed by the new path. `headers()` and `Builder.headers()` keep today's behavior (H1 stays deferred); 9.19 experiment: v2-sync small-get alloc_bytes_per_op -0.6% (floor 0.5%); v2-async small-get alloc_bytes_per_op -0.9% (floor 0.2%); v2-sync small-put alloc_bytes_per_op -0.3% (floor 0.4%); v2-async small-put alloc_bytes_per_op -1.2% (floor 0.3%) | 9.23 |
 | A | Materialized-body zero-copy contract (`ContentStreamProvider.contentAsByteBufferOrNull`, wrapper propagation, Apache5 `ByteArrayEntity`, `SimpleHttpContentPublisher`) | Applied (re-implemented here) | Codec `ByteBufferOutputStream.toContentStreamProvider()` → `ContentStreamProvider.contentAsByteBufferOrNull()` → `SdkHttpClientTransport` (body passed unwrapped) and `SdkAsyncHttpClientTransport` (`SimpleHttpContentPublisher`); `Apache5HttpRequestFactory` sends the buffer as a `ByteArrayEntity` | Requirement 13.6 | Phase 2 (3.4, 3.17) |
 | E1 | Marshall buffer sized from history (`MarshallBufferSizeHints`) | Applied (re-implemented here) | `HttpClientProtocol.newRequestBodyBuffer`/`finishRequestBody`, backed by `MarshallBufferSizeTracker`: per protocol instance, an identity hash table of operations with a parallel `int[]` of size hints for `ByteBufferOutputStream` | −42% batch-put allocation in racecar | Phase 2 (3.19) |
-| D1 | User-agent prefix built once; Apache5 header filter loop | Deferred (later individual optimization) | `Apache5HttpRequestFactory` | The new path's cached user agent is covered by H9; the Apache5 loop is an HTTP client micro-optimization | 9.24 |
+| D1 | User-agent prefix built once; Apache5 header filter loop | Rejected ([A/B record](optimizations/D1.md)) | — | The new path's cached user agent is covered by H9; the Apache5 loop is an HTTP client micro-optimization that saves allocation but no measurable CPU; 9.19 experiment: v2-sync small-get app_cpu_us_per_op +0.6% (floor 2.2%); v2-sync small-get alloc_bytes_per_op -2.0% (floor 1.0%); v2-sync small-put app_cpu_us_per_op +1.5% (floor 3.0%); v2-sync small-put alloc_bytes_per_op -2.7% (floor 1.5%) | 9.24 |
 | G1 | Straight-line sync pipeline | Applied (re-implemented here) | `SyncApiCallPipeline`: one instance per client configuration; each call is a fixed sequence of direct method calls over the shared stages (`RequestMutationStages`, `RequestSigning`, `RetryDecisions`, `ProtocolMarshalling`, `ProtocolResponseHandling`) | Base of the new path | Phase 2 (3.26) |
 | G2 | Straight-line async pipeline | Applied (re-implemented here) | `AsyncApiCallPipeline`: one instance per client configuration; each call is one `AsyncCall` whose steps start each other directly, over the same shared stages as `SyncApiCallPipeline` | Base of the new path | Phase 2 (3.27) |
 | E2.1 | `FastJsonGenerator` (hand-rolled JSON writer) | Superseded | Ported `SmithyJsonSerializer` | Same idea; one JSON writer for schemas | 7.1 |
@@ -85,7 +85,7 @@ Notes:
 - **F**: measured on the m6g.metal host (cand/F 282d21499ae: opt/F d1161cfc5ac plus smithy-java c62499ffd's HMAC pad state and two-digit hex table): KEEP, about -10 to -14% application CPU and 15-16 KB/op less allocation on the small operations; merged.
 - **B1**: measured on the m6g.metal host (cand/B1 71972d89df5, the cherry-pick of opt/B1 fe81b1f809f): REVERT, because the v2-sync small-put target saved 146 B/op, inside its 0.4% floor; not merged.
 - **E1**: D.6 indexes the `int[]` by operation ordinal. `ApiOperation` has no ordinal, so each protocol instance assigns slots in an identity hash table (task 3.19). awsQuery and ec2Query size their form body from a tracker of their own (`QueryClientProtocol`, the capacity the last body needed, FU-4). A recorded size of 0 is an empty-body marker: HTTP binding operations whose last request wrote no codec body get no buffer (fix/marshall-allocation).
-- **D1**: candidate on branch opt/D1 (90d38512d28), measurement pending (user decision).
+- **D1**: measured on the m6g.metal host (cand/D1 ba821fd0f39e, the cherry-pick of opt/D1 90d38512d28, which replaces the per-header `IGNORE_HEADERS.stream().noneMatch(...)` in `Apache5HttpRequestFactory` with a loop): REVERT, because the application CPU targets did not gain (+0.6% and +1.5%, inside their floors) although the allocation targets saved 727 and 841 B/op beyond theirs; not merged. alloc_bytes_per_op was added as a target, not as a replacement for CPU (D1.md).
 - **B2.b**: Observable difference that D.6 does not list: `RetryPolicyContext.request()` and the DEBUG `Sending Request:` entry now show the `amz-sdk-request` header (task 3.25).
 - **E4**: Interceptor-visible difference accepted in task 3.29: `afterUnmarshalling`, `modifyResponse` and `afterExecution` see the output with `sdkHttpResponse` set (Baseline_Build: null).
 - **E6**: candidate on branch opt/E6 (b5b8def9cdf), measurement pending (user decision).

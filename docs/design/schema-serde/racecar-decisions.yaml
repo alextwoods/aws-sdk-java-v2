@@ -64,11 +64,12 @@
 
 - id: "D1"
   optimization: "User-agent prefix built once; Apache5 header filter loop"
-  decision: "Deferred (later individual optimization)"
-  component: "`Apache5HttpRequestFactory`"
-  reason: "The new path's cached user agent is covered by H9; the Apache5 loop is an HTTP client micro-optimization"
+  decision: "Rejected"
+  component: "—"
+  reason: "The new path's cached user agent is covered by H9; the Apache5 loop is an HTTP client micro-optimization that saves allocation but no measurable CPU; 9.19 experiment: v2-sync small-get app_cpu_us_per_op +0.6% (floor 2.2%); v2-sync small-get alloc_bytes_per_op -2.0% (floor 1.0%); v2-sync small-put app_cpu_us_per_op +1.5% (floor 3.0%); v2-sync small-put alloc_bytes_per_op -2.7% (floor 1.5%)"
   task: "9.24"
-  note: "candidate on branch opt/D1 (90d38512d28), measurement pending (user decision)"
+  ab_record: "optimizations/D1.md"
+  note: "measured on the m6g.metal host (cand/D1 ba821fd0f39e, the cherry-pick of opt/D1 90d38512d28, which replaces the per-header `IGNORE_HEADERS.stream().noneMatch(...)` in `Apache5HttpRequestFactory` with a loop): REVERT, because the application CPU targets did not gain (+0.6% and +1.5%, inside their floors) although the allocation targets saved 727 and 841 B/op beyond theirs; not merged. alloc_bytes_per_op was added as a target, not as a replacement for CPU (D1.md)"
 
 - id: "G1"
   optimization: "Straight-line sync pipeline"
