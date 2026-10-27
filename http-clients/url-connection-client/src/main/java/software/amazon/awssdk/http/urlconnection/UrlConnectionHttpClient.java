@@ -30,6 +30,7 @@ import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.net.URI;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyManagementException;
 import java.security.NoSuchAlgorithmException;
@@ -307,7 +308,7 @@ public final class UrlConnectionHttpClient implements SdkHttpClient {
             if (requestContent.isPresent()) {
                 Optional<OutputStream> outputStream = tryGetOutputStream();
                 if (outputStream.isPresent()) {
-                    IoUtils.copy(requestContent.get().newStream(), outputStream.get());
+                    writeRequestBody(requestContent.get(), outputStream.get());
                 }
             }
 
@@ -325,6 +326,20 @@ public final class UrlConnectionHttpClient implements SdkHttpClient {
                                                            .build())
                                       .responseBody(responseBody)
                                       .build();
+        }
+
+        /**
+         * Writes the request body. A body whose {@link ContentStreamProvider#contentAsByteBufferOrNull()} is an
+         * array-backed buffer is written from that array in one call, without reading it through a stream; any other body
+         * is copied from {@link ContentStreamProvider#newStream()}, as before. The bytes written are the same either way.
+         */
+        private static void writeRequestBody(ContentStreamProvider content, OutputStream out) throws IOException {
+            ByteBuffer buffer = content.contentAsByteBufferOrNull();
+            if (buffer != null && buffer.hasArray()) {
+                out.write(buffer.array(), buffer.arrayOffset() + buffer.position(), buffer.remaining());
+                return;
+            }
+            IoUtils.copy(content.newStream(), out);
         }
 
         private Optional<OutputStream> tryGetOutputStream() {

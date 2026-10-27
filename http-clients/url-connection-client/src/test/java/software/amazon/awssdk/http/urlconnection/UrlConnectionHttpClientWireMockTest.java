@@ -17,16 +17,21 @@ package software.amazon.awssdk.http.urlconnection;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static org.assertj.core.api.Assertions.assertThat;
 import static software.amazon.awssdk.http.Header.ACCEPT;
 import static software.amazon.awssdk.http.Header.CHUNKED;
 import static software.amazon.awssdk.http.Header.TRANSFER_ENCODING;
 import static software.amazon.awssdk.http.SdkHttpConfigurationOption.TRUST_ALL_CERTIFICATES;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLSocketFactory;
 import org.junit.After;
 import org.junit.Test;
+import software.amazon.awssdk.http.ContentStreamProvider;
 import software.amazon.awssdk.http.HttpExecuteRequest;
 import software.amazon.awssdk.http.HttpExecuteResponse;
 import software.amazon.awssdk.http.SdkHttpClient;
@@ -106,6 +111,36 @@ public final class UrlConnectionHttpClientWireMockTest extends SdkHttpClientTest
 
         mockServer.verify(postRequestedFor(urlPathEqualTo("/")).withHeader(TRANSFER_ENCODING, equalTo(CHUNKED)));
         mockServer.verify(postRequestedFor(urlPathEqualTo("/")).withRequestBody(equalTo("Body")));
+    }
+
+    @Test
+    public void bufferBackedBody_isWrittenFromTheBufferWithoutOpeningAStream() throws IOException {
+        SdkHttpClient client = createSdkHttpClient();
+        stubForMockRequest(200);
+        byte[] padded = "xxBodyyy".getBytes(StandardCharsets.UTF_8);
+        ContentStreamProvider body = new ContentStreamProvider() {
+            @Override
+            public InputStream newStream() {
+                throw new AssertionError("The buffer-backed body must not be read through a stream");
+            }
+
+            @Override
+            public ByteBuffer contentAsByteBufferOrNull() {
+                return ByteBuffer.wrap(padded, 2, 4);
+            }
+        };
+
+        SdkHttpFullRequest req = mockSdkRequest("http://localhost:" + mockServer.port(), SdkHttpMethod.POST)
+            .toBuilder().contentStreamProvider(body).build();
+        HttpExecuteResponse rsp = client.prepareRequest(HttpExecuteRequest.builder()
+                                                                          .request(req)
+                                                                          .contentStreamProvider(body)
+                                                                          .build())
+                                        .call();
+
+        assertThat(rsp.httpResponse().statusCode()).isEqualTo(200);
+        mockServer.verify(postRequestedFor(urlPathEqualTo("/")).withHeader("Content-Length", equalTo("4"))
+                                                               .withRequestBody(equalTo("Body")));
     }
 
 
