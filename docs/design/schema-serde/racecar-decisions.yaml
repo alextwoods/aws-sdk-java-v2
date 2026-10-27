@@ -51,6 +51,7 @@
   classes: ["software.amazon.awssdk.codecs.commons.ByteBufferOutputStream", "software.amazon.awssdk.http.ContentStreamProvider", "software.amazon.awssdk.core.internal.http.transport.SdkHttpClientTransport", "software.amazon.awssdk.core.internal.http.transport.SdkAsyncHttpClientTransport", "software.amazon.awssdk.core.internal.http.async.SimpleHttpContentPublisher", "software.amazon.awssdk.http.apache5.internal.impl.Apache5HttpRequestFactory"]
   applied_in_phase: 2
   task: "3.4, 3.17"
+  note: "not in effect on the measured path: the final metal run (e2e-metal-report.md section 6.2) found that `ProtocolMarshalling.requestBody` wraps the provider in a `LengthAwareInputStream` lambda that hides `contentAsByteBufferOrNull`, so `SimpleHttpContentPublisher` copies the body through `IoUtils.toByteArray` (about 162 KB/op on v2-async batch-put) and Apache5 streams it through `InputStreamEntity`; FU-26 tracks the fix"
 
 - id: "E1"
   optimization: "Marshall buffer sized from history (`MarshallBufferSizeHints`)"

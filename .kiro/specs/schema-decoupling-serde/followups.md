@@ -158,6 +158,28 @@ Triage of smithy-java `142eecf4d..95df4c14f`; the ported optimizations are in `d
   - `0f0bedf59` app ID resolved once per client (legacy `ApplyUserAgentStage`; the schema pipeline already has `UserAgentHeaderCache`): DEFERRED-NOT-APPLICABLE, V2 already resolves the app ID once per client; record `docs/design/schema-serde/optimizations/SJ-0f0bedf59.md`.
 - **Next step:** Measure with the e2e harness when the pipeline round starts.
 
+## Final e2e comparison on metal (`docs/design/schema-serde/e2e-metal-report.md`)
+
+Found in session `final-e2e-20261027-162106` on the m6g.metal host (feature build `fc417d35236`).
+
+### FU-26 The request body is copied again after marshalling (Requirement 13.6, racecar A)
+- **Status:** Open (bug; branch `fix/async-body-copy` was started for it)
+- **Context:** `ProtocolMarshalling.requestBody` gives interceptors a `RequestBody` whose provider, when the request has a `Content-Length` header, is `() -> new LengthAwareInputStream(content.newStream(), contentLength)`. That lambda does not forward `contentAsByteBufferOrNull`, and `RequestMutationStages` puts the provider back on the request, so the HTTP clients never see the codec buffer. On `v2-async`, `SimpleHttpContentPublisher` copies the body through `IoUtils.toByteArray`; on `v2-sync`, Apache5 streams it through `InputStreamEntity` instead of sending a `ByteArrayEntity`. Tasks 3.4 and 3.17 are checked off and `racecar-decisions.md` row A reads "Applied"; the row now has a note.
+- **Evidence:** `e2e-metal-report.md` section 6.2: in the `v2-async` batch-put alloc profile, 162,469 B/op under `IoUtils.toByteArray` in `SimpleHttpContentPublisher` (stock 161,855, racecar 315); `v2-sync` shows `InputStreamEntity` at 4.8 KB/op. It is most of the `v2-async` batch-put and batch-put-large B/op gap to racecar (+180 KB and +386 KB/op).
+- **Next step:** Keep `contentAsByteBufferOrNull` visible through the interceptor provider when the length check cannot fail (the buffer's remaining bytes equal `Content-Length`), with a test that the HTTP clients receive the buffer. Re-measure `v2-async` batch-put and batch-put-large B/op on metal.
+
+### FU-27 The first call is 58–63% slower than stock
+- **Status:** Open
+- **Context:** `ClientColdStartBenchmark` (10 JVMs per arm): first GetItem 409.6 ms (`v2-sync`) and 418.4 ms (`v2-async`) against stock's 259.7 and 257.3 ms (+58%, +63%), and racecar's 170 ms. `build()` is 5–7% faster than stock. The feature build at `c52372cac12` is the same (423 ms), so the racecar and port rounds did not cause it. The smoke startup profiles show `DynamoDbSchemas.<clinit>` and `DynamoDbOperations.<clinit>` allocating about 13 MB and 4.7 MB once per JVM. Requirement 34.7 has no threshold, so `perf-report.md` does not flag it.
+- **Evidence:** `e2e-metal-report.md` section 5; `perf-report.md` "Client construction and first call".
+- **Next step:** Profile the first call (CPU and allocation, startup bucket) and see how much of the schema initialization can be made lazy per operation or shared; this is related to OD-8 (eager vs lazy operation schemas).
+
+### FU-28 batch-get allocates about 157 KB/op more than racecar
+- **Status:** Open (not profiled)
+- **Context:** batch-get B/op: feature 436,788 (`v2-sync`) and 476,847 (`v2-async`) against racecar 278,458 and 320,682 (+158 KB and +156 KB/op). It is the largest absolute B/op gap to racecar after the FU-26 copy, and Requirement 37.9 fails on it. batch-get was not in the profile set (small-get, batch-put), so the split is unknown.
+- **Evidence:** `e2e-metal-report.md` section 4 and section 8; `perf-report.md` 37.9 column.
+- **Next step:** Take an alloc profile of batch-get on both clients for the feature build and racecar (`benchmark.sh --profile alloc`, racecar agent guide section 4.4) and compare the response-path categories.
+
 ## Still open from the spec (`design.md` §D.15)
 
 Not re-checked against the branch; listed so they aren't lost.

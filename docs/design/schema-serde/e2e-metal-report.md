@@ -10,7 +10,9 @@ serde-only results are in [`serde-perf-report.md`](serde-perf-report.md).
 
 The feature build makes a DynamoDB call **about 40% cheaper in application CPU and about 43% lighter in allocation
 than stock V2**, on both clients. Racecar's final build is still ahead: the feature build uses 42% more CPU than
-racecar on `v2-sync` and 19% more on `v2-async`, and allocates 1.5× (sync) and 2.0× (async) as much.
+racecar on `v2-sync` and 19% more on `v2-async`, and allocates 1.5× (sync) and 2.0× (async) as much. The `v2-async`
+CPU figure rests partly on racecar runs that were not at steady state (section 3); on mean latency the `v2-async`
+gap is 17%.
 
 Geometric means across the six scenarios of the paired ratio (lower favors the first arm):
 
@@ -26,9 +28,9 @@ Geometric means across the six scenarios of the paired ratio (lower favors the f
 - **This round's gain** (`c52372cac12` → final) is 6–7% CPU and 19–21% B/op. Most of it is racecar F, the SigV4
   fast-path signer: signing CPU in the profiles fell from 40 to 24 µs/op (sync small-get) and its allocation from
   about 22.7 KB to 5.6 KB per call. E12 (CRT headers) is a small part of the async allocation gain. The smithy-java
-  port round (P1–P5) does not show at this level, as its own metal run predicted.
+  port round 2 (P1, P2, P3 and P5 kept; P4 reverted) does not show at this level, as its own metal run predicted.
 - **The gap to racecar** is mostly not in serde or signing, which the profiles put close to racecar's (on small-get
-  within 4 µs/op; section 6.1). The larger gap is the pipeline framework, endpoint rules and the HTTP client adapters (section 6), the areas of the deferred
+  within 4.3 µs/op; section 6.1). The larger gap is the pipeline framework, endpoint rules and the HTTP client adapters (section 6), the areas of the deferred
   racecar rows (H1, H4, H5, H10, D2). On `v2-async` batch writes, most of the allocation gap is one avoidable copy of
   the request body (section 6.2).
 - **Cold start** regressed: the first call takes 410 ms against stock's 260 ms (+58%). The startup profiles point at
@@ -64,13 +66,17 @@ All arms are harness jars built from one harness commit, `fed6d903057`, so the S
 
 ## 3. Settings and floors
 
-Racecar's canonical configuration (racecar agent guide section 4.3), the one whose noise floor racecar measured:
+Racecar's canonical configuration (racecar agent guide section 4.3), the one whose noise floor racecar measured,
+with one change: the batch scenarios ran 3 repetitions where racecar's script runs 5.
 
 - `--concurrency 1 --pin-server 0-15 --pin-client 32-47`; client and server JVMs both get
   `-Xms2g -Xmx2g -XX:+AlwaysPreTouch -XX:ParallelGCThreads=4 -XX:CICompilerCount=4`.
 - Clients `v2-sync` (Apache5) and `v2-async` (CRT).
 - Small: small-get, small-put, describe-table, `--iterations 150000 --warmup 20000 --reps 5` (run `20261027-163813`).
 - Batch: batch-get, batch-put, batch-put-large, `--iterations 80000 --warmup 15000 --reps 3` (run `20261027-181054`).
+  Racecar's section 4.3 changes only the iterations and warmup for batch, so it runs them with 5 repetitions. The
+  plan chose 3 to keep the four-arm session near 6 hours; 3 is the minimum Requirement 34.9 allows. The null runs
+  use the same counts, so the batch floors are measured with 3 repetitions too.
 - Runs are interleaved: every arm runs a scenario back to back within a repetition, and the arm order reverses on
   even repetitions. Ratios are the mean of the per-repetition paired ratios.
 - Host: m6g.metal (Graviton2 Neoverse-N1, 64 cores), Amazon Linux 2023, JDK 25.0.4.1. Session
@@ -82,13 +88,47 @@ Racecar's canonical configuration (racecar agent guide section 4.3), the one who
 `20261027-203109`). The floor of a case is max(|ratio − 1|, paired spread) of that run. The floor is measured on the
 feature build only and is applied to every comparison. CPU floors are 0.3–5.1% (the widest: `v2-sync` describe-table
 5.1%, `v2-async` describe-table 4.2%, `v2-sync` small-get 3.5%). B/op floors are 0.0–1.1%. A verdict says "within
-floor" when the difference is inside the floor.
+floor" when the difference is inside the floor. A difference beyond the floor that not every repetition shows gets
+"(k of n reps)". The one such cell is `v2-sync` batch-get against `feature-c52372cac12` (−4.9%, 2 of 3 reps): the
+per-repetition CPU is 408, 434 and 439 µs/op for `c52372cac12` against 410, 404 and 403 for the final build, so the
+pair's own spread is 4.7%, almost the size of the difference. Treat that cell as unresolved. Because the floor
+comes from the feature build alone, it does not cover an arm that is noisier than the feature build.
+
+**Steady state.** The harness reports `steady_state=false` when JIT compilation inside the measured window exceeds
+max(50 ms, 2% of wall time). Racecar's guide (section 3, rule 3) treats the per-op CPU of such runs as unusable and
+says to quote mean latency next to it. 27 of the 192 main runs are not at steady state, with 0.5–1.3 s of JIT in a
+21–39 s window. All 27 are `v2-async` runs of `racecar` or `baseline`:
+
+| scenario | `racecar` reps | `baseline` reps |
+|---|---|---|
+| small-get | 1–5 | 1, 2, 3 |
+| small-put | 1–5 | 1, 4, 5 |
+| describe-table | 1–5 | 3, 5 |
+| batch-get | 2 | - |
+| batch-put | 1, 2, 3 | - |
+
+No `feature-final` or `feature-c52372cac12` run is affected, and neither is any null or `--metrics` run. † in the
+section 4 tables marks a CPU mean that includes such runs. Two checks:
+
+- **Against the baseline**, the steady repetitions alone give the same ratio within the floor: small-get 0.677
+  (reps 4, 5) against 0.688 for all reps, small-put 0.701 (reps 2, 3) against 0.693, describe-table 0.671 (reps 1, 2,
+  4) against 0.683.
+- **Against racecar** there is no steady repetition in four scenarios, so the CPU ratio cannot be checked directly.
+  The paired mean-latency ratios are 1.094, 1.130, 1.097, 1.238 and 1.244 (small-get, small-put, describe-table,
+  batch-get, batch-put), against CPU ratios of 1.102, 1.162, 1.103, 1.253 and 1.280. Latency also contains the mock
+  server and the loopback, which are the same in both arms, so its ratio sits closer to 1 even in steady runs: on
+  `v2-sync`, where every run is steady, the latency geomean against racecar is 1.293 against 1.422 for CPU. On
+  `v2-async` the two differ by 2 points (1.168 and 1.188). So the `v2-async` CPU gap to racecar is about 17–19%; the
+  data cannot place it more precisely. A longer window for those cells (section 8) would.
 
 ## 4. Results per client and scenario
 
 Application CPU is `app_cpu_us_per_op`: the CPU time of the threads that run the calls, which leaves out the JIT, GC
 and VM threads. B/op is all client-JVM allocation in the measured window divided by the operations (the mock server
-runs in its own JVM). Means are over all repetitions.
+runs in its own JVM). Means are over all repetitions. The ratios here are the mean of the per-repetition paired
+ratios; `perf-report.md` divides the arm means instead, so two cells differ in the third decimal (`v2-sync`
+batch-put-large 0.514 here and 0.513 there, `v2-async` describe-table 0.683 and 0.682). † marks a CPU mean that
+includes runs not at steady state (section 3).
 
 ### `v2-sync`: application CPU µs/op
 
@@ -97,7 +137,7 @@ runs in its own JVM). Means are over all repetitions.
 | small-get | 151.9 | 68.6 | 115.7 | 102.2 | 3.5% | 0.673 | -32.7% | 1.493 | +49.3% | 0.884 | -11.6% |
 | small-put | 142.1 | 63.8 | 108.3 | 98.4 | 2.8% | 0.693 | -30.7% | 1.543 | +54.3% | 0.910 | -9.0% |
 | describe-table | 184.9 | 89.6 | 137.1 | 127.4 | 5.1% | 0.689 | -31.1% | 1.424 | +42.4% | 0.929 | -7.1% |
-| batch-get | 623.5 | 293.9 | 427.1 | 405.6 | 2.5% | 0.651 | -34.9% | 1.380 | +38.0% | 0.951 | -4.9% |
+| batch-get | 623.5 | 293.9 | 427.1 | 405.6 | 2.5% | 0.651 | -34.9% | 1.380 | +38.0% | 0.951 | -4.9% (2 of 3 reps) |
 | batch-put | 803.3 | 253.3 | 360.2 | 349.1 | 0.6% | 0.435 | -56.5% | 1.378 | +37.8% | 0.969 | -3.1% |
 | batch-put-large | 1,271.8 | 493.1 | 660.0 | 652.5 | 0.3% | 0.514 | -48.6% | 1.323 | +32.3% | 0.989 | -1.1% |
 | **geomean** |  |  |  |  |  | **0.600** |  | **1.422** |  | **0.938** |  |
@@ -118,11 +158,11 @@ runs in its own JVM). Means are over all repetitions.
 
 | scenario | `baseline` | `racecar` | `feature-c52372cac12` | `feature-final` | floor | `feature-final` / `baseline` | verdict | `feature-final` / `racecar` | verdict | `feature-final` / `feature-c52372cac12` | verdict |
 |---|---:|---:|---:|---:|---:|---:|---|---:|---|---:|---|
-| small-get | 197.9 | 123.5 | 151.1 | 136.1 | 2.7% | 0.688 | -31.2% | 1.102 | +10.2% | 0.901 | -9.9% |
-| small-put | 196.3 | 117.1 | 150.2 | 136.0 | 2.7% | 0.693 | -30.7% | 1.162 | +16.2% | 0.906 | -9.4% |
-| describe-table | 232.4 | 143.8 | 172.7 | 158.6 | 4.2% | 0.683 | -31.7% | 1.103 | +10.3% | 0.919 | -8.1% |
-| batch-get | 736.4 | 359.0 | 484.1 | 449.7 | 0.9% | 0.611 | -38.9% | 1.253 | +25.3% | 0.929 | -7.1% |
-| batch-put | 855.7 | 305.4 | 405.0 | 390.7 | 1.1% | 0.457 | -54.3% | 1.280 | +28.0% | 0.965 | -3.5% |
+| small-get | 197.9 † | 123.5 † | 151.1 | 136.1 | 2.7% | 0.688 | -31.2% | 1.102 | +10.2% | 0.901 | -9.9% |
+| small-put | 196.3 † | 117.1 † | 150.2 | 136.0 | 2.7% | 0.693 | -30.7% | 1.162 | +16.2% | 0.906 | -9.4% |
+| describe-table | 232.4 † | 143.8 † | 172.7 | 158.6 | 4.2% | 0.683 | -31.7% | 1.103 | +10.3% | 0.919 | -8.1% |
+| batch-get | 736.4 | 359.0 † | 484.1 | 449.7 | 0.9% | 0.611 | -38.9% | 1.253 | +25.3% | 0.929 | -7.1% |
+| batch-put | 855.7 | 305.4 † | 405.0 | 390.7 | 1.1% | 0.457 | -54.3% | 1.280 | +28.0% | 0.965 | -3.5% |
 | batch-put-large | 1,240.7 | 548.7 | 694.1 | 681.5 | 0.9% | 0.549 | -45.1% | 1.242 | +24.2% | 0.982 | -1.8% |
 | **geomean** |  |  |  |  |  | **0.607** |  | **1.188** |  | **0.933** |  |
 
@@ -167,7 +207,11 @@ separate `--metrics` run (`20261027-211405`, Batch settings), because the metric
   racecar (309 µs). F cut signing from 95 µs (before this round) to 84–86 µs; racecar is at 79–83 µs.
 
 **Cold start** (Requirement 34.7): `ClientColdStartBenchmark`, 10 fresh JVMs per arm and client, pinned, same JVM
-options. `build()` is the client builder's `build()`; first call is the first GetItem.
+options. `build()` is the client builder's `build()`; first call is the first GetItem. Each cell is mean ± the 99.9%
+half-width of the mean (Student t, 9 degrees of freedom, as in `perf-report.md`), with the sample count; for
+example the baseline `v2-sync` `build()` has a standard deviation of 5.7 ms, which gives ± 8.6. Only DynamoDB was
+measured, not the other Prototype_Service_Set services, so `perf-report.md` names this part of Requirement 34.7 in
+its PRELIMINARY banner.
 
 | client | arm | build() ms | first call ms | samples |
 |---|---|---:|---:|---:|
@@ -196,7 +240,8 @@ the deepest frame), with stacks that run once per JVM (class initialization, cli
 separate bucket, and JIT and GC threads apart (`scripts/schema-serde/e2e_profile_categories.py`). serde is marshall,
 unmarshall and JSON; signing includes the HMAC and SHA-256 work; http is the HTTP client and socket calls. The numbers
 include the 5,000 warmup operations, when the code is partly interpreted, so compare them across arms, not with the
-tables in section 4. "Client work" is the sum of the per-operation groups (not startup, the harness, JIT or GC).
+tables in section 4. "Client work" is the sum of the per-operation groups shown, including thread-sync and other
+(stacks outside startup, JIT and GC that match no category); it leaves out startup, the harness, JIT and GC.
 
 **CPU µs/op** (async-profiler, client JVM, warmup included)
 
@@ -208,6 +253,8 @@ tables in section 4. "Client work" is the sum of the per-operation groups (not s
 | v2-sync | small-get | pipeline-framework | 66.3 | 26.6 | 41.7 | 46.3 |
 | v2-sync | small-get | endpoint-rules | 12.9 | 2.6 | 10.3 | 7.7 |
 | v2-sync | small-get | retry | 8.3 | 8.3 | 4.9 | 5.4 |
+| v2-sync | small-get | thread-sync | 0.3 | 0.6 | 0.0 | 0.9 |
+| v2-sync | small-get | other | 7.4 | 7.1 | 10.0 | 6.0 |
 | v2-sync | small-get | **client work** | 317.7 | 207.4 | 259.4 | 234.3 |
 | v2-sync | batch-put | serde | 636.9 | 154.9 | 204.9 | 194.9 |
 | v2-sync | batch-put | signing | 66.9 | 46.9 | 64.3 | 50.6 |
@@ -215,6 +262,8 @@ tables in section 4. "Client work" is the sum of the per-operation groups (not s
 | v2-sync | batch-put | pipeline-framework | 78.0 | 28.3 | 40.0 | 46.9 |
 | v2-sync | batch-put | endpoint-rules | 23.7 | 9.4 | 17.1 | 20.0 |
 | v2-sync | batch-put | retry | 7.4 | 3.7 | 4.0 | 5.4 |
+| v2-sync | batch-put | thread-sync | 1.1 | 0.9 | 0.6 | 0.0 |
+| v2-sync | batch-put | other | 7.1 | 6.0 | 7.7 | 4.9 |
 | v2-sync | batch-put | **client work** | 967.7 | 368.9 | 481.1 | 467.4 |
 | v2-async | small-get | serde | 53.1 | 32.0 | 38.9 | 34.6 |
 | v2-async | small-get | signing | 50.3 | 27.7 | 42.3 | 20.9 |
@@ -222,6 +271,8 @@ tables in section 4. "Client work" is the sum of the per-operation groups (not s
 | v2-async | small-get | pipeline-framework | 88.6 | 25.1 | 46.3 | 43.1 |
 | v2-async | small-get | endpoint-rules | 15.7 | 6.0 | 8.0 | 10.9 |
 | v2-async | small-get | retry | 10.6 | 8.6 | 5.7 | 6.3 |
+| v2-async | small-get | thread-sync | 18.3 | 13.4 | 15.4 | 15.4 |
+| v2-async | small-get | other | 33.1 | 32.3 | 34.6 | 30.3 |
 | v2-async | small-get | **client work** | 348.0 | 218.9 | 264.6 | 232.6 |
 | v2-async | batch-put | serde | 671.1 | 159.7 | 206.3 | 195.4 |
 | v2-async | batch-put | signing | 82.0 | 55.7 | 62.0 | 58.3 |
@@ -229,6 +280,8 @@ tables in section 4. "Client work" is the sum of the per-operation groups (not s
 | v2-async | batch-put | pipeline-framework | 97.1 | 35.1 | 70.3 | 53.4 |
 | v2-async | batch-put | endpoint-rules | 13.1 | 10.6 | 16.3 | 17.1 |
 | v2-async | batch-put | retry | 10.0 | 6.9 | 6.3 | 4.9 |
+| v2-async | batch-put | thread-sync | 19.4 | 16.0 | 15.7 | 19.4 |
+| v2-async | batch-put | other | 32.6 | 36.6 | 34.6 | 34.0 |
 | v2-async | batch-put | **client work** | 1,016.3 | 394.3 | 495.1 | 475.7 |
 
 **B/op** (async-profiler, client JVM, warmup included)
@@ -241,6 +294,8 @@ tables in section 4. "Client work" is the sum of the per-operation groups (not s
 | v2-sync | small-get | pipeline-framework | 12,808 | 3,550 | 6,846 | 6,366 |
 | v2-sync | small-get | endpoint-rules | 1,004 | 374 | 1,273 | 1,333 |
 | v2-sync | small-get | retry | 1,887 | 539 | 824 | 569 |
+| v2-sync | small-get | thread-sync | 0 | 0 | 0 | 0 |
+| v2-sync | small-get | other | 45 | 90 | 45 | 75 |
 | v2-sync | small-get | **client work** | 64,068 | 22,544 | 54,721 | 36,940 |
 | v2-sync | batch-put | serde | 157,286 | 41,524 | 46,137 | 45,868 |
 | v2-sync | batch-put | signing | 22,005 | 2,666 | 21,915 | 5,812 |
@@ -248,6 +303,8 @@ tables in section 4. "Client work" is the sum of the per-operation groups (not s
 | v2-sync | batch-put | pipeline-framework | 12,238 | 3,550 | 7,520 | 7,565 |
 | v2-sync | batch-put | endpoint-rules | 1,828 | 1,064 | 2,457 | 2,576 |
 | v2-sync | batch-put | retry | 1,783 | 914 | 779 | 809 |
+| v2-sync | batch-put | thread-sync | 0 | 0 | 0 | 0 |
+| v2-sync | batch-put | other | 15 | 105 | 60 | 60 |
 | v2-sync | batch-put | **client work** | 208,651 | 58,735 | 93,098 | 76,156 |
 | v2-async | small-get | serde | 17,212 | 10,441 | 11,789 | 11,444 |
 | v2-async | small-get | signing | 24,462 | 3,610 | 22,559 | 5,438 |
@@ -255,6 +312,8 @@ tables in section 4. "Client work" is the sum of the per-operation groups (not s
 | v2-async | small-get | pipeline-framework | 19,069 | 4,554 | 11,654 | 11,639 |
 | v2-async | small-get | endpoint-rules | 1,213 | 225 | 1,318 | 1,243 |
 | v2-async | small-get | retry | 1,902 | 1,258 | 854 | 644 |
+| v2-async | small-get | thread-sync | 0 | 0 | 0 | 0 |
+| v2-async | small-get | other | 509 | 404 | 824 | 734 |
 | v2-async | small-get | **client work** | 72,906 | 26,799 | 58,795 | 38,228 |
 | v2-async | batch-put | serde | 158,260 | 44,280 | 47,920 | 47,590 |
 | v2-async | batch-put | signing | 23,728 | 3,325 | 21,885 | 5,617 |
@@ -262,6 +321,8 @@ tables in section 4. "Client work" is the sum of the per-operation groups (not s
 | v2-async | batch-put | pipeline-framework | 175,322 | 4,194 | 169,300 | 170,184 |
 | v2-async | batch-put | endpoint-rules | 1,828 | 1,228 | 2,442 | 2,277 |
 | v2-async | batch-put | retry | 1,648 | 1,094 | 824 | 734 |
+| v2-async | batch-put | thread-sync | 0 | 0 | 0 | 0 |
+| v2-async | batch-put | other | 240 | 360 | 659 | 659 |
 | v2-async | batch-put | **client work** | 370,177 | 60,907 | 252,347 | 233,757 |
 
 ### 6.1 What the profiles show
@@ -281,6 +342,9 @@ tables in section 4. "Client work" is the sum of the per-operation groups (not s
 - **HTTP.** Close on CPU. The feature build allocates 13.8 KB/op on Apache5 against racecar's 8.0 KB: the
   `Apache5HttpRequestFactory` header streams (D1's target); requests with a body add the 4 KB
   `InputStreamEntity` copy buffer of section 6.2.
+- **Thread-sync and other.** On `v2-async` these are 13–19 µs/op of thread synchronization and 30–37 µs/op of
+  uncategorized stacks, at the same level in every arm, so they explain none of the gaps. On `v2-sync` both are
+  under 11 µs/op.
 
 ### 6.2 Work one arm does that another skips
 
@@ -327,21 +391,32 @@ unless its record says otherwise. Decisions follow the procedure in [`optimizati
 - **Overlaps with smithy-java.** E13 was measured without the `1f68318ce` half: a probe showed the merge would add the
   placeholder's null `ChecksumAlgorithm` on every harness call, so it saves nothing here. F includes `c62499ffd`'s
   per-key HMAC pad state and two-digit hex table; its SWAR and Latin-1 parts need JDK 9+ and are excluded (FU-23).
+- **Racecar A is not fully in effect.** Row A of the decision table (the zero-copy request body, Requirement 13.6)
+  reads "Applied", but this run shows the codec buffer does not reach the HTTP clients (section 6.2). The row now
+  carries that note, and FU-26 tracks the fix.
 - The decision table is [`racecar-decisions.md`](racecar-decisions.md); FU-25 in
-  `.kiro/specs/schema-decoupling-serde/followups.md` tracks the smithy-java pipeline items.
+  `.kiro/specs/schema-decoupling-serde/followups.md` tracks the smithy-java pipeline items, and FU-26 to FU-28 the
+  findings of this run.
 
 ## 8. What is left
 
-- **The request-body copy (section 6.2).** Keep the codec buffer visible through the interceptor `RequestBody`
-  (for example, a provider that returns the delegate's `contentAsByteBufferOrNull` when the length check cannot
-  fail). Expected: about −162 KB/op on `v2-async` batch-put and the matching gain on batch-put-large; less on sync.
-- **First-call cost** (section 5): +150 ms against stock, from schema class initialization.
-- **batch-get allocation**: about 157 KB/op above racecar on both clients, not profiled in this run.
+- **The request-body copy (section 6.2; FU-26).** Keep the codec buffer visible through the interceptor
+  `RequestBody` (for example, a provider that returns the delegate's `contentAsByteBufferOrNull` when the length
+  check cannot fail). Expected: about −162 KB/op on `v2-async` batch-put and the matching gain on batch-put-large;
+  less on sync.
+- **First-call cost** (section 5; FU-27): +150 ms against stock, from schema class initialization.
+- **batch-get allocation** (FU-28): about 157 KB/op above racecar on both clients, not profiled in this run.
+- **`v2-async` CPU against racecar** (section 3): the racecar means of four scenarios contain no steady run. If the
+  gap needs to be known better than "17–19%", rerun those cells with a longer window (for example
+  `--iterations 300000`) in a paired session with `feature-final`.
 - **Pipeline framework**: the deferred racecar rows H4, H5, H10, D2 and H6 hold the remaining CPU gap to racecar.
   H1, H5 and D2 change public behavior and need an API review first.
 - **Requirement 37.9** (feature B/op ≤ racecar B/op) fails on every case; `perf-report.md` lists them.
-- **Requirement 34.8** (runtime codegen) is deferred by OD-6 and not measured, so `perf-report.md` keeps its
-  PRELIMINARY banner. `v2-sync` describe-table CPU is inconclusive under Requirement 34.11 (floor 5.1% > 5%).
+- **Unmeasured requirement rows**, so `perf-report.md` keeps its PRELIMINARY banner and names them: Requirement 34.8
+  (runtime codegen, deferred by OD-6); Requirement 34.7 for the Prototype_Service_Set services other than DynamoDB;
+  and Requirement 34.5's smithy-java arm on the same host and JDK (see the smithy-java bullet below).
+  Requirement 34.6 (the hot-path check) is checked by `scripts/schema-serde/hot_path_check.sh`, outside both
+  reports. `v2-sync` describe-table CPU is inconclusive under Requirement 34.11 (floor 5.1% > 5%).
 - **Retry strategy allocation.** The SJ-298b5d799 probe found the retry strategy allocates 360–376 B per successful
   call (about 1% of small-get B/op), a larger target than the logging guard it was measuring.
 - **Deferred candidates**: E6 and E7 (re-measure against the ported writer and reader, after FU-23), SJ-ebe122c96 and
@@ -385,9 +460,15 @@ python3 scripts/schema-serde/e2e_profile_categories.py <dir>/profiles \
     --arms baseline,racecar,feature-c52372cac12,feature-final
 python3 $S report main.json --null null.json --reference docs/design/schema-serde/perf-reference.json \
     --notes docs/design/schema-serde/perf-notes.json --roles baseline=baseline,racecar=racecar,feature=feature-final \
-    --cold-start baseline=<dir>/cold/baseline-v2-sync.csv --cold-start racecar=<dir>/cold/racecar-v2-sync.csv \
+    --cold-start baseline=<dir>/cold/baseline-v2-sync.csv --cold-start baseline=<dir>/cold/baseline-v2-async.csv \
+    --cold-start racecar=<dir>/cold/racecar-v2-sync.csv --cold-start racecar=<dir>/cold/racecar-v2-async.csv \
     --cold-start feature-final=<dir>/cold/feature-final-v2-sync.csv \
+    --cold-start feature-final=<dir>/cold/feature-final-v2-async.csv \
     --metrics-run <dir>/metrics/<run>/paired-ab.json \
-    --unmeasured "Requirement 34.8 (RuntimeCodegenMode, deferred by OD-6; see the last section)" \
+    --unmeasured "Requirement 34.8 (RuntimeCodegenMode, deferred by OD-6; see the last section); Requirement 34.7 \
+for the Prototype_Service_Set services other than DynamoDB (cold start was measured for DynamoDB only); and \
+Requirement 34.5's smithy-java arm on this host and JDK (smithy-java appears only as numbers racecar recorded on \
+c6g.metal with JDK 25.0.4, for \`v2-sync\` and some scenarios; e2e-metal-report.md section 8 says what adding the arm \
+takes)" \
     --out docs/design/schema-serde/perf-report.md
 ```
