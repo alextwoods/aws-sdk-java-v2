@@ -1,15 +1,15 @@
 {
  "schema_version": 1,
- "description": "Expected cause of each difference above 5% between the feature build and the recorded bridged build (Requirement 37.10), keyed scenario/metric. Taken from design D.6's comparison table; the report flags any >5% difference without a note here. Revise each note once the full run confirms or contradicts it.",
+ "description": "Expected cause of each difference above 5% between the feature build and the recorded bridged build (Requirement 37.10), keyed scenario/metric. Revised from the final metal run (final-e2e-20261027-162106; e2e-metal-report.md): each note gives the measured cause, from the async-profiler category split of that run where one was taken (small-get, batch-put).",
  "notes": {
-  "small-get/app_cpu_us_per_op": "Expected near or below the bridge once the H11-style pipeline cache applies (racecar measured about 67 µs). The remaining gap to smithy-java is the HTTP client (37 of 67 µs) and signing (D.6).",
-  "small-put/app_cpu_us_per_op": "Same as small-get (D.6).",
-  "describe-table/app_cpu_us_per_op": "The bridge skips the V2 framework; the schema deserializer should be comparable (D.6).",
-  "batch-get/app_cpu_us_per_op": "Expected below the bridge: the bridge converts SdkPojo to smithy-java shapes and back, while the schema path deserializes straight into the POJOs (D.6).",
-  "batch-put/app_cpu_us_per_op": "Same as batch-get, plus racecar E1 request-buffer sizing (D.6).",
-  "small-get/alloc_bytes_per_op": "Expected below the bridge, which allocates adapter objects. smithy-java's lower number reflects its own HTTP client (D.6).",
-  "small-put/alloc_bytes_per_op": "Same as small-get (D.6).",
-  "batch-get/alloc_bytes_per_op": "Expected below the bridge, whose conversion copies every item (D.6).",
-  "batch-put/alloc_bytes_per_op": "Expected below the bridge: no conversion copies, and E1 buffer sizing is kept (D.6)."
+  "small-get/app_cpu_us_per_op": "Above the bridge, as D.6 expected only if the framework work were done: the bridge skipped the V2 framework. In the profiles of the final metal run (e2e-metal-report.md section 6) the feature build's serde and signing are within a few µs/op of racecar's, and the gap is the pipeline framework (v2-sync small-get 46 vs 27 µs/op) and endpoint rules (8 vs 3). The framework rows are the deferred racecar rows H4, H5, H10 and D2.",
+  "small-put/app_cpu_us_per_op": "Same as small-get: the pipeline framework, not serde or signing.",
+  "describe-table/app_cpu_us_per_op": "Same as small-get (one request, a structure-heavy response). Not profiled; the v2-sync floor is 5.1%.",
+  "batch-get/app_cpu_us_per_op": "Below the bridge, as expected: the bridge converts SdkPojo to smithy-java shapes and back, while the schema path deserializes straight into the POJOs (D.6).",
+  "batch-put/app_cpu_us_per_op": "Below the bridge, as expected: no conversion, and the request buffer is sized from history (E1). Serde is 195 µs/op against the baseline's 637 in the profile.",
+  "small-get/alloc_bytes_per_op": "Below the bridge, which allocates adapter objects. Still about 16 KB/op above racecar: per call, the auth option copies (signing, 5.6 vs 2.5 KB), the Apache5 header streams (http, 13.8 vs 8.0 KB; D1) and the request copies that racecar's strided headers avoid (pipeline framework, 6.4 vs 3.6 KB; H1, D2).",
+  "small-put/alloc_bytes_per_op": "Same as small-get.",
+  "batch-get/alloc_bytes_per_op": "Below the bridge, whose conversion copies every item. About 158 KB/op above racecar; batch-get was not profiled in this run, so the split is not known.",
+  "batch-put/alloc_bytes_per_op": "Below the bridge: no conversion copies, and E1 buffer sizing is kept. On v2-sync the serde allocation is the one request buffer (42 KB/op)."
  }
 }
