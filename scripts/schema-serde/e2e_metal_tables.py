@@ -19,6 +19,8 @@ For each client and metric (application CPU µs/op, allocated B/op): every arm's
 (feature vs baseline, feature vs racecar, feature vs the previous feature build) the paired ratio, the null floor of
 the case and the verdict, with a geometric-mean row across scenarios. Paired ratios are the mean of the
 per-repetition ratios, as in paired_ab_summary.py; the floor is the null experiment's max(|ratio - 1|, spread).
+A difference beyond the floor that not every repetition shows reads "(k of n reps)", and † marks a CPU mean that
+includes runs with steady_state=false (paired_ab_summary.not_steady).
 
 Usage:
   e2e_metal_tables.py MAIN_JSON NULL_JSON --feature LABEL --compare LABEL[,LABEL...] [--metrics-run JSON]
@@ -46,18 +48,22 @@ def geomean(values):
 
 
 def verdict(comparison, floor):
+    """"within floor", or the difference; a difference that not every repetition shows gets "(k of n reps)"."""
     if comparison is None:
         return "-"
     if floor is None:
         return "no floor"
     if abs(comparison["delta_pct"]) <= floor:
         return "within floor"
-    return f"{comparison['delta_pct']:+.1f}%"
+    pairs, lower = comparison["pairs"], comparison["lower"]
+    agree = lower if comparison["delta_pct"] < 0 else pairs - lower
+    return f"{comparison['delta_pct']:+.1f}%" + ("" if agree == pairs else f" ({agree} of {pairs} reps)")
 
 
 def tables(doc, null_doc, feature, compare):
     labels = pas.arm_labels(doc)
     floors = pas.floors(null_doc)
+    unsteady = pas.not_steady(doc)
     lines = []
     clients = list(OrderedDict.fromkeys(c for c, _ in pas.cases(doc)))
     for client in clients:
@@ -75,10 +81,11 @@ def tables(doc, null_doc, feature, compare):
                     continue
                 case = (client, scenario)
                 values = {a: pas.values_by_rep(doc, a, case, metric) for a in labels}
+                marked = unsteady.get(case, {}) if metric == "app_cpu_us_per_op" else {}
                 cells = []
                 for a in labels:
                     s = pas.arm_stats(list(values[a].values()))
-                    cells.append("-" if s is None else f"{s['mean']:,.{digits}f}")
+                    cells.append("-" if s is None else f"{s['mean']:,.{digits}f}" + (" †" if a in marked else ""))
                 floor = floors.get((case, metric))
                 cells.append("-" if floor is None else f"{floor:.1f}%")
                 for other in compare:
@@ -148,8 +155,19 @@ def self_test():
 
         def test_verdict_withinFloorAndMissingFloor(self):
             self.assertEqual(verdict({"delta_pct": 1.0}, 2.0), "within floor")
-            self.assertEqual(verdict({"delta_pct": -3.0}, 2.0), "-3.0%")
+            self.assertEqual(verdict({"delta_pct": -3.0, "pairs": 3, "lower": 3}, 2.0), "-3.0%")
             self.assertEqual(verdict({"delta_pct": -3.0}, None), "no floor")
+
+        def test_verdict_whenNotEveryRepAgrees_saysHowMany(self):
+            self.assertEqual(verdict({"delta_pct": -4.9, "pairs": 3, "lower": 2}, 2.5), "-4.9% (2 of 3 reps)")
+            self.assertEqual(verdict({"delta_pct": 4.0, "pairs": 5, "lower": 1}, 2.5), "+4.0% (4 of 5 reps)")
+
+        def test_tables_whenRunNotSteady_marksTheCpuMean(self):
+            unsteady_doc = {**main_doc, "runs": [dict(r, result=dict(r["result"], steady_state="false"))
+                                                 if r["arm"] == "race" else r for r in main_doc["runs"]]}
+            text = tables(unsteady_doc, null_doc, "feat", ["base", "race"])
+            self.assertIn("| small-get | 100.0 | 80.0 † | 60.0 |", text)
+            self.assertIn("| small-get | 1,000 | 800 | 600 |", text)
 
     result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Test))
     return 0 if result.wasSuccessful() else 1
