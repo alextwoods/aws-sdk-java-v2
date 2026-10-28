@@ -194,9 +194,13 @@ public abstract class AbstractRpcV2ClientProtocol extends HttpClientProtocol {
             builder.errorCorrection();
             return buildOutput(builder, response);
         }
-        ByteBuffer body = readResponseBody(operation, context, response);
-        if (body.hasRemaining()) {
-            builder.deserialize(codec.createDeserializer(body));
+        // Like earlier SDK clients and AwsJsonProtocol, the body of an output without members (a Unit output included)
+        // is not read, so it need not be CBOR.
+        if (!operation.outputSchema().members().isEmpty()) {
+            ByteBuffer body = readResponseBody(operation, context, response);
+            if (body.hasRemaining()) {
+                builder.deserialize(codec.createDeserializer(body));
+            }
         }
         builder.errorCorrection();
         return buildOutput(builder, response);

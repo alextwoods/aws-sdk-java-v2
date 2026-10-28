@@ -248,6 +248,37 @@ class RpcV2CborProtocolTest {
     }
 
     @Test
+    void bodyOfAnOutputWithoutMembersIsNotRead() {
+        Schema emptyOutput = Schema.structureBuilder(ShapeId.fromParts(TestShapes.NS, "EmptyOutput"))
+                                   .builderSupplier(GreetResponseBuilder::new)
+                                   .shapeClass(GreetResponse.class)
+                                   .build();
+        SimpleApiOperation<GreetRequest, GreetResponse> operation =
+            SimpleApiOperation.<GreetRequest, GreetResponse>builder()
+                              .schema(Schema.createOperation(ShapeId.fromParts(TestShapes.NS, "Empty")))
+                              .inputSchema(() -> GreetRequest.SCHEMA)
+                              .outputSchema(() -> emptyOutput)
+                              .errorRegistry(ERRORS)
+                              .service(TestShapes.SERVICE)
+                              .build();
+
+        // Like earlier SDK clients, the body need not be CBOR: "{}" (JSON text) and a truncated map are not read.
+        for (byte[] body : new byte[][] {ascii("{}"), {(byte) 0xbf, 0x63}, {(byte) 0xa0}, new byte[0]}) {
+            SdkHttpFullResponse response = response(200, body).putHeader("x-amzn-RequestId", "req-3").build();
+            GreetResponse output = protocol.deserializeResponse(operation, new ExecutionAttributes(), ERRORS, null,
+                                                                response);
+            assertThat(output.sdkHttpResponse()).isSameAs(response);
+            assertThat(output.responseMetadata().requestId()).isEqualTo("req-3");
+        }
+
+        // An output with members still rejects a body that is not CBOR.
+        assertThatThrownBy(() -> protocol.deserializeResponse(GREET, new ExecutionAttributes(), ERRORS, null,
+                                                              response(200, ascii("{}")).build()))
+            .isExactlyInstanceOf(SdkClientException.class)
+            .hasMessageStartingWith("Unable to unmarshall Greet: ");
+    }
+
+    @Test
     void unparseableSuccessBodyIsAClientException() {
         assertThatThrownBy(() -> protocol.deserializeResponse(GREET, new ExecutionAttributes(), ERRORS, null,
                                                               response(200, new byte[] {(byte) 0xbf, 0x63}).build()))
