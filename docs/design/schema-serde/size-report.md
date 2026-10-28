@@ -32,13 +32,13 @@ Codegen customizations disabled in the feature build (from `disabled-customizati
 
 | Service | Compressed JAR | Change | Uncompressed class bytes | Change | `.class` entries | Requirement 36.3 |
 |---|---|---|---|---|---|---|
-| SQS | 864,199 → 928,660 | +64,461 (+7.5%) | 2,750,861 → 2,909,231 | +158,370 (+5.8%) | 518 → 529 | **Fails**: the JAR grows; categories with a net increase: Schemas, Type_Registries, Generated_Model_Class classes, Other |
-| Secrets Manager | 752,302 → 779,236 | +26,934 (+3.6%) | 2,372,919 → 2,424,556 | +51,637 (+2.2%) | 422 → 423 | **Fails**: the JAR grows; categories with a net increase: Schemas, Type_Registries, Generated_Model_Class classes, Other |
-| Account | 473,889 → 506,835 | +32,946 (+7.0%) | 1,420,618 → 1,518,304 | +97,686 (+6.9%) | 287 → 297 | **Fails**: the JAR grows; categories with a net increase: Schemas, Type_Registries, Generated_Model_Class classes, Other |
-| Route 53 | 2,168,552 → 2,256,881 | +88,329 (+4.1%) | 7,031,368 → 7,401,662 | +370,294 (+5.3%) | 1,277 → 1,244 | **Fails**: the JAR grows; categories with a net increase: Schemas, Type_Registries, Generated_Model_Class classes, Other |
-| SNS | 1,105,536 → 1,175,404 | +69,868 (+6.3%) | 3,473,658 → 3,757,406 | +283,748 (+8.2%) | 714 → 702 | **Fails**: the JAR grows; categories with a net increase: Schemas, Type_Registries, Generated_Model_Class classes, Other |
-| CloudWatch | 1,706,662 → 1,802,504 | +95,842 (+5.6%) | 5,349,563 → 5,547,425 | +197,862 (+3.7%) | 950 → 969 | **Fails**: the JAR grows; categories with a net increase: Schemas, Type_Registries, Generated_Model_Class classes, Other |
-| DynamoDB | 2,916,473 → 3,033,362 | +116,889 (+4.0%) | 9,488,893 → 9,545,673 | +56,780 (+0.6%) | 1,533 → 1,576 | **Fails**: the JAR grows; categories with a net increase: Schemas, Type_Registries, Generated_Model_Class classes, Other |
+| SQS | 864,199 → 928,874 | +64,675 (+7.5%) | 2,750,861 → 2,909,231 | +158,370 (+5.8%) | 518 → 529 | **Fails**: the JAR grows; categories with a net increase: Schemas, Type_Registries, Generated_Model_Class classes, Other |
+| Secrets Manager | 752,302 → 779,357 | +27,055 (+3.6%) | 2,372,919 → 2,424,556 | +51,637 (+2.2%) | 422 → 423 | **Fails**: the JAR grows; categories with a net increase: Schemas, Type_Registries, Generated_Model_Class classes, Other |
+| Account | 473,889 → 506,901 | +33,012 (+7.0%) | 1,420,618 → 1,518,304 | +97,686 (+6.9%) | 287 → 297 | **Fails**: the JAR grows; categories with a net increase: Schemas, Type_Registries, Generated_Model_Class classes, Other |
+| Route 53 | 2,168,552 → 2,257,496 | +88,944 (+4.1%) | 7,031,368 → 7,401,662 | +370,294 (+5.3%) | 1,277 → 1,244 | **Fails**: the JAR grows; categories with a net increase: Schemas, Type_Registries, Generated_Model_Class classes, Other |
+| SNS | 1,105,536 → 1,175,658 | +70,122 (+6.3%) | 3,473,658 → 3,757,406 | +283,748 (+8.2%) | 714 → 702 | **Fails**: the JAR grows; categories with a net increase: Schemas, Type_Registries, Generated_Model_Class classes, Other |
+| CloudWatch | 1,706,662 → 1,802,755 | +96,093 (+5.6%) | 5,349,563 → 5,547,425 | +197,862 (+3.7%) | 950 → 969 | **Fails**: the JAR grows; categories with a net increase: Schemas, Type_Registries, Generated_Model_Class classes, Other |
+| DynamoDB | 2,916,473 → 3,033,835 | +117,362 (+4.0%) | 9,488,893 → 9,545,673 | +56,780 (+0.6%) | 1,533 → 1,576 | **Fails**: the JAR grows; categories with a net increase: Schemas, Type_Registries, Generated_Model_Class classes, Other |
 
 ### Change by category, all services (Requirement 36.2)
 
@@ -61,7 +61,7 @@ Service packages: `software.amazon.awssdk.services.sqs`.
 
 | Measure | Baseline_Build | Feature build | Change |
 |---|---|---|---|
-| Compressed main JAR | 864,199 | 928,660 | +64,461 (+7.5%) |
+| Compressed main JAR | 864,199 | 928,874 | +64,675 (+7.5%) |
 | Uncompressed class-file bytes | 2,750,861 | 2,909,231 | +158,370 (+5.8%) |
 | `.class` entries | 518 | 529 | +11 |
 
@@ -138,7 +138,7 @@ Service packages: `software.amazon.awssdk.services.secretsmanager`.
 
 | Measure | Baseline_Build | Feature build | Change |
 |---|---|---|---|
-| Compressed main JAR | 752,302 | 779,236 | +26,934 (+3.6%) |
+| Compressed main JAR | 752,302 | 779,357 | +27,055 (+3.6%) |
 | Uncompressed class-file bytes | 2,372,919 | 2,424,556 | +51,637 (+2.2%) |
 | `.class` entries | 422 | 423 | +1 |
 
@@ -213,7 +213,7 @@ Service packages: `software.amazon.awssdk.services.account`.
 
 | Measure | Baseline_Build | Feature build | Change |
 |---|---|---|---|
-| Compressed main JAR | 473,889 | 506,835 | +32,946 (+7.0%) |
+| Compressed main JAR | 473,889 | 506,901 | +33,012 (+7.0%) |
 | Uncompressed class-file bytes | 1,420,618 | 1,518,304 | +97,686 (+6.9%) |
 | `.class` entries | 287 | 297 | +10 |
 
@@ -297,7 +297,7 @@ Service packages: `software.amazon.awssdk.services.route53`.
 
 | Measure | Baseline_Build | Feature build | Change |
 |---|---|---|---|
-| Compressed main JAR | 2,168,552 | 2,256,881 | +88,329 (+4.1%) |
+| Compressed main JAR | 2,168,552 | 2,257,496 | +88,944 (+4.1%) |
 | Uncompressed class-file bytes | 7,031,368 | 7,401,662 | +370,294 (+5.3%) |
 | `.class` entries | 1,277 | 1,244 | -33 |
 
@@ -375,7 +375,7 @@ Service packages: `software.amazon.awssdk.services.sns`.
 
 | Measure | Baseline_Build | Feature build | Change |
 |---|---|---|---|
-| Compressed main JAR | 1,105,536 | 1,175,404 | +69,868 (+6.3%) |
+| Compressed main JAR | 1,105,536 | 1,175,658 | +70,122 (+6.3%) |
 | Uncompressed class-file bytes | 3,473,658 | 3,757,406 | +283,748 (+8.2%) |
 | `.class` entries | 714 | 702 | -12 |
 
@@ -450,7 +450,7 @@ Service packages: `software.amazon.awssdk.services.cloudwatch`.
 
 | Measure | Baseline_Build | Feature build | Change |
 |---|---|---|---|
-| Compressed main JAR | 1,706,662 | 1,802,504 | +95,842 (+5.6%) |
+| Compressed main JAR | 1,706,662 | 1,802,755 | +96,093 (+5.6%) |
 | Uncompressed class-file bytes | 5,349,563 | 5,547,425 | +197,862 (+3.7%) |
 | `.class` entries | 950 | 969 | +19 |
 
@@ -528,7 +528,7 @@ Service packages: `software.amazon.awssdk.services.dynamodb.streams`, `software.
 
 | Measure | Baseline_Build | Feature build | Change |
 |---|---|---|---|
-| Compressed main JAR | 2,916,473 | 3,033,362 | +116,889 (+4.0%) |
+| Compressed main JAR | 2,916,473 | 3,033,835 | +117,362 (+4.0%) |
 | Uncompressed class-file bytes | 9,488,893 | 9,545,673 | +56,780 (+0.6%) |
 | `.class` entries | 1,533 | 1,576 | +43 |
 
@@ -675,17 +675,17 @@ Further reductions found during the prototype, measured on the feature build JAR
 | 1 | Generic list and map serde in `schema` instead of a `<Prefix>SharedSerde$<Shape>Serde` class per collection shape (a list or map serde parameterized by its member Schema and element reader/writer) | Other | -46,546 | -32,155 | -5,306 | -56,500 | -39,599 | -109,982 | -162,205 |
 | 2 | Build the `<Prefix>SchemaIndex` map at first use by walking the operation and error Schemas, instead of one generated `put` per shape | Schemas | -3,383 | -3,963 | -2,630 | -8,875 | -4,515 | -7,781 | -10,290 |
 | 3 | Let `BuilderImpl` implement `StructMemberConsumer` itself instead of a nested `InnerDeserializer` class per structure (the class overhead goes; the `accept` methods, bridge included, move into the builder) | Generated_Model_Class classes | Applied | Applied | Applied | Applied | Applied | Applied | Applied |
-| 4 | Declare `BuilderImpl.deserialize` and `deserializeMember` with the `ShapeBuilder<T>` return type, so javac emits no covariant bridge methods for them | Generated_Model_Class classes | -8,277 | -6,849 | -4,678 | -23,074 | -12,739 | -16,629 | -23,713 |
+| 4 | Declare `BuilderImpl.deserialize` and `deserializeMember` with the `ShapeBuilder<T>` return type, so javac emits no covariant bridge methods for them | Generated_Model_Class classes | -8,279 | -6,855 | -4,683 | -23,091 | -12,742 | -16,639 | -23,720 |
 | 5 | Make the `M_*` member Schema constants package-private, so the nested builder and deserializer read them without synthetic `access$NNN()` accessors (Java 8 has no nestmates) | Generated_Model_Class classes | -2,783 | -3,881 | -1,599 | -9,839 | -3,266 | -9,469 | -15,068 |
-| 6 | Derive `sdkFields()` and `sdkFieldNameToField()` from `sdkSchema()` in one inherited default instead of an override in every model class and builder | Generated_Model_Class classes | -32,204 | -26,962 | -19,110 | -99,695 | -49,385 | -65,307 | -103,090 |
+| 6 | Derive `sdkFields()` and `sdkFieldNameToField()` from `sdkSchema()` in one inherited default instead of an override in every model class and builder | Generated_Model_Class classes | -32,219 | -26,970 | -19,113 | -99,728 | -49,403 | -65,323 | -103,107 |
 | 7 | Generic `equals`, `hashCode` and `equalsBySdkFields` through `SerializableStruct` (opt-in customization; slower than generated code) | Generated_Model_Class classes | -11,464 | -12,180 | -7,140 | -35,759 | -17,581 | -31,709 | -48,377 |
 | 8 | Move the enum `fromValue`/`knownValues` boilerplate and its `VALUE_MAP` into a shared helper keyed by the enum class | Generated_Model_Class classes | -2,034 | -2,544 | -4,399 | -12,832 | -2,553 | -10,109 | -29,478 |
 | 9 | Replace the generated `*Copier` classes of collection shapes with a schema-driven copier | Other | -31,852 | -23,012 | -4,796 | -45,114 | -26,876 | -78,471 | -123,576 |
 | 10 | Generic schema-driven paginator for `@paginated` operations; the per-operation `*Iterable`/`*Publisher` classes keep only their public signatures | Client classes | -5,500 to -2,750 | -7,338 to -3,669 | -2,719 to -1,359 | -19,670 to -9,835 | -22,360 to -11,180 | -27,256 to -13,628 | -17,752 to -8,876 |
 | 11 | Move the operations still on the legacy path to the schema path: the marshallers, unmarshallers and exception-mapping code the feature build keeps | Removed marshallers and unmarshallers | — | — | — | — | — | — | -9,247 |
-| | **All opportunities** | | **-144,043 to -141,293** | **-118,884 to -115,215** | **-52,377 to -51,017** | **-311,358 to -301,523** | **-178,874 to -167,694** | **-356,713 to -343,085** | **-542,796 to -533,920** |
-| | JAR change today (Summary) | | +64,461 (+7.5%) | +26,934 (+3.6%) | +32,946 (+7.0%) | +88,329 (+4.1%) | +69,868 (+6.3%) | +95,842 (+5.6%) | +116,889 (+4.0%) |
-| | **JAR change with all opportunities** | | **-79,582 to -76,832** | **-91,950 to -88,281** | **-19,431 to -18,071** | **-223,029 to -213,194** | **-109,006 to -97,826** | **-260,871 to -247,243** | **-425,907 to -417,031** |
+| | **All opportunities** | | **-144,060 to -141,310** | **-118,898 to -115,229** | **-52,385 to -51,025** | **-311,408 to -301,573** | **-178,895 to -167,715** | **-356,739 to -343,111** | **-542,820 to -533,944** |
+| | JAR change today (Summary) | | +64,675 (+7.5%) | +27,055 (+3.6%) | +33,012 (+7.0%) | +88,944 (+4.1%) | +70,122 (+6.3%) | +96,093 (+5.6%) | +117,362 (+4.0%) |
+| | **JAR change with all opportunities** | | **-79,385 to -76,635** | **-91,843 to -88,174** | **-19,373 to -18,013** | **-222,464 to -212,629** | **-108,773 to -97,593** | **-260,646 to -247,018** | **-425,458 to -416,582** |
 | | Requirement 36.3 with all opportunities | | Meets | Meets | Meets | Meets | Meets | Meets | Meets |
 
 Row 10 applies the design's estimate (20–40% of the paginator classes go away) to the measured paginator bytes; every other row removes the selected code entirely, so its estimate is the measured compressed size. The estimates leave out the one-time cost of any shared runtime code an opportunity needs (for example a generic collection serde in `schema`), which is not part of the service JARs.
