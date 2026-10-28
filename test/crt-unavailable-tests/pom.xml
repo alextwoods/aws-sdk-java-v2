@@ -130,6 +130,11 @@
                         <goals>
                             <goal>generate</goal>
                         </goals>
+                        <configuration>
+                            <!-- The C2J test model exercises C2J forms that Smithy rejects; its customization.config
+                                 lists the validation events it accepts, with a reason. -->
+                            <allowSmithyValidationSuppressions>true</allowSmithyValidationSuppressions>
+                        </configuration>
                     </execution>
                 </executions>
             </plugin>
