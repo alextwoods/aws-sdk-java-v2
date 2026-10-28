@@ -43,8 +43,8 @@ public enum C2jMarkerTrait {
          "The verbatim method, requestUri and responseCode of an operation with no @http trait (RPC protocols ignore "
          + "HTTP bindings)."),
     HOST_PREFIX("hostPrefix", "operation.endpoint.hostPrefix",
-                "An endpoint host prefix whose labels cannot be bound with @hostLabel (the member is missing, not "
-                + "required, or not a string) is only available from this marker; the operation has no @endpoint."),
+                "An endpoint host prefix whose labels cannot be bound with @hostLabel (the member is missing or not "
+                + "a string) is only available from this marker; the operation has no @endpoint."),
     AUTHTYPE("authtype", "operation.authtype",
              "A per-operation authtype with no standard auth trait (for example custom) is only available from this "
              + "marker."),
