@@ -606,7 +606,11 @@ final class SizeReportWriter {
              + "compressed data plus local and central headers. Members are carved like the bytecode attribution; "
              + "their compressed bytes are the carved bytes times the compression ratio of the class's JAR entry. "
              + "Row " + row(ReductionOpportunity.INNER_DESERIALIZER_IN_BUILDER) + ", now applied, did not count the "
-             + "`accept` methods (the bridge included), which moved into the builder. Row "
+             + "`accept` methods (the bridge included), which moved into the builder. It is a known trade-off of "
+             + "size for unmarshall speed, accepted by the user: on the metal host `SchemaUnmarshallBenchmark` is "
+             + "+2.0% (LARGE) and +3.5% (SMALL) geomean, at most +5.7% (JSON 1.0 SMALL), and the per-case "
+             + "`serde/*Unmarshall*` classes +1.3%, because codecs dispatch `accept` through a builder's longer "
+             + "interface list (`porting-deviations.md` \"Size lever 1\", FU-33). Row "
              + row(ReductionOpportunity.LEGACY_PATH_REMAINDER)
              + " is the feature build's Removed marshallers and unmarshallers classes and Removed exception-mapping carves.");
     }
