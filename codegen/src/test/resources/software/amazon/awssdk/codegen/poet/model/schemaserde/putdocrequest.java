@@ -257,7 +257,7 @@ public final class PutDocRequest extends DocsRequest implements ToCopyableBuilde
         Consumer<AwsRequestOverrideConfiguration.Builder> builderConsumer);
   }
 
-  static final class BuilderImpl extends DocsRequest.BuilderImpl implements Builder, ShapeBuilder<PutDocRequest>, ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
+  static final class BuilderImpl extends DocsRequest.BuilderImpl implements ShapeDeserializer.StructMemberConsumer<BuilderImpl>, Builder, ShapeBuilder<PutDocRequest> {
     Document doc;
 
     List<Document> docs = DefaultSdkAutoConstructList.getInstance();

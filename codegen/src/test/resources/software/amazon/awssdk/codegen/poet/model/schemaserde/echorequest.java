@@ -277,7 +277,7 @@ public final class EchoRequest extends SharedRequest implements ToCopyableBuilde
         Consumer<AwsRequestOverrideConfiguration.Builder> builderConsumer);
   }
 
-  static final class BuilderImpl extends SharedRequest.BuilderImpl implements Builder, ShapeBuilder<EchoRequest>, ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
+  static final class BuilderImpl extends SharedRequest.BuilderImpl implements ShapeDeserializer.StructMemberConsumer<BuilderImpl>, Builder, ShapeBuilder<EchoRequest> {
     String name;
 
     Thing thing;

@@ -116,7 +116,7 @@ public final class DeleteThingResponse extends DemoResponse implements ToCopyabl
   public interface Builder extends DemoResponse.Builder, SdkPojo, CopyableBuilder<Builder, DeleteThingResponse> {
   }
 
-  static final class BuilderImpl extends DemoResponse.BuilderImpl implements Builder, ShapeBuilder<DeleteThingResponse>, ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
+  static final class BuilderImpl extends DemoResponse.BuilderImpl implements ShapeDeserializer.StructMemberConsumer<BuilderImpl>, Builder, ShapeBuilder<DeleteThingResponse> {
     private BuilderImpl() {
     }
 

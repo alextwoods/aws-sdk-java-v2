@@ -132,8 +132,13 @@ class ModelBuilderSpecs {
     }
 
     public TypeSpec beanStyleBuilder() {
-        TypeSpec.Builder builderClassBuilder = TypeSpec.classBuilder(builderImplName())
-                .addSuperinterface(builderInterfaceName())
+        TypeSpec.Builder builderClassBuilder = TypeSpec.classBuilder(builderImplName());
+        if (schemaSerde != null) {
+            // First in the implements clause: codecs call accept through this interface once per member, at a call site
+            // that sees every structure type, and HotSpot's itable stub scans the receiver's interfaces in order.
+            builderClassBuilder.addSuperinterface(schemaSerde.structMemberConsumer());
+        }
+        builderClassBuilder.addSuperinterface(builderInterfaceName())
                 // TODO: Uncomment this once property shadowing is fixed
                 //.addSuperinterface(copyableBuilderSuperInterface())
                 .superclass(builderImplSuperClass())
@@ -156,7 +161,6 @@ class ModelBuilderSpecs {
         builderClassBuilder.addMethod(buildMethod());
         if (schemaSerde != null) {
             builderClassBuilder.addSuperinterface(schemaSerde.shapeBuilder());
-            builderClassBuilder.addSuperinterface(schemaSerde.structMemberConsumer());
             builderClassBuilder.addMethod(schemaSerde.sdkFieldsMethod());
             builderClassBuilder.addMethod(schemaSerde.sdkFieldNameToFieldMethod());
             builderClassBuilder.addMethods(schemaSerde.builderMethods());

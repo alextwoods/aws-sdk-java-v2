@@ -135,7 +135,7 @@ public final class ThingNotFoundException extends DemoException implements ToCop
     Builder numAttempts(Integer numAttempts);
   }
 
-  static final class BuilderImpl extends DemoException.BuilderImpl implements Builder, ShapeBuilder<ThingNotFoundException>, ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
+  static final class BuilderImpl extends DemoException.BuilderImpl implements ShapeDeserializer.StructMemberConsumer<BuilderImpl>, Builder, ShapeBuilder<ThingNotFoundException> {
     String reason;
 
     private BuilderImpl() {

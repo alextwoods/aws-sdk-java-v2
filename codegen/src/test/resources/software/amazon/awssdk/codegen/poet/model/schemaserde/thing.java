@@ -303,7 +303,7 @@ public final class Thing implements SdkPojo, Serializable, ToCopyableBuilder<Thi
     Builder children(Consumer<Builder>... children);
   }
 
-  static final class BuilderImpl implements Builder, ShapeBuilder<Thing>, ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
+  static final class BuilderImpl implements ShapeDeserializer.StructMemberConsumer<BuilderImpl>, Builder, ShapeBuilder<Thing> {
     String name;
 
     String secret;

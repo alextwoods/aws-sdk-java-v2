@@ -121,7 +121,7 @@ public final class Unit implements SdkPojo, Serializable, ToCopyableBuilder<Unit
     public interface Builder extends SdkPojo, CopyableBuilder<Builder, Unit> {
     }
 
-    static final class BuilderImpl implements Builder, ShapeBuilder<Unit>, ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
+    static final class BuilderImpl implements ShapeDeserializer.StructMemberConsumer<BuilderImpl>, Builder, ShapeBuilder<Unit> {
         private BuilderImpl() {
         }
 

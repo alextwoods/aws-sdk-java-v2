@@ -309,7 +309,7 @@ public final class Choice implements SdkPojo, Serializable, ToCopyableBuilder<Ch
         }
     }
 
-    static final class BuilderImpl implements Builder, ShapeBuilder<Choice>, ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
+    static final class BuilderImpl implements ShapeDeserializer.StructMemberConsumer<BuilderImpl>, Builder, ShapeBuilder<Choice> {
         String text;
 
         Integer number;

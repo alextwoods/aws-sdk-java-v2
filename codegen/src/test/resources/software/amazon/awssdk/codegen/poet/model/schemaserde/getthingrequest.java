@@ -469,7 +469,7 @@ public final class GetThingRequest extends DemoRequest implements ToCopyableBuil
         Consumer<AwsRequestOverrideConfiguration.Builder> builderConsumer);
   }
 
-  static final class BuilderImpl extends DemoRequest.BuilderImpl implements Builder, ShapeBuilder<GetThingRequest>, ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
+  static final class BuilderImpl extends DemoRequest.BuilderImpl implements ShapeDeserializer.StructMemberConsumer<BuilderImpl>, Builder, ShapeBuilder<GetThingRequest> {
     String id;
 
     String token;
