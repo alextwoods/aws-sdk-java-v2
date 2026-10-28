@@ -163,7 +163,7 @@ Triage of smithy-java `142eecf4d..95df4c14f`; the ported optimizations are in `d
 Found in session `final-e2e-20261027-162106` on the m6g.metal host (feature build `fc417d35236`).
 
 ### FU-26 The request body is copied again after marshalling (Requirement 13.6, racecar A)
-- **Status:** Fixed on `fix/async-body-copy` (`LengthAwareContentStreamProvider` keeps the buffer visible; see "Request body buffer through the interceptor `RequestBody`" in `docs/design/schema-serde/porting-deviations.md`). The copies left after the fix are tracked as FU-29.
+- **Status:** Fixed by `fix/async-body-copy`, merged into `feature/pov/schema-decoupling` (`LengthAwareContentStreamProvider` keeps the buffer visible; see "Request body buffer through the interceptor `RequestBody`" in `docs/design/schema-serde/porting-deviations.md`). The next step below is done except the metal re-measure. The reads and copies the fix did not remove are FU-29; the `WRITE_THROUGHPUT` gap it introduced is FU-30, and the interceptor-visible buffer is a row in that porting-deviations section.
 - **Context:** `ProtocolMarshalling.requestBody` gives interceptors a `RequestBody` whose provider, when the request has a `Content-Length` header, is `() -> new LengthAwareInputStream(content.newStream(), contentLength)`. That lambda does not forward `contentAsByteBufferOrNull`, and `RequestMutationStages` puts the provider back on the request, so the HTTP clients never see the codec buffer. On `v2-async`, `SimpleHttpContentPublisher` copies the body through `IoUtils.toByteArray`; on `v2-sync`, Apache5 streams it through `InputStreamEntity` instead of sending a `ByteArrayEntity`. Tasks 3.4 and 3.17 are checked off and `racecar-decisions.md` row A reads "Applied"; the row now has a note.
 - **Evidence:** `e2e-metal-report.md` section 6.2: in the `v2-async` batch-put alloc profile, 162,469 B/op under `IoUtils.toByteArray` in `SimpleHttpContentPublisher` (stock 161,855, racecar 315); `v2-sync` shows `InputStreamEntity` at 4.8 KB/op. It is most of the `v2-async` batch-put and batch-put-large B/op gap to racecar (+180 KB and +386 KB/op).
 - **Next step:** Keep `contentAsByteBufferOrNull` visible through the interceptor provider when the length check cannot fail (the buffer's remaining bytes equal `Content-Length`), with a test that the HTTP clients receive the buffer. Re-measure `v2-async` batch-put and batch-put-large B/op on metal.
@@ -194,6 +194,24 @@ Found in session `final-e2e-20261027-162106` on the m6g.metal host (feature buil
   5. the legacy pipeline (`BaseClientHandler.getBody`, `MakeHttpRequestStage`) and the Apache 4 client still hide or ignore the buffer; they are not on the schema path.
 - **Evidence:** the "Left unchanged" table of the fix-async-body-copy section in `docs/design/schema-serde/porting-deviations.md`, and `e2e-metal-report.md` section 6.2.
 - **Next step:** Measure item 1 on metal batch-put signing CPU and item 2 with a CloudWatch `PutMetricData` JMH case; the rest only if a workload needs them.
+
+### FU-30 `WRITE_THROUGHPUT` is not reported for sync non-streaming bodies over 4 KiB
+- **Status:** Open (needs user sign-off on the gap until fixed)
+- **Context:** Since fix-async-body-copy, every non-streaming sync request with a buffer-backed codec body (and `RequestBody.fromBytes`/`fromString` streaming bodies) is sent from its buffer, so the task 3.17 zero-copy metric branch applies: the transport records `bytesWritten = remaining()` with first byte = last byte, and `WRITE_THROUGHPUT` (TRACE level) is not published because the duration is zero. Before the fix this only happened for bodies under 4 KiB and single-buffer async bodies, so larger sync bodies lost the metric with this change.
+- **Evidence:** `docs/design/schema-serde/porting-deviations.md`, the task 3.17 "Legacy request-bytes metrics" row and the fix-async-body-copy section.
+- **Next step:** Time the zero-copy write (for example, first byte before handing the buffer to the client and last byte when the client returns from the write or the entity's `writeTo`) so the TRACE metric comes back for buffer-backed bodies, with a test on a body over 4 KiB.
+
+## Found while verifying fix-async-body-copy
+
+### FU-31 Six rest-xml checksum tests fail in `codegen-generated-classes-test`
+- **Status:** Open (not caused by fix-async-body-copy)
+- **Context:** These tests fail with the request-checksum header computed over a different rest-xml body than the test expects; the JSON cases pass:
+  - `HttpChecksumInHeaderTest` `sync_xml_nonStreaming_unsignedPayload_with_Sha1_in_header` (line 122), `aync_xml_nonStreaming_unsignedPayload_with_Sha1_in_header` (line 140): expected `FB/utBbwFLbIIt5ul3Ojuy5dKgU=`, got `0/Va+Gm0ARbj9hdwQx/60mhFATM=`;
+  - `HttpChecksumInHeaderTest` `sync_xml_nonStreaming_unsignedEmptyPayload_with_Sha1_in_header` (line 131), `aync_xml_nonStreaming_unsignedEmptyPayload_with_Sha1_in_header` (line 149): expected `2jmj7l5rSw0yVb/vlWAYkK/YBwk=` (the SHA-1 of an empty body), got `H4UsfxLZ5infZuokBIEpS2VP6aw=`, so a body is written where the test expects none;
+  - `HttpChecksumRequiredTest` `syncXmlSupportsChecksumRequiredTrait` (line 131), `asyncXmlSupportsChecksumRequiredTrait` (line 145): expected MD5 `YP74zg==`, got `caVLcw==`.
+- **Origin:** They predate this branch: the same six fail with the fix's `src/main` changes reverted (fix-async-body-copy verification row 21), and they are listed among the 40 Smithy-route gaps recorded at checkpoint 6 (`49d3f562e2f`, 2026-10-16) in the "Smithy-route behavior gaps in `test/codegen-generated-classes-test`" table of `porting-deviations.md` ("rest-xml body checksums differ"). They were not run at the fork point `fc8b74e9fe21`, because that needs a separate full codegen and core build of a tree 283 commits older; since the table attributes them to the Smithy route of the C2J test models, they most likely came from the schema-decoupling work, not from upstream.
+- **Evidence:** `/tmp/fabc-v6-cgct.log` and `/tmp/fabc-base-cgct.log` (fix-async-body-copy verification rows 20 and 21).
+- **Next step:** Diff the rest-xml request body the Smithy route writes against the C2J route for these operations (root element, namespace, and whether an empty input writes a body), then fix the converter or serializer and re-run the two classes.
 
 ## Still open from the spec (`design.md` §D.15)
 
