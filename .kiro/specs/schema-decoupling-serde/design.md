@@ -591,7 +591,7 @@ public final class GetQueueUrlRequest extends SqsRequest
     }
 
     static final class BuilderImpl extends SqsRequest.BuilderImpl
-            implements Builder, ShapeBuilder<GetQueueUrlRequest>, ShapeDeserializer.StructMemberConsumer<BuilderImpl> {
+            implements ShapeDeserializer.StructMemberConsumer<BuilderImpl>, Builder, ShapeBuilder<GetQueueUrlRequest> {
         private String queueName;
         private String queueOwnerAWSAccountId;
         // existing constructors, setters, bean getters ...
@@ -631,7 +631,9 @@ public final class GetQueueUrlRequest extends SqsRequest
 
 (Changed on `perf/size-levers`, size lever 1: the builder implements `StructMemberConsumer` itself; the generated code
 first had a nested `BuilderImpl.InnerDeserializer` class with a static `INSTANCE`, as smithy-java does. `BuilderImpl`
-is package-private, so its `accept` method is not public API.)
+is package-private, so its `accept` method is not public API. `StructMemberConsumer` is listed first in the `implements`
+clause, so the codecs' megamorphic `accept` call finds it sooner in the itable. This trades size for unmarshall speed:
+see `porting-deviations.md` "Size lever 1" and FU-33.)
 
 Generation rules:
 
