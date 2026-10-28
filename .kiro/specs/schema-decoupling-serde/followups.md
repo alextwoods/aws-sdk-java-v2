@@ -196,7 +196,7 @@ Found in session `final-e2e-20261027-162106` on the m6g.metal host (feature buil
 - **Next step:** Measure item 1 on metal batch-put signing CPU and item 2 with a CloudWatch `PutMetricData` JMH case; the rest only if a workload needs them.
 
 ### FU-30 `WRITE_THROUGHPUT` is not reported for sync non-streaming bodies over 4 KiB
-- **Status:** Open (needs user sign-off on the gap until fixed)
+- **Status:** Open. The user accepted the gap until the zero-copy write is timed (2026-10-28).
 - **Context:** Since fix-async-body-copy, every non-streaming sync request with a buffer-backed codec body (and `RequestBody.fromBytes`/`fromString` streaming bodies) is sent from its buffer, so the task 3.17 zero-copy metric branch applies: the transport records `bytesWritten = remaining()` with first byte = last byte, and `WRITE_THROUGHPUT` (TRACE level) is not published because the duration is zero. Before the fix this only happened for bodies under 4 KiB and single-buffer async bodies, so larger sync bodies lost the metric with this change.
 - **Evidence:** `docs/design/schema-serde/porting-deviations.md`, the task 3.17 "Legacy request-bytes metrics" row and the fix-async-body-copy section.
 - **Next step:** Time the zero-copy write (for example, first byte before handing the buffer to the client and last byte when the client returns from the write or the entity's `writeTo`) so the TRACE metric comes back for buffer-backed bodies, with a test on a body over 4 KiB.
