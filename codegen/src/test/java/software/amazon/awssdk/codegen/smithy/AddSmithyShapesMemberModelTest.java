@@ -17,9 +17,11 @@ package software.amazon.awssdk.codegen.smithy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Collections;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.codegen.internal.TypeUtils;
+import software.amazon.awssdk.codegen.model.config.customization.CustomSdkShapes;
 import software.amazon.awssdk.codegen.model.config.customization.CustomizationConfig;
 import software.amazon.awssdk.codegen.model.intermediate.MemberModel;
 import software.amazon.awssdk.codegen.model.service.Location;
@@ -71,10 +73,14 @@ class AddSmithyShapesMemberModelTest {
      */
     private static final class Probe extends AddSmithyShapes {
         Probe(Model model, ServiceShape service, String protocol) {
+            this(model, service, protocol, CustomizationConfig.create());
+        }
+
+        Probe(Model model, ServiceShape service, String protocol, CustomizationConfig customConfig) {
             super(model,
                   service,
-                  new DefaultSmithyNamingStrategy(model, service, CustomizationConfig.create()),
-                  CustomizationConfig.create(),
+                  new DefaultSmithyNamingStrategy(model, service, customConfig),
+                  customConfig,
                   protocol,
                   new TypeUtils(namingStrategyFor(model, service)));
         }
@@ -271,6 +277,36 @@ class AddSmithyShapesMemberModelTest {
         MemberModel mm = probe(model, "rest-json").translate(
             struct(model, "Parent").getMember("values").get(), struct(model, "Parent"), null);
         assertThat(mm.isSensitive()).isFalse();
+    }
+
+    // ---- Custom SDK shapes ------------------------------------------------
+
+    // The C2J route marks the customSdkShapes shapes synthetic (CustomSdkShapesProcessor), and so the members that
+    // target them.
+    @Test
+    void memberTargetingCustomSdkShape_isSynthetic() {
+        Model model = modelOf(
+            "enum SdkPartType { DEFAULT, LAST }\n"
+            + "structure Parent { partType: SdkPartType, name: String }\n");
+        CustomSdkShapes custom = new CustomSdkShapes();
+        custom.setShapes(Collections.singletonMap("SdkPartType", new software.amazon.awssdk.codegen.model.service.Shape()));
+        CustomizationConfig config = CustomizationConfig.create();
+        config.setCustomSdkShapes(custom);
+        Probe probe = new Probe(model, model.getServiceShapes().iterator().next(), "rest-xml", config);
+        StructureShape parent = struct(model, "Parent");
+
+        assertThat(probe.translate(parent.getMember("partType").get(), parent, null).isSynthetic()).isTrue();
+        assertThat(probe.translate(parent.getMember("name").get(), parent, null).isSynthetic()).isFalse();
+    }
+
+    @Test
+    void memberWithoutCustomSdkShapes_isNotSynthetic() {
+        Model model = modelOf(
+            "enum SdkPartType { DEFAULT, LAST }\n"
+            + "structure Parent { partType: SdkPartType }\n");
+        StructureShape parent = struct(model, "Parent");
+        assertThat(probe(model, "rest-xml").translate(parent.getMember("partType").get(), parent, null).isSynthetic())
+            .isFalse();
     }
 
     // ---- Idempotency token ------------------------------------------------

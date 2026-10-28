@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import software.amazon.awssdk.codegen.internal.TypeUtils;
+import software.amazon.awssdk.codegen.model.config.customization.CustomSdkShapes;
 import software.amazon.awssdk.codegen.model.config.customization.CustomizationConfig;
 import software.amazon.awssdk.codegen.model.intermediate.EnumModel;
 import software.amazon.awssdk.codegen.model.intermediate.ListModel;
@@ -435,6 +436,11 @@ abstract class AddSmithyShapes {
 
         memberModel.setSensitive(isSensitive(member, targetShape));
 
+        // The C2J route marks the shapes that the customSdkShapes customization adds synthetic
+        // (CustomSdkShapesProcessor), and a member targeting one is synthetic: it is not an SdkField and is never
+        // written to the request.
+        memberModel.setSynthetic(isCustomSdkShape(targetShape));
+
         if (member.hasTrait(IdempotencyTokenTrait.class)) {
             if (!variableType.equals(String.class.getSimpleName())) {
                 throw new IllegalArgumentException(memberName
@@ -475,6 +481,14 @@ abstract class AddSmithyShapes {
         memberModel.setHttp(buildHttpMapping(member, targetShape, bindings, containerElement));
 
         return memberModel;
+    }
+
+    private boolean isCustomSdkShape(Shape shape) {
+        CustomSdkShapes custom = customConfig.getCustomSdkShapes();
+        return custom != null
+               && custom.getShapes() != null
+               && shape.getId().getNamespace().equals(service.getId().getNamespace())
+               && custom.getShapes().containsKey(shape.getId().getName());
     }
 
     /**
