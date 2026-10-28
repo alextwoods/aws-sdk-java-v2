@@ -472,3 +472,41 @@ c6g.metal with JDK 25.0.4, for \`v2-sync\` and some scenarios; e2e-metal-report.
 takes)" \
     --out docs/design/schema-serde/perf-report.md
 ```
+
+## Addendum: the request-body copy fix (section 6.2, FU-26)
+
+The request-body copy described in section 6.2 item 1 is fixed on `fix/async-body-copy`, merged into
+`feature/pov/schema-decoupling` (`91b36bc8925` to `89c7cdf5071`). `ProtocolMarshalling.requestBody` now wraps the
+codec body in a package-private `LengthAwareContentStreamProvider` in place of the `LengthAwareInputStream` lambda.
+It returns the same length-limited stream, and it returns the codec buffer from `contentAsByteBufferOrNull()` only
+when the buffer's length equals `Content-Length`. CRT async therefore publishes the buffer without
+`IoUtils.toByteArray`, and Apache5 sends a `ByteArrayEntity`. The query-to-body move now uses an array-backed
+provider, URL connection writes the buffer in one write, and CRT sync copies it straight into CRT's buffer. The copies
+and reads that remain are FU-29; FU-30 tracks `WRITE_THROUGHPUT`, which is no longer reported for sync
+non-streaming bodies over 4 KiB. The new behavior is recorded in [`porting-deviations.md`](porting-deviations.md).
+
+Metal A/B on the same host type and JDK as this report (Neoverse-N1, JDK 25.0.4.1), run `20261028-054716` in
+session `fabc-metal-20261028-050109`. `base` is SDK `29df8192776` and `fix` is SDK `9f1905e7d89` (built before the
+rebase as `fb496dbbd7a`; the Java sources are identical). Both jars come from harness commit `fed6d903057`. Settings
+are the batch settings of section 3 (`--iterations 80000 --warmup 15000 --reps 3`, canonical pinning and JVM options,
+interleaved arms) for all three scenarios, so small-put ran with fewer iterations and repetitions than in section 4.
+36 of 36 runs passed. This session had no null run, so a change counts only when all 3 paired repetitions move the
+same way. Δ is fix against base, on the means of the 3 repetitions.
+
+| client | scenario | base ops/s | fix ops/s | Δ ops/s | base B/op | fix B/op | Δ B/op |
+|---|---|---:|---:|---:|---:|---:|---:|
+| v2-sync | small-put | 7,167 | 7,525 | +5.0% | 31,511 | 27,116 | −4,395 (−13.9%) |
+| v2-sync | batch-put | 2,480 | 2,564 | +3.4% | 76,407 | 72,047 | −4,360 (−5.7%) |
+| v2-sync | batch-put-large | 1,390 | 1,475 | +6.1% | 151,062 | 146,954 | −4,107 (−2.7%) |
+| v2-async | small-put | 5,826 | 5,775 | −0.9% (no change) | 33,694 | 28,267 | −5,427 (−16.1%) |
+| v2-async | batch-put | 2,231 | 2,340 | +4.9% | 242,383 | 72,743 | −169,640 (−70.0%) |
+| v2-async | batch-put-large | 1,308 | 1,388 | +6.1% | 514,463 | 147,249 | −367,213 (−71.4%) |
+
+- B/op fell in every cell and every repetition. The `v2-async` drops (−170 KB and −367 KB/op) remove most of the
+  +180 KB and +386 KB/op batch allocation gap to racecar from section 6.2. After the fix, `v2-async` and `v2-sync`
+  allocate about the same on batch-put and batch-put-large.
+- Throughput rose 3.4–6.1% and application CPU fell 5–9% in five of the six cells, with all 3 repetitions moving the
+  same way. `v2-async` small-put throughput did not change measurably: its per-repetition range is −7.9% to +4.1%,
+  because one base repetition ran fast.
+- No cell regressed.
+- Data: `.agents/tasks/fix-async-body-copy/e2e-metal/fabc-metal-20261028/` (not committed).
