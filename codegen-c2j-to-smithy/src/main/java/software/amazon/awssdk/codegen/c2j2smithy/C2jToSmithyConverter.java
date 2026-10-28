@@ -613,8 +613,11 @@ public final class C2jToSmithyConverter {
         }
     }
 
-    // A host prefix label binds the input member of the same name, which Smithy requires to be required and to target
-    // a string (@hostLabel). Operations whose labels all qualify get @endpoint; the others keep a marker.
+    // A host prefix label binds the input member of the same name (@hostLabel), which must target a string. Operations
+    // whose labels all name such a member get @endpoint; the others keep a marker. A label member that is not required
+    // is still bound, as the SDK binds it: Smithy's rule that a @hostLabel member be @required then fails validation
+    // (Requirement 17.13), which only test models suppress. All host prefix labels of the service models bind required
+    // members.
     private void findHostLabels() {
         for (Map.Entry<String, JsonNode> e : service.path("operations").properties()) {
             JsonNode prefix = e.getValue().path("endpoint").path("hostPrefix");
@@ -628,15 +631,9 @@ public final class C2jToSmithyConverter {
             Matcher m = HOST_LABEL.matcher(prefix.asText());
             while (m.find()) {
                 String label = m.group(1);
-                boolean required = false;
-                if (inputShape != null) {
-                    for (JsonNode r : inputShape.path("required")) {
-                        required |= label.equals(r.asText());
-                    }
-                }
                 JsonNode member = inputShape == null ? null : inputShape.path("members").get(label);
                 String target = member == null ? "" : shapes.path(member.path("shape").asText()).path("type").asText();
-                if (!required || !"string".equals(target)) {
+                if (!"string".equals(target)) {
                     bindable = false;
                 }
                 members.add(inputName + "$" + label);

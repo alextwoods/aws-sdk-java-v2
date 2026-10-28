@@ -372,17 +372,35 @@ class StandardTraitConversionTest {
                        .hasTrait(HostLabelTrait.class)).isTrue();
     }
 
+    // The SDK binds a label to an optional member too (the codegen-generated-classes-test models do). Smithy's rule
+    // that a @hostLabel member be @required then fails validation, which only test models suppress.
     @Test
-    void hostPrefix_labelNotRequired_keepsMarkerWithoutEndpoint() {
-        ConversionResult result = TestModels.convertJson("x", "{'metadata': {'serviceId': 'X', 'protocol': 'json'}, "
-                                                              + "'operations': {'Op': {'input': {'shape': 'In'}, "
-                                                              + "'endpoint': {'hostPrefix': '{Id}.'}}}, 'shapes': "
-                                                              + "{'In': {'type': 'structure', 'members': {'Id': "
-                                                              + "{'shape': 'S'}}}, 'S': {'type': 'string'}}}");
+    void hostPrefix_labelNotRequired_mapsToEndpointAndHostLabel() {
+        ConversionResult result = hostPrefixModel("{'Id': {'shape': 'S'}}");
 
         OperationShape op = result.model().expectShape(ShapeId.from("com.amazonaws.x#Op"), OperationShape.class);
-        assertThat(op.hasTrait(EndpointTrait.class)).isFalse();
-        assertThat(marker(op, C2jMarkerTrait.HOST_PREFIX)).isEqualTo(Node.from("{Id}."));
+        assertThat(op.expectTrait(EndpointTrait.class).getHostPrefix().toString()).isEqualTo("{Id}.");
+        assertThat(op.findTrait(C2jMarkerTrait.HOST_PREFIX.traitId())).isEmpty();
+        assertThat(member(result.model(), "com.amazonaws.x", "In", "Id").hasTrait(HostLabelTrait.class)).isTrue();
+    }
+
+    @Test
+    void hostPrefix_labelWithoutStringMember_keepsMarkerWithoutEndpoint() {
+        for (String members : new String[] {"{'Other': {'shape': 'S'}}", "{'Id': {'shape': 'N'}}"}) {
+            ConversionResult result = hostPrefixModel(members);
+
+            OperationShape op = result.model().expectShape(ShapeId.from("com.amazonaws.x#Op"), OperationShape.class);
+            assertThat(op.hasTrait(EndpointTrait.class)).isFalse();
+            assertThat(marker(op, C2jMarkerTrait.HOST_PREFIX)).isEqualTo(Node.from("{Id}."));
+        }
+    }
+
+    private static ConversionResult hostPrefixModel(String inputMembers) {
+        return TestModels.convertJson("x", "{'metadata': {'serviceId': 'X', 'protocol': 'json'}, "
+                                           + "'operations': {'Op': {'input': {'shape': 'In'}, "
+                                           + "'endpoint': {'hostPrefix': '{Id}.'}}}, 'shapes': "
+                                           + "{'In': {'type': 'structure', 'members': " + inputMembers + "}, "
+                                           + "'S': {'type': 'string'}, 'N': {'type': 'integer'}}}");
     }
 
     // ----- rules engine context parameters, endpointRuleSet, endpointTests -----
