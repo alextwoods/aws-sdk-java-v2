@@ -630,10 +630,10 @@ The Runtime_Schema_Module, the codecs, `http-binding` and the client protocol mo
 | `json-codec` | Codec | added | 0 | 96,754 | +96,754 |
 | `rest-json-client-protocol` | Client protocol | added | 0 | 11,853 | +11,853 |
 | `rest-xml-client-protocol` | Client protocol | added | 0 | 16,885 | +16,885 |
-| `rpcv2-cbor-client-protocol` | Client protocol | added | 0 | 16,080 | +16,080 |
+| `rpcv2-cbor-client-protocol` | Client protocol | added | 0 | 16,150 | +16,150 |
 | `schema` | Runtime_Schema_Module | added | 0 | 249,711 | +249,711 |
 | `xml-codec` | Codec | added | 0 | 123,251 | +123,251 |
-| **Total** | | | 0 | 931,018 | **+931,018** |
+| **Total** | | | 0 | 931,088 | **+931,088** |
 
 ### Other runtime modules
 
@@ -645,14 +645,14 @@ The Runtime_Schema_Module, the codecs, `http-binding` and the client protocol mo
 | `aws-xml-protocol` | no longer a dependency | 103,308 | 0 | -103,308 |
 | `http-auth-aws` | changed | 180,503 | 196,090 | +15,587 |
 | `http-client-spi` | changed | 92,779 | 93,185 | +406 |
-| `sdk-core` | changed | 1,066,732 | 1,272,735 | +206,003 |
+| `sdk-core` | changed | 1,066,732 | 1,274,250 | +207,518 |
 | `smithy-rpcv2-protocol` | no longer a dependency | 25,232 | 0 | -25,232 |
 | `third-party-jackson-dataformat-cbor` | no longer a dependency | 73,938 | 0 | -73,938 |
 | `utils` | changed | 251,172 | 251,213 | +41 |
 
 Unchanged (same content in both builds): `annotations`, `auth`, `aws-json-protocol`, `checksums`, `checksums-spi`, `endpoints-spi`, `http-auth`, `http-auth-aws-eventstream`, `http-auth-spi`, `identity-spi`, `json-utils`, `metrics-spi`, `netty-nio-client`, `profiles`, `protocol-core`, `regions`, `retries`, `retries-spi`, `third-party-jackson-core`, `utils-lite`.
 
-All runtime modules together: 4,857,218 → 5,741,347, a change of +884,129 (+18.2%).
+All runtime modules together: 4,857,218 → 5,742,932, a change of +885,714 (+18.2%).
 
 ## Libraries (Requirement 38.2)
 
