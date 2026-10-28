@@ -109,4 +109,51 @@ class ConversionGapReportTest {
         assertThat(result.gapReport().entries()).extracting(ConversionGapReport.Entry::property)
                                                 .containsExactly("operation.http", "shape.required");
     }
+
+    @Test
+    void convert_restXmlInputWithoutLocationName_isReported() {
+        ConversionResult result = TestModels.convertJson(
+            "x", "{'metadata': {'serviceId': 'X', 'protocol': 'rest-xml'}, 'operations': {"
+                 + "'NoRoot': {'http': {'method': 'POST', 'requestUri': '/a'}, 'input': {'shape': 'Body'}},"
+                 + "'Root': {'http': {'method': 'POST', 'requestUri': '/b'},"
+                 + "         'input': {'shape': 'Body2', 'locationName': 'Body2'}},"
+                 + "'UriOnly': {'http': {'method': 'GET', 'requestUri': '/c/{Id}'}, 'input': {'shape': 'UriOnly'}},"
+                 + "'Payload': {'http': {'method': 'PUT', 'requestUri': '/d'}, 'input': {'shape': 'WithPayload'}}},"
+                 + "'shapes': {'S': {'type': 'string'},"
+                 + "'Body': {'type': 'structure', 'members': {'A': {'shape': 'S'}}},"
+                 + "'Body2': {'type': 'structure', 'members': {'A': {'shape': 'S'}}},"
+                 + "'UriOnly': {'type': 'structure', 'required': ['Id'],"
+                 + "            'members': {'Id': {'shape': 'S', 'location': 'uri', 'locationName': 'Id'}}},"
+                 + "'WithPayload': {'type': 'structure', 'payload': 'P', 'members': {'P': {'shape': 'Body'}}}}}");
+
+        assertThat(C2jToSmithyConverterTest.gapOccurrences(result))
+            .containsEntry("operation.input.locationName(absent)", 1);
+        assertThat(impact(result, "operation.input.locationName(absent)")).contains("no request root element");
+    }
+
+    @Test
+    void convert_queryNonStreamingPayload_isReported() {
+        ConversionResult result = TestModels.convertJson(
+            "x", "{'metadata': {'serviceId': 'X', 'protocol': 'query', 'xmlNamespace': 'https://x/'}, 'operations': {"
+                 + "'Blob': {'output': {'shape': 'BlobOut'}},"
+                 + "'Stream': {'input': {'shape': 'StreamIn'}},"
+                 + "'Plain': {'input': {'shape': 'PlainIn'}, 'output': {'shape': 'PlainOut'}}},"
+                 + "'shapes': {'B': {'type': 'blob'}, 'Streaming': {'type': 'blob', 'streaming': true},"
+                 + "'S': {'type': 'string'},"
+                 + "'BlobOut': {'type': 'structure', 'payload': 'Data', 'members': {'Data': {'shape': 'B'}}},"
+                 + "'StreamIn': {'type': 'structure', 'payload': 'Body', 'members': {'Body': {'shape': 'Streaming'}}},"
+                 + "'PlainIn': {'type': 'structure', 'members': {'A': {'shape': 'S'}}},"
+                 + "'PlainOut': {'type': 'structure', 'members': {'A': {'shape': 'S'}}}}}");
+
+        assertThat(C2jToSmithyConverterTest.gapOccurrences(result)).containsEntry("structure.payload(query)", 1);
+        assertThat(impact(result, "structure.payload(query)")).contains("output");
+    }
+
+    private static String impact(ConversionResult result, String property) {
+        return result.gapReport().entries().stream()
+                     .filter(e -> e.property().equals(property))
+                     .findFirst()
+                     .orElseThrow(() -> new AssertionError("No entry " + property))
+                     .impact();
+    }
 }

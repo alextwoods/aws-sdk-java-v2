@@ -731,10 +731,56 @@ public final class C2jToSmithyConverter {
         if (inputMeta.has("locationName") || inputMeta.has("xmlNamespace") || inputMeta.hasNonNull("documentation")) {
             op.addTrait(marker(C2jMarkerTrait.INPUT_META, toNode(inputMeta)));
         }
+        recordUnrepresentableForms(c2j);
         if (c2j.path("authorizer").isTextual()) {
             op.addTrait(marker(C2jMarkerTrait.AUTHORIZER, Node.from(c2j.get("authorizer").asText())));
         }
         return op.build();
+    }
+
+    // Records C2J forms of an operation that no Smithy trait can carry and that are not kept on a marker the IM reads
+    // (Requirement 17.9), so the Smithy route sends a different request than the C2J route. No service model uses
+    // them; the codegen-generated-classes-test models do.
+    private void recordUnrepresentableForms(JsonNode c2j) {
+        String protocol = metadata.path("protocol").asText("");
+        JsonNode inputRef = c2j.path("input");
+        JsonNode input = shapes.path(inputRef.path("shape").asText(""));
+        if ("rest-xml".equals(protocol) && input.isObject() && !input.has("payload")
+            && !inputRef.has("locationName") && hasBodyMember(input)) {
+            gaps.record("operation.input.locationName(absent)",
+                        "A rest-xml input reference without a locationName means no request root element to the C2J "
+                        + "route: its body members are written at the top level, and an input with no body member set "
+                        + "sends no body. Smithy restXml always writes the input structure as the root element, so the "
+                        + "Smithy route wraps the members in <InputShapeName> and sends that element for an empty "
+                        + "input.");
+        }
+        if ("query".equals(protocol) || "ec2".equals(protocol)) {
+            for (String reference : Arrays.asList("input", "output")) {
+                JsonNode structure = shapes.path(c2j.path(reference).path("shape").asText(""));
+                JsonNode payload = structure.path("members").path(structure.path("payload").asText(""));
+                if (payload.isObject() && !isStreaming(payload)) {
+                    gaps.record("structure.payload(" + protocol + ")",
+                                "A non-streaming payload member of an awsQuery or ec2Query operation " + reference
+                                + " is the whole body to the C2J route (a blob output is the raw response body). "
+                                + "Smithy RPC protocols ignore @httpPayload, so on the Smithy route it is an ordinary "
+                                + "member, and a blob output is read from the XML response.");
+                }
+            }
+        }
+    }
+
+    private static boolean hasBodyMember(JsonNode structure) {
+        for (Map.Entry<String, JsonNode> member : structure.path("members").properties()) {
+            if (!member.getValue().has("location")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isStreaming(JsonNode member) {
+        return member.path("streaming").asBoolean(false)
+               || shapes.path(member.path("shape").asText("")).path("streaming").asBoolean(false);
     }
 
     // @http only for HTTP-binding protocols. RPC protocols have no per-operation URI; C2J gives them all "/", which
