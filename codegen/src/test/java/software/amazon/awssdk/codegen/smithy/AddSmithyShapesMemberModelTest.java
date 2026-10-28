@@ -212,6 +212,67 @@ class AddSmithyShapesMemberModelTest {
         assertThat(mm.isSensitive()).isTrue();
     }
 
+    // The C2J route (AddShapes.isSensitiveShapeOrContainer) searches lists and maps at any depth.
+    @Test
+    void sensitiveInNestedList_carriesFlag() {
+        Model model = modelOf(
+            "@sensitive string SecretString\n"
+            + "list SecretList { member: SecretString }\n"
+            + "list SecretListList { member: SecretList }\n"
+            + "structure Parent { secrets: SecretListList }\n");
+        MemberModel mm = probe(model, "rest-json").translate(
+            struct(model, "Parent").getMember("secrets").get(), struct(model, "Parent"), null);
+        assertThat(mm.isSensitive()).isTrue();
+    }
+
+    @Test
+    void sensitiveInListNestedInMapValue_carriesFlag() {
+        Model model = modelOf(
+            "@sensitive string SecretString\n"
+            + "list SecretList { member: SecretString }\n"
+            + "list SecretListList { member: SecretList }\n"
+            + "map SecretMap { key: String, value: SecretListList }\n"
+            + "structure Parent { secrets: SecretMap }\n");
+        MemberModel mm = probe(model, "rest-json").translate(
+            struct(model, "Parent").getMember("secrets").get(), struct(model, "Parent"), null);
+        assertThat(mm.isSensitive()).isTrue();
+    }
+
+    @Test
+    void sensitiveMapKey_carriesFlag() {
+        Model model = modelOf(
+            "@sensitive string SecretString\n"
+            + "map SecretMap { key: SecretString, value: String }\n"
+            + "structure Parent { secrets: SecretMap }\n");
+        MemberModel mm = probe(model, "rest-json").translate(
+            struct(model, "Parent").getMember("secrets").get(), struct(model, "Parent"), null);
+        assertThat(mm.isSensitive()).isTrue();
+    }
+
+    // Stock does not look inside structures: the structure's own members carry the flag instead.
+    @Test
+    void sensitiveInsideListOfStructures_doesNotCarryFlag() {
+        Model model = modelOf(
+            "@sensitive string SecretString\n"
+            + "structure Holder { secret: SecretString }\n"
+            + "list HolderList { member: Holder }\n"
+            + "structure Parent { holders: HolderList }\n");
+        MemberModel mm = probe(model, "rest-json").translate(
+            struct(model, "Parent").getMember("holders").get(), struct(model, "Parent"), null);
+        assertThat(mm.isSensitive()).isFalse();
+    }
+
+    @Test
+    void listOfPlainStrings_doesNotCarryFlag() {
+        Model model = modelOf(
+            "list PlainList { member: String }\n"
+            + "list PlainListList { member: PlainList }\n"
+            + "structure Parent { values: PlainListList }\n");
+        MemberModel mm = probe(model, "rest-json").translate(
+            struct(model, "Parent").getMember("values").get(), struct(model, "Parent"), null);
+        assertThat(mm.isSensitive()).isFalse();
+    }
+
     // ---- Idempotency token ------------------------------------------------
 
     @Test

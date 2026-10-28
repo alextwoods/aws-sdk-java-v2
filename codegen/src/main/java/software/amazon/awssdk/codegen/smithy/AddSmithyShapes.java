@@ -480,22 +480,29 @@ abstract class AddSmithyShapes {
     /**
      * Reports whether a member is sensitive. True when the member itself or
      * its target is marked {@link SensitiveTrait}, or, for a list or map
-     * target, when the element, key, or value shape is marked sensitive.
+     * target, when the element, key, or value (at any list or map nesting
+     * depth) is marked sensitive. Structures are not searched. This matches
+     * the C2J route's {@code AddShapes.isSensitiveShapeOrContainer}.
      */
     private boolean isSensitive(MemberShape member, Shape targetShape) {
+        return isSensitive(member, targetShape, new HashSet<>());
+    }
+
+    private boolean isSensitive(MemberShape member, Shape targetShape, Set<ShapeId> visited) {
         if (member.hasTrait(SensitiveTrait.class) || targetShape.hasTrait(SensitiveTrait.class)) {
             return true;
         }
+        if (!visited.add(targetShape.getId())) {
+            return false;
+        }
         if (targetShape.isListShape()) {
-            Shape listMember = model.expectShape(
-                targetShape.asListShape().get().getMember().getTarget());
-            return listMember.hasTrait(SensitiveTrait.class);
+            MemberShape listMember = targetShape.asListShape().get().getMember();
+            return isSensitive(listMember, model.expectShape(listMember.getTarget()), visited);
         }
         if (targetShape.isMapShape()) {
             MapShape map = targetShape.asMapShape().get();
-            Shape key = model.expectShape(map.getKey().getTarget());
-            Shape value = model.expectShape(map.getValue().getTarget());
-            return key.hasTrait(SensitiveTrait.class) || value.hasTrait(SensitiveTrait.class);
+            return isSensitive(map.getKey(), model.expectShape(map.getKey().getTarget()), visited)
+                   || isSensitive(map.getValue(), model.expectShape(map.getValue().getTarget()), visited);
         }
         return false;
     }
