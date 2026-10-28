@@ -22,6 +22,7 @@ import software.amazon.awssdk.codegen.IntermediateModelShapeProcessor;
 import software.amazon.awssdk.codegen.internal.TypeUtils;
 import software.amazon.awssdk.codegen.model.config.customization.CustomizationConfig;
 import software.amazon.awssdk.codegen.model.intermediate.EndpointDiscovery;
+import software.amazon.awssdk.codegen.model.intermediate.MemberModel;
 import software.amazon.awssdk.codegen.model.intermediate.Metadata;
 import software.amazon.awssdk.codegen.model.intermediate.OperationModel;
 import software.amazon.awssdk.codegen.model.intermediate.Protocol;
@@ -36,6 +37,7 @@ import software.amazon.smithy.model.Model;
 import software.amazon.smithy.model.knowledge.HttpBinding;
 import software.amazon.smithy.model.knowledge.HttpBindingIndex;
 import software.amazon.smithy.model.knowledge.TopDownIndex;
+import software.amazon.smithy.model.pattern.SmithyPattern.Segment;
 import software.amazon.smithy.model.shapes.OperationShape;
 import software.amazon.smithy.model.shapes.ServiceShape;
 import software.amazon.smithy.model.shapes.ShapeId;
@@ -85,6 +87,7 @@ final class AddSmithyInputShapes extends AddSmithyShapes implements Intermediate
                                           : Collections.emptyMap();
                 shapeModel = generateShapeModel(javaClassName, inputShape, requestBindings);
                 shapeModel.setEndpointDiscovery(endpointDiscovery(op));
+                markGreedyLabel(op, shapeModel);
             }
             shapeModel.setType(ShapeType.Request.getValue());
             shapeModel.setMarshaller(buildMarshaller(op, bindingIndex, /* synthetic */ UNIT.equals(inputId)));
@@ -93,6 +96,29 @@ final class AddSmithyInputShapes extends AddSmithyShapes implements Intermediate
         }
 
         return shapes;
+    }
+
+    /**
+     * Marks the {@code @httpLabel} member that the operation's URI pattern binds to a greedy label ({@code {Name+}})
+     * as greedy, as the C2J route does for a {@code {Name+}} in the request URI ({@code AddShapes.isGreedy}). A URI
+     * pattern has at most one greedy label.
+     */
+    private void markGreedyLabel(OperationShape op, ShapeModel shapeModel) {
+        if (!httpBindingsHonored()) {
+            return;
+        }
+        String label = op.getTrait(HttpTrait.class)
+                         .flatMap(http -> http.getUri().getGreedyLabel())
+                         .map(Segment::getContent)
+                         .orElse(null);
+        if (label == null) {
+            return;
+        }
+        for (MemberModel member : shapeModel.getMembers()) {
+            if (label.equals(member.getC2jName()) && member.getHttp().isUri()) {
+                member.getHttp().setIsGreedy(true);
+            }
+        }
     }
 
     private EndpointDiscovery endpointDiscovery(OperationShape op) {

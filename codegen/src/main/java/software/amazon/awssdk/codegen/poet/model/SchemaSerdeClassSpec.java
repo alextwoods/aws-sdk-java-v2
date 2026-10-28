@@ -31,11 +31,13 @@ import com.squareup.javapoet.TypeSpec;
 import com.squareup.javapoet.TypeVariableName;
 import com.squareup.javapoet.WildcardTypeName;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import software.amazon.awssdk.codegen.model.intermediate.IntermediateModel;
 import software.amazon.awssdk.codegen.model.intermediate.MemberModel;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeModel;
+import software.amazon.awssdk.codegen.model.intermediate.ShapeType;
 import software.amazon.awssdk.codegen.poet.schema.SchemaSerdeModel;
 import software.amazon.awssdk.codegen.poet.schema.SchemaSerdeModel.Entry;
 import software.amazon.awssdk.codegen.poet.schema.SchemaSerdeModel.MemberBinding;
@@ -64,6 +66,7 @@ import software.amazon.smithy.model.shapes.Shape;
  */
 final class SchemaSerdeClassSpec {
     static final String SCHEMA_FIELD = "SCHEMA";
+    private static final String GREEDY_SDK_FIELDS = "GREEDY_SDK_FIELDS";
 
     private static final ClassName STRUCT_MEMBER_CONSUMER =
         SchemaRuntimeType.SHAPE_DESERIALIZER.nestedClass("StructMemberConsumer");
@@ -125,7 +128,36 @@ final class SchemaSerdeClassSpec {
                                 .initializer("$N.member($S)", SCHEMA_FIELD, member.memberName())
                                 .build());
         }
+        List<String> greedyLabels = greedyLabels();
+        if (!greedyLabels.isEmpty()) {
+            CodeBlock names = greedyLabels.stream().map(n -> CodeBlock.of("$S", n)).collect(CodeBlock.joining(", "));
+            fields.add(FieldSpec.builder(SchemaRuntimeType.SDK_FIELDS_FROM_SCHEMA, GREEDY_SDK_FIELDS, PRIVATE, STATIC,
+                                         FINAL)
+                                .addJavadoc("The request {@code sdkFields()} settings, with the members bound to a "
+                                            + "greedy URI label.\n")
+                                .initializer("$T.$N.toBuilder().greedyLabels($T.asList($L)).build()",
+                                             serde.sharedSerdeClass(), SharedSerdeSpec.REQUEST_SDK_FIELDS,
+                                             Arrays.class, names)
+                                .build());
+        }
         return fields;
+    }
+
+    /**
+     * The Smithy names of the request members that the operation's URI pattern binds to a greedy label
+     * ({@code {Name+}}). The legacy marshallers expand those only when their field location is {@code GREEDY_PATH}.
+     */
+    private List<String> greedyLabels() {
+        List<String> names = new ArrayList<>();
+        if (!serde.honorsHttpBindings() || shape.getShapeType() != ShapeType.Request) {
+            return names;
+        }
+        for (MemberBinding binding : entry.members()) {
+            if (binding.member() != null && binding.member().getHttp().isGreedy()) {
+                names.add(binding.memberName());
+            }
+        }
+        return names;
     }
 
     /**
@@ -248,8 +280,7 @@ final class SchemaSerdeClassSpec {
                          .addModifiers(PUBLIC)
                          .addAnnotation(Override.class)
                          .returns(ParameterizedTypeName.get(ClassName.get(List.class), sdkField))
-                         .addStatement("return $T.$N.fields($N)", serde.sharedSerdeClass(), sdkFieldsSettings(),
-                                       SCHEMA_FIELD)
+                         .addStatement("return $L.fields($N)", sdkFieldsSettings(), SCHEMA_FIELD)
                          .build();
     }
 
@@ -264,12 +295,18 @@ final class SchemaSerdeClassSpec {
                          .addAnnotation(Override.class)
                          .returns(ParameterizedTypeName.get(ClassName.get(Map.class), ClassName.get(String.class),
                                                             sdkField))
-                         .addStatement("return $T.$N.fieldsByName($N)", serde.sharedSerdeClass(), sdkFieldsSettings(),
-                                       SCHEMA_FIELD)
+                         .addStatement("return $L.fieldsByName($N)", sdkFieldsSettings(), SCHEMA_FIELD)
                          .build();
     }
 
-    private String sdkFieldsSettings() {
+    private CodeBlock sdkFieldsSettings() {
+        if (!greedyLabels().isEmpty()) {
+            return CodeBlock.of("$N", GREEDY_SDK_FIELDS);
+        }
+        return CodeBlock.of("$T.$N", serde.sharedSerdeClass(), sharedSdkFieldsSettings());
+    }
+
+    private String sharedSdkFieldsSettings() {
         if (!serde.honorsHttpBindings()) {
             return SharedSerdeSpec.SDK_FIELDS;
         }

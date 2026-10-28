@@ -165,6 +165,38 @@ class SdkFieldsFromSchemaTest {
     }
 
     @Test
+    void greedyLabels_getGreedyPathInRequestMode() {
+        Schema schema = Schema.structureBuilder(ShapeId.fromParts(NS, "GreedyInput"))
+                              .putMember("Bucket", PreludeSchemas.STRING, HttpLabelTrait.INSTANCE)
+                              .putMember("Key", PreludeSchemas.STRING, HttpLabelTrait.INSTANCE)
+                              .putMember("Plain", PreludeSchemas.STRING)
+                              .build();
+        SdkFieldsFromSchema greedy = XML_REQUEST.toBuilder().greedyLabels(Collections.singletonList("Key")).build();
+        List<SdkField<?>> fields = greedy.fields(schema);
+        assertThat(location(fields, "Key").location()).isEqualTo(MarshallLocation.GREEDY_PATH);
+        assertThat(location(fields, "Key").locationName()).isEqualTo("Key");
+        assertThat(location(fields, "Bucket").location()).isEqualTo(MarshallLocation.PATH);
+        assertThat(location(fields, "Plain").location()).isEqualTo(MarshallLocation.PAYLOAD);
+
+        // Response mode ignores labels, greedy or not.
+        SdkFieldsFromSchema response = SdkFieldsFromSchema.builder()
+                                                          .httpBindings(HttpBindingMode.RESPONSE)
+                                                          .greedyLabels(Collections.singletonList("Key"))
+                                                          .build();
+        assertThat(location(response.fields(schema), "Key").location()).isEqualTo(MarshallLocation.PAYLOAD);
+    }
+
+    @Test
+    void toBuilder_keepsSettings_andGreedyLabelsAreCompared() {
+        assertThat(XML_REQUEST.toBuilder().build()).isEqualTo(XML_REQUEST).hasSameHashCodeAs(XML_REQUEST);
+        SdkFieldsFromSchema greedy = XML_REQUEST.toBuilder().greedyLabels(Collections.singletonList("Key")).build();
+        assertThat(greedy).isNotEqualTo(XML_REQUEST);
+        assertThat(greedy).isEqualTo(XML_REQUEST.toBuilder().greedyLabels(Collections.singleton("Key")).build());
+        assertThat(location(greedy.fields(INPUT), "Plain").locationName()).isEqualTo("plainXml");
+        assertThat(field(greedy.fields(INPUT), "Plain").containsTrait(RequiredTrait.class)).isTrue();
+    }
+
+    @Test
     void responseSettings_applyResponseBindings() {
         SdkFieldsFromSchema response = SdkFieldsFromSchema.builder().httpBindings(HttpBindingMode.RESPONSE).build();
         List<SdkField<?>> fields = response.fields(INPUT);

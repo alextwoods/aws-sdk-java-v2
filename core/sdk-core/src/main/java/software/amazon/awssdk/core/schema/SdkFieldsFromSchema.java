@@ -16,11 +16,14 @@
 package software.amazon.awssdk.core.schema;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -91,15 +94,24 @@ public final class SdkFieldsFromSchema {
     private final WireNaming wireNames;
     private final HttpBindingMode httpBindings;
     private final boolean requiredTraits;
+    private final Set<String> greedyLabels;
 
     private SdkFieldsFromSchema(Builder builder) {
         this.wireNames = builder.wireNames;
         this.httpBindings = builder.httpBindings;
         this.requiredTraits = builder.requiredTraits;
+        this.greedyLabels = Collections.unmodifiableSet(new HashSet<>(builder.greedyLabels));
     }
 
     public static Builder builder() {
         return new Builder();
+    }
+
+    /**
+     * @return a builder with the settings of this instance
+     */
+    public Builder toBuilder() {
+        return new Builder(this);
     }
 
     /**
@@ -260,7 +272,8 @@ public final class SdkFieldsFromSchema {
                     } else if (member.getDirectTrait(TraitKey.HTTP_QUERY_PARAMS_TRAIT) != null) {
                         location = MarshallLocation.QUERY_PARAM;
                     } else if (member.getDirectTrait(TraitKey.HTTP_LABEL_TRAIT) != null) {
-                        location = MarshallLocation.PATH;
+                        location = greedyLabels.contains(member.memberName()) ? MarshallLocation.GREEDY_PATH
+                                                                              : MarshallLocation.PATH;
                     }
                 } else if (member.getDirectTrait(TraitKey.HTTP_RESPONSE_CODE_TRAIT) != null) {
                     location = MarshallLocation.STATUS_CODE;
@@ -417,14 +430,18 @@ public final class SdkFieldsFromSchema {
             return false;
         }
         SdkFieldsFromSchema that = (SdkFieldsFromSchema) o;
-        return wireNames == that.wireNames && httpBindings == that.httpBindings && requiredTraits == that.requiredTraits;
+        return wireNames == that.wireNames
+               && httpBindings == that.httpBindings
+               && requiredTraits == that.requiredTraits
+               && greedyLabels.equals(that.greedyLabels);
     }
 
     @Override
     public int hashCode() {
         int result = wireNames.hashCode();
         result = 31 * result + httpBindings.hashCode();
-        return 31 * result + Boolean.hashCode(requiredTraits);
+        result = 31 * result + Boolean.hashCode(requiredTraits);
+        return 31 * result + greedyLabels.hashCode();
     }
 
     /**
@@ -468,8 +485,16 @@ public final class SdkFieldsFromSchema {
         private WireNaming wireNames = WireNaming.MEMBER;
         private HttpBindingMode httpBindings = HttpBindingMode.NONE;
         private boolean requiredTraits;
+        private Set<String> greedyLabels = Collections.emptySet();
 
         private Builder() {
+        }
+
+        private Builder(SdkFieldsFromSchema settings) {
+            this.wireNames = settings.wireNames;
+            this.httpBindings = settings.httpBindings;
+            this.requiredTraits = settings.requiredTraits;
+            this.greedyLabels = settings.greedyLabels;
         }
 
         public Builder wireNames(WireNaming wireNames) {
@@ -488,6 +513,17 @@ public final class SdkFieldsFromSchema {
          */
         public Builder requiredTraits(boolean requiredTraits) {
             this.requiredTraits = requiredTraits;
+            return this;
+        }
+
+        /**
+         * @param greedyLabels the names of the {@code httpLabel} members that the operation's URI pattern binds to a
+         *     greedy label ({@code {Name+}}). Their fields get {@link MarshallLocation#GREEDY_PATH} instead of
+         *     {@link MarshallLocation#PATH}, so the legacy marshallers expand the label without escaping {@code /}.
+         *     Applies to {@link HttpBindingMode#REQUEST} only.
+         */
+        public Builder greedyLabels(Collection<String> greedyLabels) {
+            this.greedyLabels = new HashSet<>(Objects.requireNonNull(greedyLabels, "greedyLabels"));
             return this;
         }
 

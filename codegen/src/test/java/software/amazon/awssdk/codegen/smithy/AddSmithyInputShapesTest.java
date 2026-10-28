@@ -27,6 +27,7 @@ import software.amazon.awssdk.codegen.model.intermediate.ShapeMarshaller;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeModel;
 import software.amazon.awssdk.codegen.naming.DefaultSmithyNamingStrategy;
 import software.amazon.awssdk.codegen.naming.NamingStrategy;
+import software.amazon.awssdk.core.protocol.MarshallLocation;
 import software.amazon.smithy.model.Model;
 import software.amazon.smithy.model.shapes.ServiceShape;
 import software.amazon.smithy.model.validation.ValidatedResult;
@@ -99,6 +100,33 @@ class AddSmithyInputShapesTest {
 
         assertThat(marshaller.getLocationName()).isEqualTo("BodyOpRequest");
         assertThat(marshaller.getXmlNameSpaceUri()).isEqualTo("https://demo.amazonaws.com/doc/2024-01-01/");
+    }
+
+    @Test
+    void restProtocols_greedyLabelMember_isGreedy() {
+        String ops = "@http(method: \"PUT\", uri: \"/{Bucket}/{Key+}\")\n"
+                     + "operation BodyOp { input: BodyOpRequest }\n"
+                     + "structure BodyOpRequest {\n"
+                     + "    @required @httpLabel Bucket: String,\n"
+                     + "    @required @httpLabel Key: String,\n"
+                     + "    Comment: String\n"
+                     + "}\n"
+                     + "@http(method: \"GET\", uri: \"/zone/{ZoneId}\")\n"
+                     + "operation UriOnlyOp { input: UriOnlyOpRequest }\n"
+                     + "structure UriOnlyOpRequest { @required @httpLabel ZoneId: String }\n";
+        for (String[] protocol : new String[][] {{"restXml", "rest-xml"}, {"restJson1", "rest-json"}}) {
+            Model model = modelOf("use aws.protocols#" + protocol[0] + "\n", "@" + protocol[0] + "\n", ops);
+            Map<String, ShapeModel> inputs = inputs(model, protocol[1]);
+            ShapeModel request = inputs.get("BodyOpRequest");
+
+            assertThat(request.findMemberModelByC2jName("Key").getHttp().isGreedy()).isTrue();
+            assertThat(request.findMemberModelByC2jName("Key").getHttp().getMarshallLocation())
+                .isEqualTo(MarshallLocation.GREEDY_PATH);
+            assertThat(request.findMemberModelByC2jName("Bucket").getHttp().isGreedy()).isFalse();
+            assertThat(request.findMemberModelByC2jName("Comment").getHttp().isGreedy()).isFalse();
+            assertThat(inputs.get("UriOnlyOpRequest").findMemberModelByC2jName("ZoneId").getHttp().isGreedy())
+                .isFalse();
+        }
     }
 
     @Test

@@ -650,9 +650,7 @@ abstract class AddSmithyShapes {
         boolean flattened = member.hasTrait(XmlFlattenedTrait.class)
                             || targetShape.hasTrait(XmlFlattenedTrait.class);
 
-        // TODO(smithy-migration): isGreedy is left false. It applies only to @httpLabel members
-        // bound to a greedy URI segment ({member+}) and requires threading the operation's request
-        // URI into this per-member builder. Zero first-batch impact; needed for the S3 family.
+        // isGreedy depends on the operation's URI pattern, so AddSmithyInputShapes sets it on the request members.
         mapping.withLocation(location)
                .withPayload(isPayload)
                .withStreaming(streaming)
