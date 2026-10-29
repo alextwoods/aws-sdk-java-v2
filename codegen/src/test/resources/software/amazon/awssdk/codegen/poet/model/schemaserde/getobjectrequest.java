@@ -244,7 +244,8 @@ public final class GetObjectRequest extends GreedyRequest implements
         Builder overrideConfiguration(Consumer<AwsRequestOverrideConfiguration.Builder> builderConsumer);
     }
 
-    static final class BuilderImpl extends GreedyRequest.BuilderImpl implements ShapeDeserializer.StructMemberConsumer<BuilderImpl>, Builder, ShapeBuilder<GetObjectRequest> {
+    static final class BuilderImpl extends GreedyRequest.BuilderImpl implements ShapeDeserializer.StructMemberConsumer<Object>,
+            Builder, ShapeBuilder<GetObjectRequest> {
         String bucket;
 
         String key;
@@ -336,13 +337,13 @@ public final class GetObjectRequest extends GreedyRequest implements
         }
 
         @Override
-        public BuilderImpl deserialize(ShapeDeserializer deserializer) {
+        public ShapeBuilder<GetObjectRequest> deserialize(ShapeDeserializer deserializer) {
             deserializer.readStruct(SCHEMA, this, this);
             return this;
         }
 
         @Override
-        public BuilderImpl deserializeMember(ShapeDeserializer deserializer, Schema schema) {
+        public ShapeBuilder<GetObjectRequest> deserializeMember(ShapeDeserializer deserializer, Schema schema) {
             deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, this);
             return this;
         }
@@ -365,16 +366,16 @@ public final class GetObjectRequest extends GreedyRequest implements
         }
 
         @Override
-        public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
+        public void accept(Object state, Schema member, ShapeDeserializer deserializer) {
             switch (member.memberIndex()) {
             case 0:
-                builder.bucket = deserializer.readString(member);
+                this.bucket = deserializer.readString(member);
                 break;
             case 1:
-                builder.key = deserializer.readString(member);
+                this.key = deserializer.readString(member);
                 break;
             case 2:
-                builder.version = deserializer.readString(member);
+                this.version = deserializer.readString(member);
                 break;
             default:
                 break;

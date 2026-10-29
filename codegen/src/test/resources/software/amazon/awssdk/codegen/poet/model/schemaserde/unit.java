@@ -121,7 +121,7 @@ public final class Unit implements SdkPojo, Serializable, ToCopyableBuilder<Unit
     public interface Builder extends SdkPojo, CopyableBuilder<Builder, Unit> {
     }
 
-    static final class BuilderImpl implements ShapeDeserializer.StructMemberConsumer<BuilderImpl>, Builder, ShapeBuilder<Unit> {
+    static final class BuilderImpl implements ShapeDeserializer.StructMemberConsumer<Object>, Builder, ShapeBuilder<Unit> {
         private BuilderImpl() {
         }
 
@@ -149,13 +149,13 @@ public final class Unit implements SdkPojo, Serializable, ToCopyableBuilder<Unit
         }
 
         @Override
-        public BuilderImpl deserialize(ShapeDeserializer deserializer) {
+        public ShapeBuilder<Unit> deserialize(ShapeDeserializer deserializer) {
             deserializer.readStruct(SCHEMA, this, this);
             return this;
         }
 
         @Override
-        public BuilderImpl deserializeMember(ShapeDeserializer deserializer, Schema schema) {
+        public ShapeBuilder<Unit> deserializeMember(ShapeDeserializer deserializer, Schema schema) {
             deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, this);
             return this;
         }
@@ -166,7 +166,7 @@ public final class Unit implements SdkPojo, Serializable, ToCopyableBuilder<Unit
         }
 
         @Override
-        public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
+        public void accept(Object state, Schema member, ShapeDeserializer deserializer) {
         }
     }
 }

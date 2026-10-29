@@ -313,7 +313,7 @@ public final class Choice implements SdkPojo, Serializable, ToCopyableBuilder<Ch
         }
     }
 
-    static final class BuilderImpl implements ShapeDeserializer.StructMemberConsumer<BuilderImpl>, Builder, ShapeBuilder<Choice> {
+    static final class BuilderImpl implements ShapeDeserializer.StructMemberConsumer<Object>, Builder, ShapeBuilder<Choice> {
         String text;
 
         Integer number;
@@ -408,13 +408,13 @@ public final class Choice implements SdkPojo, Serializable, ToCopyableBuilder<Ch
         }
 
         @Override
-        public BuilderImpl deserialize(ShapeDeserializer deserializer) {
+        public ShapeBuilder<Choice> deserialize(ShapeDeserializer deserializer) {
             deserializer.readStruct(SCHEMA, this, this);
             return this;
         }
 
         @Override
-        public BuilderImpl deserializeMember(ShapeDeserializer deserializer, Schema schema) {
+        public ShapeBuilder<Choice> deserializeMember(ShapeDeserializer deserializer, Schema schema) {
             deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, this);
             return this;
         }
@@ -437,16 +437,16 @@ public final class Choice implements SdkPojo, Serializable, ToCopyableBuilder<Ch
         }
 
         @Override
-        public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
+        public void accept(Object state, Schema member, ShapeDeserializer deserializer) {
             switch (member.memberIndex()) {
             case 0:
-                builder.text(deserializer.readString(member));
+                this.text(deserializer.readString(member));
                 break;
             case 1:
-                builder.number(deserializer.readInteger(member));
+                this.number(deserializer.readInteger(member));
                 break;
             case 2:
-                builder.nothing(Unit.newShapeBuilder().deserializeMember(deserializer, member).build());
+                this.nothing(Unit.newShapeBuilder().deserializeMember(deserializer, member).build());
                 break;
             default:
                 break;

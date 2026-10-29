@@ -144,7 +144,7 @@ public final class ThingNotFoundException extends DemoException implements ToCop
     Builder numAttempts(Integer numAttempts);
   }
 
-  static final class BuilderImpl extends DemoException.BuilderImpl implements ShapeDeserializer.StructMemberConsumer<BuilderImpl>, Builder, ShapeBuilder<ThingNotFoundException> {
+  static final class BuilderImpl extends DemoException.BuilderImpl implements ShapeDeserializer.StructMemberConsumer<Object>, Builder, ShapeBuilder<ThingNotFoundException> {
     String reason;
 
     private BuilderImpl() {
@@ -231,13 +231,14 @@ public final class ThingNotFoundException extends DemoException implements ToCop
     }
 
     @Override
-    public BuilderImpl deserialize(ShapeDeserializer deserializer) {
+    public ShapeBuilder<ThingNotFoundException> deserialize(ShapeDeserializer deserializer) {
       deserializer.readStruct(SCHEMA, this, this);
       return this;
     }
 
     @Override
-    public BuilderImpl deserializeMember(ShapeDeserializer deserializer, Schema schema) {
+    public ShapeBuilder<ThingNotFoundException> deserializeMember(ShapeDeserializer deserializer,
+        Schema schema) {
       deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, this);
       return this;
     }
@@ -257,13 +258,13 @@ public final class ThingNotFoundException extends DemoException implements ToCop
     }
 
     @Override
-    public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
+    public void accept(Object state, Schema member, ShapeDeserializer deserializer) {
       switch (member.memberIndex()) {
         case 0:
-          builder.message(deserializer.readString(member));
+          this.message(deserializer.readString(member));
           break;
         case 1:
-          builder.reason = deserializer.readString(member);
+          this.reason = deserializer.readString(member);
           break;
         default:
           break;

@@ -74,7 +74,7 @@ final class SchemaSerdeClassSpec {
     private static final String SERIALIZER = "serializer";
     private static final String DESERIALIZER = "deserializer";
     private static final String MEMBER = "member";
-    private static final String BUILDER = "builder";
+    private static final String STATE = "state";
 
     private final Entry entry;
     private final SchemaSerdeModel serde;
@@ -346,7 +346,8 @@ final class SchemaSerdeClassSpec {
 
     /**
      * The builder methods: {@code sdkSchema}, {@code deserialize}, {@code deserializeMember} and
-     * {@code setMemberValue}.
+     * {@code setMemberValue}. {@code deserialize} and {@code deserializeMember} return {@code ShapeBuilder<X>}, the
+     * interface's own return type, so javac emits no covariant bridge methods for them.
      */
     List<MethodSpec> builderMethods() {
         List<MethodSpec> methods = new ArrayList<>();
@@ -354,7 +355,7 @@ final class SchemaSerdeClassSpec {
         methods.add(MethodSpec.methodBuilder("deserialize")
                               .addAnnotation(Override.class)
                               .addModifiers(PUBLIC)
-                              .returns(builderImpl)
+                              .returns(shapeBuilder())
                               .addParameter(SchemaRuntimeType.SHAPE_DESERIALIZER, DESERIALIZER)
                               .addStatement("$N.readStruct($N, this, this)", DESERIALIZER, SCHEMA_FIELD)
                               .addStatement("return this")
@@ -362,7 +363,7 @@ final class SchemaSerdeClassSpec {
         methods.add(MethodSpec.methodBuilder("deserializeMember")
                               .addAnnotation(Override.class)
                               .addModifiers(PUBLIC)
-                              .returns(builderImpl)
+                              .returns(shapeBuilder())
                               .addParameter(SchemaRuntimeType.SHAPE_DESERIALIZER, DESERIALIZER)
                               .addParameter(SchemaRuntimeType.SCHEMA, "schema")
                               .addStatement("$N.readStruct(schema.assertMemberTargetIs($N), this, this)", DESERIALIZER,
@@ -414,21 +415,22 @@ final class SchemaSerdeClassSpec {
 
     /**
      * The {@code StructMemberConsumer} interface the builder implements, so that it is the member consumer of its own
-     * {@code readStruct} calls.
+     * {@code readStruct} calls. Its state type is {@code Object}, the erasure of the interface's type variable, so
+     * javac emits no bridge method for {@code accept}.
      */
     TypeName structMemberConsumer() {
-        return ParameterizedTypeName.get(STRUCT_MEMBER_CONSUMER, builderImpl);
+        return ParameterizedTypeName.get(STRUCT_MEMBER_CONSUMER, ClassName.OBJECT);
     }
 
     /**
      * The builder's {@code StructMemberConsumer.accept}: sets the member a deserializer reads, selected by member index,
-     * on the builder it is given (always the builder itself).
+     * on this builder. The state is ignored: every {@code readStruct} call of the builder passes the builder itself.
      */
     MethodSpec builderAcceptMethod() {
         MethodSpec.Builder accept = MethodSpec.methodBuilder("accept")
                                               .addAnnotation(Override.class)
                                               .addModifiers(PUBLIC)
-                                              .addParameter(builderImpl, BUILDER)
+                                              .addParameter(Object.class, STATE)
                                               .addParameter(SchemaRuntimeType.SCHEMA, MEMBER)
                                               .addParameter(SchemaRuntimeType.SHAPE_DESERIALIZER, DESERIALIZER);
         if (!entry.members().isEmpty()) {
@@ -454,16 +456,16 @@ final class SchemaSerdeClassSpec {
         MemberModel member = binding.member();
         CodeBlock schema = CodeBlock.of("$N", MEMBER);
         if (member == null) {
-            return CodeBlock.of("$N.message($N.readString($L))", BUILDER, DESERIALIZER, schema);
+            return CodeBlock.of("this.message($N.readString($L))", DESERIALIZER, schema);
         }
         ValueKind kind = ValueKind.of(member);
         CodeBlock value = kind.read(DESERIALIZER, schema,
                                     kind == ValueKind.STRUCTURE ? typeProvider.fieldType(member) : null,
                                     sharedSerde.readerOf(kind, member));
         if (shape.isUnion()) {
-            return CodeBlock.of("$N.$N($L)", BUILDER, member.getFluentSetterMethodName(), value);
+            return CodeBlock.of("this.$N($L)", member.getFluentSetterMethodName(), value);
         }
-        return CodeBlock.of("$N.$N = $L", BUILDER, member.getVariable().getVariableName(), value);
+        return CodeBlock.of("this.$N = $L", member.getVariable().getVariableName(), value);
     }
 
     private static AnnotationSpec unchecked() {

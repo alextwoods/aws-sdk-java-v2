@@ -265,7 +265,7 @@ public final class PutDocRequest extends DocsRequest implements ToCopyableBuilde
         Consumer<AwsRequestOverrideConfiguration.Builder> builderConsumer);
   }
 
-  static final class BuilderImpl extends DocsRequest.BuilderImpl implements ShapeDeserializer.StructMemberConsumer<BuilderImpl>, Builder, ShapeBuilder<PutDocRequest> {
+  static final class BuilderImpl extends DocsRequest.BuilderImpl implements ShapeDeserializer.StructMemberConsumer<Object>, Builder, ShapeBuilder<PutDocRequest> {
     Document doc;
 
     List<Document> docs = DefaultSdkAutoConstructList.getInstance();
@@ -363,13 +363,14 @@ public final class PutDocRequest extends DocsRequest implements ToCopyableBuilde
     }
 
     @Override
-    public BuilderImpl deserialize(ShapeDeserializer deserializer) {
+    public ShapeBuilder<PutDocRequest> deserialize(ShapeDeserializer deserializer) {
       deserializer.readStruct(SCHEMA, this, this);
       return this;
     }
 
     @Override
-    public BuilderImpl deserializeMember(ShapeDeserializer deserializer, Schema schema) {
+    public ShapeBuilder<PutDocRequest> deserializeMember(ShapeDeserializer deserializer,
+        Schema schema) {
       deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, this);
       return this;
     }
@@ -393,16 +394,16 @@ public final class PutDocRequest extends DocsRequest implements ToCopyableBuilde
     }
 
     @Override
-    public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
+    public void accept(Object state, Schema member, ShapeDeserializer deserializer) {
       switch (member.memberIndex()) {
         case 0:
-          builder.doc = SchemaSerdeSupport.unwrapLegacy(deserializer.readDocument());
+          this.doc = SchemaSerdeSupport.unwrapLegacy(deserializer.readDocument());
           break;
         case 1:
-          builder.docs = DocsSharedSerde.DocumentListSerde.read(member, deserializer);
+          this.docs = DocsSharedSerde.DocumentListSerde.read(member, deserializer);
           break;
         case 2:
-          builder.docMap = DocsSharedSerde.DocumentMapSerde.read(member, deserializer);
+          this.docMap = DocsSharedSerde.DocumentMapSerde.read(member, deserializer);
           break;
         default:
           break;

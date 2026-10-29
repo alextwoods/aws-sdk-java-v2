@@ -277,7 +277,7 @@ public final class EchoRequest extends SharedRequest implements ToCopyableBuilde
         Consumer<AwsRequestOverrideConfiguration.Builder> builderConsumer);
   }
 
-  static final class BuilderImpl extends SharedRequest.BuilderImpl implements ShapeDeserializer.StructMemberConsumer<BuilderImpl>, Builder, ShapeBuilder<EchoRequest> {
+  static final class BuilderImpl extends SharedRequest.BuilderImpl implements ShapeDeserializer.StructMemberConsumer<Object>, Builder, ShapeBuilder<EchoRequest> {
     String name;
 
     Thing thing;
@@ -381,13 +381,14 @@ public final class EchoRequest extends SharedRequest implements ToCopyableBuilde
     }
 
     @Override
-    public BuilderImpl deserialize(ShapeDeserializer deserializer) {
+    public ShapeBuilder<EchoRequest> deserialize(ShapeDeserializer deserializer) {
       deserializer.readStruct(SCHEMA, this, this);
       return this;
     }
 
     @Override
-    public BuilderImpl deserializeMember(ShapeDeserializer deserializer, Schema schema) {
+    public ShapeBuilder<EchoRequest> deserializeMember(ShapeDeserializer deserializer,
+        Schema schema) {
       deserializer.readStruct(schema.assertMemberTargetIs(SCHEMA), this, this);
       return this;
     }
@@ -411,16 +412,16 @@ public final class EchoRequest extends SharedRequest implements ToCopyableBuilde
     }
 
     @Override
-    public void accept(BuilderImpl builder, Schema member, ShapeDeserializer deserializer) {
+    public void accept(Object state, Schema member, ShapeDeserializer deserializer) {
       switch (member.memberIndex()) {
         case 0:
-          builder.name = deserializer.readString(member);
+          this.name = deserializer.readString(member);
           break;
         case 1:
-          builder.thing = Thing.newShapeBuilder().deserializeMember(deserializer, member).build();
+          this.thing = Thing.newShapeBuilder().deserializeMember(deserializer, member).build();
           break;
         case 2:
-          builder.things = SharedSharedSerde.ThingListSerde.read(member, deserializer);
+          this.things = SharedSharedSerde.ThingListSerde.read(member, deserializer);
           break;
         default:
           break;
