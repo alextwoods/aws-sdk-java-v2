@@ -46,17 +46,17 @@ public final class PutDocRequest extends DocsRequest implements ToCopyableBuilde
     .shapeClass(PutDocRequest.class)
     .build();
 
-  private static final Schema M_DOC = SCHEMA.member("Doc");
+  static final Schema M_DOC = SCHEMA.member("Doc");
 
-  private static final Schema M_DOCS = SCHEMA.member("Docs");
+  static final Schema M_DOCS = SCHEMA.member("Docs");
 
-  private static final Schema M_DOC_MAP = SCHEMA.member("DocMap");
+  static final Schema M_DOC_MAP = SCHEMA.member("DocMap");
 
-  private final Document doc;
+  final Document doc;
 
-  private final List<Document> docs;
+  final List<Document> docs;
 
-  private final Map<String, Document> docMap;
+  final Map<String, Document> docMap;
 
   private PutDocRequest(BuilderImpl builder) {
     super(builder);

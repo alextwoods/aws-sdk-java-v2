@@ -119,7 +119,9 @@ public class AwsServiceModel implements ClassSpec {
         if (shapeModel.isEventStream()) {
             return eventStreamInterfaceSpec();
         }
-        List<FieldSpec> fields = shapeModelSpec.fields();
+        // Schema serde classes keep their instance fields package-private, so that the builder's copy constructor reads
+        // them without synthetic accessors.
+        List<FieldSpec> fields = schemaSerde != null ? shapeModelSpec.fields(Modifier.FINAL) : shapeModelSpec.fields();
 
         TypeSpec.Builder specBuilder = TypeSpec.classBuilder(className())
                                                .addModifiers(PUBLIC)

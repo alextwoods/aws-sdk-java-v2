@@ -59,41 +59,41 @@ public final class GetThingRequest extends DemoRequest implements ToCopyableBuil
     .shapeClass(GetThingRequest.class)
     .build();
 
-  private static final Schema M_ID = SCHEMA.member("Id");
+  static final Schema M_ID = SCHEMA.member("Id");
 
-  private static final Schema M_TOKEN = SCHEMA.member("Token");
+  static final Schema M_TOKEN = SCHEMA.member("Token");
 
-  private static final Schema M_VERSION = SCHEMA.member("Version");
+  static final Schema M_VERSION = SCHEMA.member("Version");
 
-  private static final Schema M_TAGS = SCHEMA.member("Tags");
+  static final Schema M_TAGS = SCHEMA.member("Tags");
 
-  private static final Schema M_NAMES = SCHEMA.member("Names");
+  static final Schema M_NAMES = SCHEMA.member("Names");
 
-  private static final Schema M_COLOR = SCHEMA.member("Color");
+  static final Schema M_COLOR = SCHEMA.member("Color");
 
-  private static final Schema M_WHEN = SCHEMA.member("When");
+  static final Schema M_WHEN = SCHEMA.member("When");
 
-  private static final Schema M_DATA = SCHEMA.member("Data");
+  static final Schema M_DATA = SCHEMA.member("Data");
 
-  private static final Schema M_NESTED = SCHEMA.member("Nested");
+  static final Schema M_NESTED = SCHEMA.member("Nested");
 
-  private final String id;
+  final String id;
 
-  private final String token;
+  final String token;
 
-  private final Integer version;
+  final Integer version;
 
-  private final Map<String, List<String>> tags;
+  final Map<String, List<String>> tags;
 
-  private final List<String> names;
+  final List<String> names;
 
-  private final String color;
+  final String color;
 
-  private final Instant when;
+  final Instant when;
 
-  private final SdkBytes data;
+  final SdkBytes data;
 
-  private final Thing nested;
+  final Thing nested;
 
   private GetThingRequest(BuilderImpl builder) {
     super(builder);

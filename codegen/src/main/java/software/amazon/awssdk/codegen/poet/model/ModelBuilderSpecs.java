@@ -243,7 +243,9 @@ class ModelBuilderSpecs {
 
         if (shapeModel.isUnion()) {
             ClassName unionType = shapeModelSpec.className().nestedClass("Type");
-            fields.add(FieldSpec.builder(unionType, "type", PRIVATE)
+            // Package-private in schema serde builders: the class constructor reads it.
+            Modifier[] typeModifiers = schemaSerde != null ? new Modifier[0] : new Modifier[] {PRIVATE};
+            fields.add(FieldSpec.builder(unionType, "type", typeModifiers)
                                 .initializer("$T.UNKNOWN_TO_SDK_VERSION", unionType)
                                 .build());
             fields.add(FieldSpec.builder(ParameterizedTypeName.get(ClassName.get(Set.class), unionType), "setTypes", PRIVATE)

@@ -16,7 +16,6 @@
 package software.amazon.awssdk.codegen.poet.model;
 
 import static javax.lang.model.element.Modifier.FINAL;
-import static javax.lang.model.element.Modifier.PRIVATE;
 import static javax.lang.model.element.Modifier.PUBLIC;
 import static javax.lang.model.element.Modifier.STATIC;
 
@@ -117,7 +116,8 @@ final class SchemaSerdeClassSpec {
 
     /**
      * The {@code SCHEMA} constant, the schema fields the class hosts under the shape-local schema layout, and the member
-     * schema constants.
+     * schema constants. The member constants (and {@code GREEDY_SDK_FIELDS}) are package-private, so that the builder
+     * reads them without synthetic {@code access$NNN} accessors.
      */
     List<FieldSpec> staticFields() {
         List<FieldSpec> fields = new ArrayList<>();
@@ -127,15 +127,14 @@ final class SchemaSerdeClassSpec {
                             .build());
         fields.addAll(serde.hostedFields(className));
         for (MemberBinding member : entry.members()) {
-            fields.add(FieldSpec.builder(SchemaRuntimeType.SCHEMA, member.constantName(), PRIVATE, STATIC, FINAL)
+            fields.add(FieldSpec.builder(SchemaRuntimeType.SCHEMA, member.constantName(), STATIC, FINAL)
                                 .initializer("$N.member($S)", SCHEMA_FIELD, member.memberName())
                                 .build());
         }
         List<String> greedyLabels = greedyLabels();
         if (!greedyLabels.isEmpty()) {
             CodeBlock names = greedyLabels.stream().map(n -> CodeBlock.of("$S", n)).collect(CodeBlock.joining(", "));
-            fields.add(FieldSpec.builder(SchemaRuntimeType.SDK_FIELDS_FROM_SCHEMA, GREEDY_SDK_FIELDS, PRIVATE, STATIC,
-                                         FINAL)
+            fields.add(FieldSpec.builder(SchemaRuntimeType.SDK_FIELDS_FROM_SCHEMA, GREEDY_SDK_FIELDS, STATIC, FINAL)
                                 .addJavadoc("The request {@code sdkFields()} settings, with the members bound to a "
                                             + "greedy URI label.\n")
                                 .initializer("$T.$N.toBuilder().greedyLabels($T.asList($L)).build()",

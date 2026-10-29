@@ -38,19 +38,19 @@ public final class Choice implements SdkPojo, Serializable, ToCopyableBuilder<Ch
             .putMember("Text", PreludeSchemas.STRING).putMember("Number", PreludeSchemas.INTEGER)
             .putMember("Nothing", Unit.SCHEMA).builderSupplier(Choice::newShapeBuilder).shapeClass(Choice.class).build();
 
-    private static final Schema M_TEXT = SCHEMA.member("Text");
+    static final Schema M_TEXT = SCHEMA.member("Text");
 
-    private static final Schema M_NUMBER = SCHEMA.member("Number");
+    static final Schema M_NUMBER = SCHEMA.member("Number");
 
-    private static final Schema M_NOTHING = SCHEMA.member("Nothing");
+    static final Schema M_NOTHING = SCHEMA.member("Nothing");
 
     private static final long serialVersionUID = 1L;
 
-    private final String text;
+    final String text;
 
-    private final Integer number;
+    final Integer number;
 
-    private final Unit nothing;
+    final Unit nothing;
 
     private final Type type;
 
@@ -320,7 +320,7 @@ public final class Choice implements SdkPojo, Serializable, ToCopyableBuilder<Ch
 
         Unit nothing;
 
-        private Type type = Type.UNKNOWN_TO_SDK_VERSION;
+        Type type = Type.UNKNOWN_TO_SDK_VERSION;
 
         private Set<Type> setTypes = EnumSet.noneOf(Type.class);
 

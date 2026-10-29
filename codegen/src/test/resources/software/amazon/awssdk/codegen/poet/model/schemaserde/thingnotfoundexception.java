@@ -35,13 +35,13 @@ public final class ThingNotFoundException extends DemoException implements ToCop
     .shapeClass(ThingNotFoundException.class)
     .build();
 
-  private static final Schema M_MESSAGE = SCHEMA.member("message");
+  static final Schema M_MESSAGE = SCHEMA.member("message");
 
-  private static final Schema M_REASON = SCHEMA.member("Reason");
+  static final Schema M_REASON = SCHEMA.member("Reason");
 
   private static final long serialVersionUID = 1L;
 
-  private final String reason;
+  final String reason;
 
   private ThingNotFoundException(BuilderImpl builder) {
     super(builder);

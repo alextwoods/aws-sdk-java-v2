@@ -45,17 +45,17 @@ public final class EchoRequest extends SharedRequest implements ToCopyableBuilde
     .shapeClass(EchoRequest.class)
     .build();
 
-  private static final Schema M_NAME = SCHEMA.member("Name");
+  static final Schema M_NAME = SCHEMA.member("Name");
 
-  private static final Schema M_THING = SCHEMA.member("Thing");
+  static final Schema M_THING = SCHEMA.member("Thing");
 
-  private static final Schema M_THINGS = SCHEMA.member("Things");
+  static final Schema M_THINGS = SCHEMA.member("Things");
 
-  private final String name;
+  final String name;
 
-  private final Thing thing;
+  final Thing thing;
 
-  private final List<Thing> things;
+  final List<Thing> things;
 
   private EchoRequest(BuilderImpl builder) {
     super(builder);

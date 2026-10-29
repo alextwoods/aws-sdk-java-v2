@@ -42,23 +42,23 @@ public final class GetObjectRequest extends GreedyRequest implements
             .putMember("Version", PreludeSchemas.STRING, new HttpQueryTrait("v"))
             .builderSupplier(GetObjectRequest::newShapeBuilder).shapeClass(GetObjectRequest.class).build();
 
-    private static final Schema M_BUCKET = SCHEMA.member("Bucket");
+    static final Schema M_BUCKET = SCHEMA.member("Bucket");
 
-    private static final Schema M_KEY = SCHEMA.member("Key");
+    static final Schema M_KEY = SCHEMA.member("Key");
 
-    private static final Schema M_VERSION = SCHEMA.member("Version");
+    static final Schema M_VERSION = SCHEMA.member("Version");
 
     /**
      * The request {@code sdkFields()} settings, with the members bound to a greedy URI label.
      */
-    private static final SdkFieldsFromSchema GREEDY_SDK_FIELDS = GreedySharedSerde.REQUEST_SDK_FIELDS.toBuilder()
+    static final SdkFieldsFromSchema GREEDY_SDK_FIELDS = GreedySharedSerde.REQUEST_SDK_FIELDS.toBuilder()
             .greedyLabels(Arrays.asList("Key")).build();
 
-    private final String bucket;
+    final String bucket;
 
-    private final String key;
+    final String key;
 
-    private final String version;
+    final String version;
 
     private GetObjectRequest(BuilderImpl builder) {
         super(builder);

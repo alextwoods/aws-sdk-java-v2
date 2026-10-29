@@ -127,7 +127,7 @@ class SchemaLayoutTest {
         assertThat(box).contains("static final Schema M_ITEMS_SCHEMA_2 = Schema.listBuilder(")
                        .contains("static final Schema M_ITEMS_SCHEMA = Schema.listBuilder(")
                        .contains("static final Schema SCHEMA_SCHEMA = Schema.listBuilder(")
-                       .contains("private static final Schema M_ITEMS = SCHEMA.member(\"Items\");");
+                       .contains("static final Schema M_ITEMS = SCHEMA.member(\"Items\");");
         String request = source(ModelPackageCompiler.modelClass(collision, variant, "PutBoxRequest"));
         assertThat(request).contains(".putMember(\"Items\", Box.M_ITEMS_SCHEMA_2)")
                            .contains(".putMember(\"Copies\", Box.M_ITEMS_SCHEMA)")

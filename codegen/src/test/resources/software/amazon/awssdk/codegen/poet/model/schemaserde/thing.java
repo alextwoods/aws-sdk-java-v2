@@ -36,27 +36,27 @@ public final class Thing implements SdkPojo, Serializable, ToCopyableBuilder<Thi
    */
   public static final Schema SCHEMA = DemoSchemaHolders.Scc0.THING;
 
-  private static final Schema M_NAME = SCHEMA.member("Name");
+  static final Schema M_NAME = SCHEMA.member("Name");
 
-  private static final Schema M_SECRET = SCHEMA.member("Secret");
+  static final Schema M_SECRET = SCHEMA.member("Secret");
 
-  private static final Schema M_COUNT = SCHEMA.member("Count");
+  static final Schema M_COUNT = SCHEMA.member("Count");
 
-  private static final Schema M_ENABLED = SCHEMA.member("Enabled");
+  static final Schema M_ENABLED = SCHEMA.member("Enabled");
 
-  private static final Schema M_CHILDREN = SCHEMA.member("Children");
+  static final Schema M_CHILDREN = SCHEMA.member("Children");
 
   private static final long serialVersionUID = 1L;
 
-  private final String name;
+  final String name;
 
-  private final String secret;
+  final String secret;
 
-  private final Long count;
+  final Long count;
 
-  private final Boolean enabled;
+  final Boolean enabled;
 
-  private final List<Thing> children;
+  final List<Thing> children;
 
   private Thing(BuilderImpl builder) {
     this.name = builder.name;
