@@ -830,9 +830,9 @@ Phase 1 generates Schemas only; generated model classes are otherwise unchanged.
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 15. Phase 9: Client configuration ergonomics
-  - [ ] 15.1 Decide the protocol-selection API (OD-21)
-    - Choose between a shared `aws-core` constant type (`AwsProtocol`) and a per-service generated enum (`<Svc>Protocol`). Choose the method name or shape that keeps an existing `protocol(null)` call compiling (design A.11, "Selecting a protocol by constant"). Then record the decision in design.md (A.11 and D.15) and in porting-deviations.md.
-    - Measure the size cost of the per-service enum on the 7 services before deciding.
+  - [ ] 15.1 Finish the protocol-selection API design (OD-21: per-service generated enum, decided by the user)
+    - Pick the builder method's name or shape. `protocol(<Svc>Protocol)` as an overload makes `protocol(null)` ambiguous for new code. `protocol(ClientProtocol)` isn't in the Baseline_Build, so no released caller breaks. Record the choice and the reason in design.md (A.11) and porting-deviations.md.
+    - Record the enum's size cost on the 7 services in the size report.
     - _Requirements: 12.8, 12.9, 12.10, 16.1, 16.3_
   - [ ] 15.2 Generate protocol selection by constant in the client builders
     - The builder creates the Client_Protocol from the selected constant with the generated `protocolSettings()` and the service-schema trait, exactly as it creates the default, and stores it in `SdkClientOption.CLIENT_PROTOCOL`.
