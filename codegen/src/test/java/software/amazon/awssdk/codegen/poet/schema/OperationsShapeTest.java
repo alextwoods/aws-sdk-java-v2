@@ -17,6 +17,7 @@ package software.amazon.awssdk.codegen.poet.schema;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 
 import com.squareup.javapoet.JavaFile;
 import java.io.File;
@@ -188,6 +189,61 @@ class OperationsShapeTest {
             .isEqualTo("test.ops.model.OpsOperations.GET_ITEM");
         assertThat(generate(OperationsShape.ACCESSORS).operations().operationReference(getItem).toString())
             .isEqualTo("test.ops.model.OpsOperations.getItem()");
+    }
+
+    /**
+     * An accessor whose name would be a Java keyword or hide a no-argument {@code Object} method takes the suffix
+     * {@code Operation}; {@code equals()} keeps its name because it only overloads {@code equals(Object)}.
+     */
+    @Test
+    void accessors_avoidKeywordsAndObjectMethods() throws Exception {
+        String[] operations = {"Clone", "Equals", "Finalize", "GetClass", "HashCode", "New", "Notify", "NotifyAll",
+                               "ToString", "Wait"};
+        StringBuilder smithy = new StringBuilder("$version: \"2.0\"\nnamespace names.test\n")
+            .append("@aws.api#service(sdkId: \"Names\")\n@aws.protocols#awsJson1_0\n")
+            .append("service NamesService {\n    version: \"2024-01-01\"\n    operations: [")
+            .append(String.join(", ", operations)).append("]\n}\n");
+        for (String operation : operations) {
+            smithy.append("operation ").append(operation).append(" {}\n");
+        }
+        Model model = Model.assembler()
+                           .discoverModels(Model.class.getClassLoader())
+                           .addUnparsedModel("names.smithy", smithy.toString())
+                           .assemble()
+                           .unwrap();
+        ServiceShape service = model.expectShape(ShapeId.from("names.test#NamesService"), ServiceShape.class);
+        SchemaCodegen codegen =
+            SchemaCodegen.builder()
+                         .model(model)
+                         .service(service)
+                         .policy(TraitInclusionPolicy.forService(model, service, TraitInclusionConfig.empty()))
+                         .initializers(TraitInitializers.of(Collections.emptyList()))
+                         .modelPackage("test.names.model")
+                         .internalPackage("test.names.internal")
+                         .serviceName("Names")
+                         .errorShapeOwner(id -> id)
+                         .build();
+
+        Map<String, String> accessors = new LinkedHashMap<>();
+        for (ShapeId id : operationIds(codegen)) {
+            String reference = codegen.operations().operationReference(id).toString();
+            accessors.put(id.getName(), reference.substring(reference.lastIndexOf('.') + 1));
+        }
+        assertThat(accessors).containsExactly(entry("Clone", "cloneOperation()"),
+                                              entry("Equals", "equals()"),
+                                              entry("Finalize", "finalizeOperation()"),
+                                              entry("GetClass", "getClassOperation()"),
+                                              entry("HashCode", "hashCodeOperation()"),
+                                              entry("New", "newOperation()"),
+                                              entry("Notify", "notifyOperation()"),
+                                              entry("NotifyAll", "notifyAllOperation()"),
+                                              entry("ToString", "toStringOperation()"),
+                                              entry("Wait", "waitOperation()"));
+        try (URLClassLoader loader = RuntimeCompiler.classLoader(compile(codegen))) {
+            for (ShapeId id : operationIds(codegen)) {
+                assertThat(operation(codegen, id, loader).name()).isEqualTo(id.getName());
+            }
+        }
     }
 
     @Test

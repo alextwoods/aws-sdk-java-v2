@@ -23,6 +23,7 @@ import com.squareup.javapoet.ParameterizedTypeName;
 import com.squareup.javapoet.TypeName;
 import com.squareup.javapoet.TypeSpec;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -91,7 +92,9 @@ import software.amazon.smithy.model.shapes.ShapeId;
  *     <li>{@link OperationsShape#ACCESSORS}: one {@code public static} accessor method per operation,
  *     {@code getQueueUrl()}, that builds the operation once, under the class lock, with eager input and output schemas
  *     (the request and response classes are already initialized when the client calls it), and caches it in a
- *     {@code private static volatile} field. The shared statics (namespace, error IDs, auth IDs) are package-private,
+ *     {@code private static volatile} field. An operation whose accessor name is a Java keyword or a no-argument
+ *     {@code Object} method takes the suffix {@code Operation} ({@code newOperation()}, {@code toStringOperation()}).
+ *     The shared statics (namespace, error IDs, auth IDs) are package-private,
  *     and each accessor creates its own operation schema ({@link ServiceSchemasGenerator#operationSchema}), so
  *     initializing the class creates no operation.</li>
  * </ul>
@@ -99,6 +102,12 @@ import software.amazon.smithy.model.shapes.ShapeId;
 @SdkInternalApi
 public final class OperationsClassSpec {
     private static final ClassName SERIALIZABLE_STRUCT = SchemaRuntimeType.SERIALIZABLE_STRUCT;
+    /**
+     * The no-argument instance methods of {@code Object}. A static accessor with one of these names would hide an
+     * instance method, which does not compile.
+     */
+    private static final Set<String> OBJECT_METHODS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+        "clone", "finalize", "getClass", "hashCode", "notify", "notifyAll", "toString", "wait")));
 
     private final Model model;
     private final ServiceShape service;
@@ -163,7 +172,7 @@ public final class OperationsClassSpec {
             methods.reserve(ErrorRegistrySpec.FIELD);
             for (ShapeId operation : serviceSchemas.operationFields().keySet()) {
                 String name = Character.toLowerCase(operation.getName().charAt(0)) + operation.getName().substring(1);
-                if (!SourceVersion.isName(name)) {
+                if (!SourceVersion.isName(name) || OBJECT_METHODS.contains(name)) {
                     name = name + "Operation";
                 }
                 accessors.put(operation, methods.allocate(name));
