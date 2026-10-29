@@ -41,6 +41,23 @@ mvn ... -Daws.codegen.schemaLayout=partitions -Daws.codegen.operationsShape=cons
 All four combinations generate, but only P-A and HL-D have been measured. Types-only generation
 (`s3-event-notifications`) always uses the partitions layout.
 
+The rollback covers generated code only. Hand-written code calls the default accessors
+(`DynamoDbOperations.getItem()`), which `constants` does not generate: the seven services'
+`*NewPathTest` classes, `client-mock-plugin`'s `ResponseGeneratorRoundTripTest`, and
+`sdk-standard-benchmarks`' main code (`SerdeBenchmarkProtocols`, `SchemaSerdeProtocol`,
+`SchemaExtensionBenchmark`). With `-Daws.codegen.operationsShape=constants`, build with
+`-Dmaven.test.skip=true` and leave `sdk-standard-benchmarks` out:
+
+```bash
+mvn ... install -P quick -Dmaven.test.skip=true \
+    -Daws.codegen.schemaLayout=partitions -Daws.codegen.operationsShape=constants \
+    -pl :sqs,:secretsmanager,:account,:route53,:sns,:cloudwatch,:dynamodb,:client-mock-plugin
+```
+
+Using the rollback for more than that means moving those callers back to the constants
+(`DynamoDbOperations.GET_ITEM`). The layout switch alone (`-Daws.codegen.schemaLayout=partitions`)
+has no such limit, because no hand-written code references holders or hosted fields.
+
 ## Non-prototype services cannot regenerate here until phase 6
 
 Schema codegen makes the IntermediateModel Smithy-only and removes the legacy marshaller
