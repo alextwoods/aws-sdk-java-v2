@@ -20,6 +20,9 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Proxy;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -38,10 +41,12 @@ import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.schema.Schema;
 import software.amazon.awssdk.schema.ShapeId;
 import software.amazon.awssdk.schema.traits.AwsJson1_0Trait;
+import software.amazon.awssdk.schema.traits.AwsQueryTrait;
 import software.amazon.awssdk.schema.traits.Rpcv2CborTrait;
 
 /**
- * Runtime protocol selection support for generated builders (task 3.23, Requirements 12.3, 12.5, 13.3).
+ * Runtime protocol selection support for generated builders (tasks 3.23 and 15.2, Requirements 12.3, 12.5, 12.9,
+ * 12.10, 13.3).
  */
 class ClientProtocolSupportTest {
     private static final ShapeId SERVICE_ID = ShapeId.fromParts("demo", "DemoService");
@@ -90,6 +95,66 @@ class ClientProtocolSupportTest {
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("null protocol")
             .hasMessageContaining("demo#DemoService");
+    }
+
+    @Test
+    void createDeclaredProtocol_withADeclaredProtocol_createsItLikeCreateProtocol() {
+        RecordingFactory factory = new RecordingFactory();
+        ProtocolSettings settings = ProtocolSettings.builder().serviceSchema(SERVICE).build();
+
+        ClientProtocol<?, ?> protocol = ClientProtocolSupport.createDeclaredProtocol(
+            factory, Arrays.asList(AwsJson1_0Trait.ID, Rpcv2CborTrait.ID), settings);
+
+        assertThat(protocol).isSameAs(factory.created);
+        assertThat(factory.trait.get()).isSameAs(CBOR_TRAIT);
+        assertThat(factory.settings.get()).isSameAs(settings);
+    }
+
+    @Test
+    void createDeclaredProtocol_withAnUndeclaredProtocol_namesTheProtocolTheServiceAndTheDeclaredProtocols() {
+        RecordingFactory factory = new RecordingFactory();
+        ProtocolSettings settings = ProtocolSettings.builder().serviceSchema(SERVICE).build();
+
+        assertThatThrownBy(() -> ClientProtocolSupport.createDeclaredProtocol(
+            factory, Arrays.asList(AwsJson1_0Trait.ID, AwsQueryTrait.ID), settings))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Protocol smithy.protocols#rpcv2Cbor is not declared by service demo#DemoService. "
+                        + "The service declares [aws.protocols#awsJson1_0, aws.protocols#awsQuery].");
+        assertThat(factory.settings.get()).as("the factory is not called").isNull();
+    }
+
+    @Test
+    void createDeclaredProtocol_rejectsNullArguments() {
+        RecordingFactory factory = new RecordingFactory();
+        List<ShapeId> declared = Collections.singletonList(Rpcv2CborTrait.ID);
+        ProtocolSettings settings = ProtocolSettings.builder().serviceSchema(SERVICE).build();
+
+        assertThatThrownBy(() -> ClientProtocolSupport.createDeclaredProtocol(null, declared, settings))
+            .isInstanceOf(NullPointerException.class).hasMessageContaining("factory");
+        assertThatThrownBy(() -> ClientProtocolSupport.createDeclaredProtocol(factory, null, settings))
+            .isInstanceOf(NullPointerException.class).hasMessageContaining("declaredProtocols");
+        assertThatThrownBy(() -> ClientProtocolSupport.createDeclaredProtocol(factory, declared, null))
+            .isInstanceOf(NullPointerException.class).hasMessageContaining("settings");
+    }
+
+    @Test
+    void validateSingleProtocolSelection_withBoth_namesBothSettings() {
+        assertThatThrownBy(() -> ClientProtocolSupport.validateSingleProtocolSelection(
+            DemoProtocol.AWS_JSON_1_0, protocol(HttpMessageExchange.INSTANCE)))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("The client builder sets both serviceProtocol(DemoProtocol.AWS_JSON_1_0) and "
+                        + "protocol(TestProtocol). Set only one of them.");
+    }
+
+    @Test
+    void validateSingleProtocolSelection_withOneOrNone_passes() {
+        assertThatCode(() -> ClientProtocolSupport.validateSingleProtocolSelection(DemoProtocol.AWS_JSON_1_0, null))
+            .doesNotThrowAnyException();
+        assertThatCode(() -> ClientProtocolSupport.validateSingleProtocolSelection(
+            null, protocol(HttpMessageExchange.INSTANCE)))
+            .doesNotThrowAnyException();
+        assertThatCode(() -> ClientProtocolSupport.validateSingleProtocolSelection(null, null))
+            .doesNotThrowAnyException();
     }
 
     @Test
@@ -182,6 +247,13 @@ class ClientProtocolSupportTest {
                         throw new UnsupportedOperationException(method.getName());
                 }
             });
+    }
+
+    /**
+     * Stands in for a generated {@code <Svc>Protocol} enum.
+     */
+    private enum DemoProtocol {
+        AWS_JSON_1_0
     }
 
     private static final class RecordingFactory implements ClientProtocolFactory<Rpcv2CborTrait> {
