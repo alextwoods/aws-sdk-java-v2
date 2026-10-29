@@ -71,6 +71,15 @@ import software.amazon.awssdk.utils.builder.ToCopyableBuilder;
  * Provides the Poet specs for AWS Service models.
  */
 public class AwsServiceModel implements ClassSpec {
+    /**
+     * The instance field of a union class that holds which member is set.
+     */
+    public static final String UNION_TYPE_FIELD = "type";
+
+    /**
+     * The static field of a union class with direct constructors that holds the instance with no member set.
+     */
+    public static final String UNSET_INSTANCE = "UNSET_INSTANCE";
 
     private final IntermediateModel intermediateModel;
     private final ShapeModel shapeModel;
@@ -534,7 +543,7 @@ public class AwsServiceModel implements ClassSpec {
     }
 
     private FieldSpec unionTypeField() {
-        return FieldSpec.builder(unionTypeClassName(), "type", PRIVATE, FINAL).build();
+        return FieldSpec.builder(unionTypeClassName(), UNION_TYPE_FIELD, PRIVATE, FINAL).build();
     }
 
     private Collection<MethodSpec> unionMembers() {
@@ -637,7 +646,7 @@ public class AwsServiceModel implements ClassSpec {
             }
         }
         init.add(")");
-        return FieldSpec.builder(className(), "UNSET_INSTANCE", PRIVATE, STATIC, Modifier.FINAL)
+        return FieldSpec.builder(className(), UNSET_INSTANCE, PRIVATE, STATIC, Modifier.FINAL)
                         .initializer(init.build())
                         .build();
     }

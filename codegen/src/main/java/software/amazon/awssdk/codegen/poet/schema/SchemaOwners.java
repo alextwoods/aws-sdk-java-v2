@@ -59,9 +59,14 @@ import software.amazon.smithy.model.traits.EnumTrait;
  * <p>A container's anchor is the first of its candidate targets (the list member, or the map value and then the map
  * key, each followed through nested containers to its non-container shapes) whose owner is not a leaf partition.
  *
- * <p>{@link #complete} checks that the owner graph has no cycle (so class initializers never wait on each other), that
- * leaf fields reference only leaf fields and {@code PreludeSchemas}, and that no hosted field takes the name of a static
- * field the model class already declares.
+ * <p>{@link #complete} checks that the owner graph has no cycle (so class initializers never wait on each other) and that
+ * leaf fields reference only leaf fields and {@code PreludeSchemas}, and names the hosted fields. A field hosted in a
+ * model class keeps its {@linkplain SchemaField#fieldName() natural name} unless the class already declares a field of
+ * that name ({@link SchemaSerdeModel#modelClassFieldNames}): then it is renamed to the first of {@code N_SCHEMA},
+ * {@code N_SCHEMA_2}, {@code N_SCHEMA_3}, … that is neither declared by the class nor the natural name of another field
+ * hosted there, visiting the hosted fields in field order. The class's own field is always {@code SCHEMA}. Holders and
+ * leaf partitions declare only fields that {@link SchemaFieldOrder} names uniquely, so no rename applies there. The
+ * names depend only on the model, so they are the same in every build.
  */
 @SdkInternalApi
 final class SchemaOwners {
@@ -80,13 +85,14 @@ final class SchemaOwners {
 
     private final Map<ShapeId, SchemaField> fields = new HashMap<>();
     private final Map<SchemaField, Owner> owners = new IdentityHashMap<>();
-    private final Map<ClassName, Owner> classOwners = new HashMap<>();
+    private final Map<ClassName, Owner> classOwners = new LinkedHashMap<>();
     private final Map<Integer, Owner> sccHolders = new HashMap<>();
     private final List<Owner> holders = new ArrayList<>();
     private final List<SchemaField> leafFields = new ArrayList<>();
     private final List<Owner> leafPartitions = new ArrayList<>();
     private int singleHolders;
     private int moves;
+    private int renames;
 
     /**
      * @param serde the model classes, which own their structures' schemas
@@ -168,7 +174,7 @@ final class SchemaOwners {
             // SCHEMA is the field being added, and serialVersionUID is a constant without initializer code.
             long existing = (long) STATIC_FIELD_BYTES * (names.size() - 2);
             owner = new Owner(Kind.MODEL_CLASS, className, existing);
-            owner.staticNames.addAll(names);
+            owner.declaredNames.addAll(serde.modelClassFieldNames(shapeId));
             classOwners.put(className, owner);
         }
         return owner;
@@ -256,13 +262,12 @@ final class SchemaOwners {
     }
 
     /**
-     * Gives the leaf fields their partitions' owners, then checks the owner graph, the leaf fields and the hosted field
-     * names.
+     * Gives the leaf fields their partitions' owners, checks the owner graph and the leaf fields, and names the hosted
+     * fields.
      *
      * @param order the field order, with the leaf fields partitioned
      * @param partitionClass the class name of a leaf partition
-     * @throws SchemaCodegenException if the owner graph has a cycle, a leaf field references a non-leaf field, or a
-     *     hosted field takes the name of a static field of its model class
+     * @throws SchemaCodegenException if the owner graph has a cycle or a leaf field references a non-leaf field
      */
     void complete(SchemaFieldOrder order, IntFunction<ClassName> partitionClass) {
         for (int i = 0; i < order.partitions().size(); i++) {
@@ -274,7 +279,7 @@ final class SchemaOwners {
             leafPartitions.add(partition);
         }
         checkLeafPurity();
-        checkHostedNames();
+        nameHostedFields();
         Map<Owner, Set<Owner>> graph = new LinkedHashMap<>();
         for (SchemaField field : order.fields()) {
             Owner from = owner(field);
@@ -316,10 +321,31 @@ final class SchemaOwners {
     }
 
     /**
+     * @param field a schema field
+     * @return its name in its owner: {@code SCHEMA} for a model class's own shape, the renamed name of a hosted field
+     *     whose natural name the model class already declares, else {@link SchemaField#fieldName()}
+     */
+    String fieldName(SchemaField field) {
+        Owner owner = owner(field);
+        if (owner.selfField == field) {
+            return "SCHEMA";
+        }
+        String name = owner.names.get(field);
+        return name == null ? field.fieldName() : name;
+    }
+
+    /**
      * @return the number of fields that rule 6 moved to their own holder
      */
     int moves() {
         return moves;
+    }
+
+    /**
+     * @return the number of hosted fields renamed because their model class already declares their natural name
+     */
+    int renames() {
+        return renames;
     }
 
     private List<SchemaField> targets(SchemaField field) {
@@ -348,15 +374,36 @@ final class SchemaOwners {
         }
     }
 
-    private void checkHostedNames() {
+    private void nameHostedFields() {
         for (Owner owner : classOwners.values()) {
+            // Natural names are unique per service, so pre-seeding them keeps a rename off a later field's name.
+            Set<String> taken = new HashSet<>(owner.declaredNames);
             for (SchemaField field : owner.fields) {
-                if (field != owner.selfField && owner.staticNames.contains(field.fieldName())) {
-                    throw new SchemaCodegenException("The schema of " + field.shape().getId() + " cannot be hosted in "
-                                                     + owner.className + " as " + field.fieldName()
-                                                     + ": the class already declares a static field of that name");
+                if (field != owner.selfField) {
+                    taken.add(field.fieldName());
                 }
             }
+            for (SchemaField field : owner.fields) {
+                if (field == owner.selfField || !owner.declaredNames.contains(field.fieldName())) {
+                    continue;
+                }
+                String natural = field.fieldName();
+                String base = natural + "_SCHEMA";
+                String name = base;
+                for (int i = 2; taken.contains(name); i++) {
+                    name = base + "_" + i;
+                }
+                taken.add(name);
+                owner.names.put(field, name);
+                renames++;
+                String renamed = name;
+                log.info(() -> "Schema of " + field.shape().getId() + " hosted in " + owner + " as " + renamed + ": "
+                               + natural + " is declared there");
+            }
+        }
+        if (renames > 0) {
+            int count = renames;
+            log.info(() -> count + " hosted schema field(s) renamed because their model class declares their name");
         }
     }
 
@@ -432,7 +479,8 @@ final class SchemaOwners {
         private final Kind kind;
         private final ClassName className;
         private final List<SchemaField> fields = new ArrayList<>();
-        private final Set<String> staticNames = new HashSet<>();
+        private final Set<String> declaredNames = new HashSet<>();
+        private final Map<SchemaField, String> names = new IdentityHashMap<>();
         private long size;
         private SchemaField selfField;
 

@@ -65,6 +65,7 @@ import software.amazon.awssdk.schema.SchemaIndex;
 import software.amazon.awssdk.schema.ShapeBuilder;
 import software.amazon.awssdk.utils.IoUtils;
 import software.amazon.smithy.model.Model;
+import software.amazon.smithy.model.loader.ModelAssembler;
 import software.amazon.smithy.model.shapes.MemberShape;
 import software.amazon.smithy.model.shapes.ServiceShape;
 import software.amazon.smithy.model.shapes.Shape;
@@ -102,34 +103,38 @@ class SchemaLayoutTest {
     void everyLayout_describesTheSchemaGraphOfThePartitionsLayout(SchemaLayout layout) throws Exception {
         SchemaCodegen reference = generate(SchemaLayout.PARTITIONS, SchemaCodegen.DEFAULT_PARTITION_BUDGET);
         SchemaCodegen variant = generate(layout, SchemaCodegen.DEFAULT_PARTITION_BUDGET);
-        try (URLClassLoader expectedLoader = RuntimeCompiler.classLoader(compile(reference));
-             URLClassLoader actualLoader = RuntimeCompiler.classLoader(compile(variant))) {
-            SchemaIndex expected = index(reference, expectedLoader);
-            SchemaIndex actual = index(variant, actualLoader);
-            assertThat(ids(actual)).as("index of %s", layout).isEqualTo(ids(expected));
+        Set<String> comparedIds = assertSameSchemaGraph(model, reference, variant);
+        assertThat(comparedIds).contains(NS + "#TreeA", NS + "#TreeB", NS + "#TreeAList", NS + "#ColorCounts",
+                                         NS + "#ColorList", NS + "#Choice", NS + "#ToggleInput", NS + "#Color",
+                                         NS + "#LeafGrid", NS + "#Failure");
+    }
 
-            Set<String> compared = new HashSet<>();
-            List<Schema> schemas = new ArrayList<>();
-            expected.visit(schemas::add);
-            for (Schema schema : schemas) {
-                assertEquivalent(schema, actual.getSchema(schema.id()), actual, compared);
-            }
-            Set<String> comparedIds = new TreeSet<>();
-            compared.forEach(key -> comparedIds.add(key.substring(0, key.lastIndexOf('@'))));
-            assertThat(comparedIds).contains(NS + "#TreeA", NS + "#TreeB", NS + "#TreeAList", NS + "#ColorCounts",
-                                             NS + "#ColorList", NS + "#Choice", NS + "#ToggleInput", NS + "#Color",
-                                             NS + "#LeafGrid", NS + "#Failure");
-
-            for (SchemaSerdeModel.Entry entry : reference.serde().entries().values()) {
-                String name = entry.className().reflectionName();
-                Schema expectedSchema = classSchema(name, expectedLoader);
-                Schema actualSchema = classSchema(name, actualLoader);
-                assertEquivalent(expectedSchema, actualSchema, actual, new HashSet<>());
-                if (!entry.hasOwnSchema()) {
-                    assertThat(actualSchema).as("%s.SCHEMA", name).isSameAs(actual.getSchema(actualSchema.id()));
-                }
-            }
-        }
+    /**
+     * Hosted fields renamed because their model class declares their natural names ({@code collision.smithy}) compile
+     * and describe the schema graph of the partitions layout, which keeps the natural names.
+     */
+    @Test
+    void shapeLocal_renamedHostedFields_compileAndDescribeThePartitionsGraph() throws Exception {
+        IntermediateModel collision = intermediateModel(resource("collision.smithy"));
+        SchemaCodegen reference = SchemaCodegen.builderFor(collision, INITIALIZERS)
+                                               .schemaLayout(SchemaLayout.PARTITIONS)
+                                               .build();
+        SchemaCodegen variant = SchemaCodegen.builderFor(collision, INITIALIZERS)
+                                             .schemaLayout(SchemaLayout.SHAPE_LOCAL)
+                                             .build();
+        assertThat(variant.schemas().owners().renames()).isEqualTo(2);
+        String box = source(ModelPackageCompiler.modelClass(collision, variant, "Box"));
+        assertThat(box).contains("static final Schema M_ITEMS_SCHEMA_2 = Schema.listBuilder(")
+                       .contains("static final Schema M_ITEMS_SCHEMA = Schema.listBuilder(")
+                       .contains("static final Schema SCHEMA_SCHEMA = Schema.listBuilder(")
+                       .contains("private static final Schema M_ITEMS = SCHEMA.member(\"Items\");");
+        String request = source(ModelPackageCompiler.modelClass(collision, variant, "PutBoxRequest"));
+        assertThat(request).contains(".putMember(\"Items\", Box.M_ITEMS_SCHEMA_2)")
+                           .contains(".putMember(\"Copies\", Box.M_ITEMS_SCHEMA)")
+                           .contains(".putMember(\"All\", Box.SCHEMA_SCHEMA)");
+        Set<String> comparedIds = assertSameSchemaGraph(collision, reference, variant);
+        String ns = "collision.test#";
+        assertThat(comparedIds).contains(ns + "MItems", ns + "MItemsSchema", ns + "Schema", ns + "GreedySdkFields");
     }
 
     // Isolation
@@ -437,7 +442,46 @@ class SchemaLayoutTest {
     }
 
     private Path compile(SchemaCodegen codegen) {
-        return ModelPackageCompiler.compile(model, codegen, dir.resolve("compile-" + System.nanoTime()));
+        return compile(model, codegen);
+    }
+
+    private Path compile(IntermediateModel intermediateModel, SchemaCodegen codegen) {
+        return ModelPackageCompiler.compile(intermediateModel, codegen, dir.resolve("compile-" + System.nanoTime()));
+    }
+
+    /**
+     * Compiles both generators' model packages and checks that the variant's index and model class schemas describe
+     * the reference's schema graph, with one schema instance per shape.
+     *
+     * @return the IDs of the compared schemas
+     */
+    private Set<String> assertSameSchemaGraph(IntermediateModel intermediateModel, SchemaCodegen reference,
+                                              SchemaCodegen variant) throws Exception {
+        try (URLClassLoader expectedLoader = RuntimeCompiler.classLoader(compile(intermediateModel, reference));
+             URLClassLoader actualLoader = RuntimeCompiler.classLoader(compile(intermediateModel, variant))) {
+            SchemaIndex expected = index(reference, expectedLoader);
+            SchemaIndex actual = index(variant, actualLoader);
+            assertThat(ids(actual)).as("index").isEqualTo(ids(expected));
+
+            Set<String> compared = new HashSet<>();
+            List<Schema> schemas = new ArrayList<>();
+            expected.visit(schemas::add);
+            for (Schema schema : schemas) {
+                assertEquivalent(schema, actual.getSchema(schema.id()), actual, compared);
+            }
+            for (SchemaSerdeModel.Entry entry : reference.serde().entries().values()) {
+                String name = entry.className().reflectionName();
+                Schema expectedSchema = classSchema(name, expectedLoader);
+                Schema actualSchema = classSchema(name, actualLoader);
+                assertEquivalent(expectedSchema, actualSchema, actual, new HashSet<>());
+                if (!entry.hasOwnSchema()) {
+                    assertThat(actualSchema).as("%s.SCHEMA", name).isSameAs(actual.getSchema(actualSchema.id()));
+                }
+            }
+            Set<String> comparedIds = new TreeSet<>();
+            compared.forEach(key -> comparedIds.add(key.substring(0, key.lastIndexOf('@'))));
+            return comparedIds;
+        }
     }
 
     private static SchemaIndex index(SchemaCodegen codegen, ClassLoader loader) throws Exception {
@@ -686,11 +730,18 @@ class SchemaLayoutTest {
     }
 
     static IntermediateModel intermediateModel(String source) {
-        Model smithy = Model.assembler()
-                            .discoverModels(Model.class.getClassLoader())
-                            .addUnparsedModel("model.smithy", source)
-                            .assemble()
-                            .unwrap();
+        return intermediateModel(Collections.singletonList(source));
+    }
+
+    /**
+     * @param sources Smithy IDL files, added to the assembler in this order
+     */
+    static IntermediateModel intermediateModel(List<String> sources) {
+        ModelAssembler assembler = Model.assembler().discoverModels(Model.class.getClassLoader());
+        for (int i = 0; i < sources.size(); i++) {
+            assembler.addUnparsedModel("model" + i + ".smithy", sources.get(i));
+        }
+        Model smithy = assembler.assemble().unwrap();
         return new SmithyIntermediateModelBuilder(SmithyModels.builder()
                                                               .model(smithy)
                                                               .customizationConfig(CustomizationConfig.create())

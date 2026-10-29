@@ -36,7 +36,6 @@ import java.util.Map;
 import software.amazon.awssdk.codegen.model.intermediate.IntermediateModel;
 import software.amazon.awssdk.codegen.model.intermediate.MemberModel;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeModel;
-import software.amazon.awssdk.codegen.model.intermediate.ShapeType;
 import software.amazon.awssdk.codegen.poet.schema.SchemaSerdeModel;
 import software.amazon.awssdk.codegen.poet.schema.SchemaSerdeModel.Entry;
 import software.amazon.awssdk.codegen.poet.schema.SchemaSerdeModel.MemberBinding;
@@ -68,7 +67,7 @@ import software.amazon.smithy.model.shapes.Shape;
  */
 final class SchemaSerdeClassSpec {
     static final String SCHEMA_FIELD = "SCHEMA";
-    private static final String GREEDY_SDK_FIELDS = "GREEDY_SDK_FIELDS";
+    private static final String GREEDY_SDK_FIELDS = SchemaSerdeModel.GREEDY_SDK_FIELDS;
 
     private static final ClassName STRUCT_MEMBER_CONSUMER =
         SchemaRuntimeType.SHAPE_DESERIALIZER.nestedClass("StructMemberConsumer");
@@ -148,20 +147,10 @@ final class SchemaSerdeClassSpec {
     }
 
     /**
-     * The Smithy names of the request members that the operation's URI pattern binds to a greedy label
-     * ({@code {Name+}}). The legacy marshallers expand those only when their field location is {@code GREEDY_PATH}.
+     * See {@link SchemaSerdeModel#greedyLabels}.
      */
     private List<String> greedyLabels() {
-        List<String> names = new ArrayList<>();
-        if (!serde.honorsHttpBindings() || shape.getShapeType() != ShapeType.Request) {
-            return names;
-        }
-        for (MemberBinding binding : entry.members()) {
-            if (binding.member() != null && binding.member().getHttp().isGreedy()) {
-                names.add(binding.memberName());
-            }
-        }
-        return names;
+        return serde.greedyLabels(entry);
     }
 
     /**

@@ -24,6 +24,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,15 @@ import software.amazon.smithy.model.shapes.ShapeId;
  */
 class SchemaOwnersTest {
     private static final String NS = "layout.test";
+    private static final String CLASH_PREFIX = "$version: \"2.0\"\nnamespace clash\n\n";
+    private static final String CLASH_SERVICE = CLASH_PREFIX + "use aws.api#service\nuse smithy.protocols#rpcv2Cbor\n"
+                                                + "@service(sdkId: \"Clash\")\n@rpcv2Cbor\n"
+                                                + "service ClashService { version: \"2024-01-01\", operations: [Put] }\n"
+                                                + "operation Put { input: PutInput }\n";
+    private static final String CLASH_SHAPES = "structure PutInput { Boxes: MItems, All: Schema }\n"
+                                               + "list MItems { member: Box }\n"
+                                               + "list Schema { member: Box }\n"
+                                               + "structure Box { Items: String }\n";
     private static final TraitInitializers INITIALIZERS = TraitInitializers.load(SchemaOwnersTest.class.getClassLoader());
 
     private static SchemaCodegen hl;
@@ -159,22 +169,60 @@ class SchemaOwnersTest {
     }
 
     @Test
-    void hostedFieldNamedLikeAStaticOfItsClass_fails() {
-        // MItems is hosted in Box, whose member Items already has the constant M_ITEMS.
-        String model = "$version: \"2.0\"\nnamespace clash\n\nuse aws.api#service\nuse smithy.protocols#rpcv2Cbor\n"
-                       + "@service(sdkId: \"Clash\")\n@rpcv2Cbor\n"
-                       + "service ClashService { version: \"2024-01-01\", operations: [Put] }\n"
-                       + "operation Put { input: PutInput }\n"
-                       + "structure PutInput { Boxes: MItems }\n"
-                       + "list MItems { member: Box }\n"
-                       + "structure Box { Items: String }\n";
-        IntermediateModel clash = SchemaLayoutTest.intermediateModel(model);
-        assertThat(generate(clash, SchemaLayout.PARTITIONS)).isNotNull();
-        assertThatThrownBy(() -> generate(clash, SchemaLayout.SHAPE_LOCAL))
-            .isInstanceOf(SchemaCodegenException.class)
-            .hasMessageContaining("clash#MItems")
-            .hasMessageContaining("Box")
-            .hasMessageContaining("M_ITEMS");
+    void hostedFieldNamedLikeAFieldOfItsClass_isRenamedWithASchemaSuffix() {
+        // MItems and Schema are hosted in Box, which already declares M_ITEMS (for its member Items) and SCHEMA.
+        IntermediateModel clash = SchemaLayoutTest.intermediateModel(CLASH_SERVICE + CLASH_SHAPES);
+        SchemaCodegen codegen = generate(clash, SchemaLayout.SHAPE_LOCAL);
+        assertThat(hostedName(codegen, "clash", "MItems")).isEqualTo("M_ITEMS_SCHEMA");
+        assertThat(hostedName(codegen, "clash", "Schema")).isEqualTo("SCHEMA_SCHEMA");
+        assertThat(hostedName(codegen, "clash", "Box")).isEqualTo("SCHEMA");
+        assertThat(owner(codegen, "clash", "MItems")).isSameAs(owner(codegen, "clash", "Box"));
+        assertThat(codegen.schemas().owners().renames()).isEqualTo(2);
+
+        SchemaCodegen partitions = generate(clash, SchemaLayout.PARTITIONS);
+        assertThat(partitions.order().field(ShapeId.fromParts("clash", "MItems")).fieldName()).isEqualTo("M_ITEMS");
+    }
+
+    @Test
+    void renameCandidateTakenByAnotherHostedField_getsTheNextSuffix() {
+        IntermediateModel collision = SchemaLayoutTest.intermediateModel(SchemaLayoutTest.resource("collision.smithy"));
+        SchemaCodegen codegen = generate(collision, SchemaLayout.SHAPE_LOCAL);
+        String ns = "collision.test";
+        assertThat(hostedName(codegen, ns, "MItemsSchema")).isEqualTo("M_ITEMS_SCHEMA");
+        assertThat(hostedName(codegen, ns, "MItems")).isEqualTo("M_ITEMS_SCHEMA_2");
+        assertThat(hostedName(codegen, ns, "Schema")).isEqualTo("SCHEMA_SCHEMA");
+        // Hosted by GetObjectInput's model class; only the GetObjectRequest copy declares GREEDY_SDK_FIELDS.
+        assertThat(owner(codegen, ns, "GreedySdkFields").className().simpleName()).isEqualTo("GetObjectInput");
+        assertThat(hostedName(codegen, ns, "GreedySdkFields")).isEqualTo("GREEDY_SDK_FIELDS");
+        assertThat(codegen.schemas().owners().renames()).isEqualTo(2);
+    }
+
+    @Test
+    void modelClassFieldNames_includeEveryFieldTheClassDeclares() {
+        String model = "$version: \"2.0\"\nnamespace greedy\n\nuse aws.api#service\nuse aws.protocols#restJson1\n"
+                       + "@service(sdkId: \"Greedy\")\n@restJson1\n"
+                       + "service GreedyService { version: \"2024-01-01\", operations: [GetObject] }\n"
+                       + "@idempotent\n@http(method: \"PUT\", uri: \"/objects/{Key+}\")\n"
+                       + "operation GetObject { input: GetObjectInput }\n"
+                       + "structure GetObjectInput { @httpLabel @required Key: String, Pick: Choice }\n"
+                       + "union Choice { Text: String }\n";
+        SchemaCodegen codegen = generate(SchemaLayoutTest.intermediateModel(model), SchemaLayout.SHAPE_LOCAL);
+        assertThat(codegen.serde().modelClassFieldNames(ShapeId.fromParts("greedy", "GetObjectInput")))
+            .containsExactlyInAnyOrder("SCHEMA", "M_KEY", "M_PICK", "serialVersionUID", "GREEDY_SDK_FIELDS", "key",
+                                       "pick");
+        assertThat(codegen.serde().modelClassFieldNames(ShapeId.fromParts("greedy", "Choice")))
+            .containsExactlyInAnyOrder("SCHEMA", "M_TEXT", "serialVersionUID", "text", "type");
+    }
+
+    @Test
+    void renames_dependOnlyOnTheModel_notOnTheOrderOfItsFiles() {
+        Map<ShapeId, String> forward = ownerNames(generate(SchemaLayoutTest.intermediateModel(
+            Arrays.asList(CLASH_SERVICE, CLASH_PREFIX + CLASH_SHAPES)), SchemaLayout.SHAPE_LOCAL));
+        Map<ShapeId, String> reverse = ownerNames(generate(SchemaLayoutTest.intermediateModel(
+            Arrays.asList(CLASH_PREFIX + CLASH_SHAPES, CLASH_SERVICE)), SchemaLayout.SHAPE_LOCAL));
+        assertThat(reverse).isEqualTo(forward);
+        assertThat(forward).containsEntry(ShapeId.fromParts("clash", "MItems"), "Box.M_ITEMS_SCHEMA")
+                           .containsEntry(ShapeId.fromParts("clash", "Schema"), "Box.SCHEMA_SCHEMA");
     }
 
     @Test
@@ -220,6 +268,22 @@ class SchemaOwnersTest {
         assertThat(owner.className().simpleName()).as(shape).isEqualTo(className);
         assertThat(owner.selfField().shape().getId()).as(shape).isEqualTo(ShapeId.fromParts(NS, shape));
         assertThat(codegen.schemas().owners().classOwner(owner.className())).isSameAs(owner);
+    }
+
+    private static String hostedName(SchemaCodegen codegen, String namespace, String name) {
+        return codegen.schemas().owners().fieldName(codegen.order().field(ShapeId.fromParts(namespace, name)));
+    }
+
+    /**
+     * Each field's owner and name in it, as {@code Owner.NAME}.
+     */
+    private static Map<ShapeId, String> ownerNames(SchemaCodegen codegen) {
+        Map<ShapeId, String> result = new TreeMap<>();
+        SchemaOwners owners = codegen.schemas().owners();
+        for (SchemaFieldOrder.SchemaField field : codegen.order().fields()) {
+            result.put(field.shape().getId(), owners.owner(field) + "." + owners.fieldName(field));
+        }
+        return result;
     }
 
     private static List<String> names(Owner owner) {

@@ -23,6 +23,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -36,6 +37,7 @@ import software.amazon.awssdk.codegen.model.intermediate.OperationModel;
 import software.amazon.awssdk.codegen.model.intermediate.Protocol;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeModel;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeType;
+import software.amazon.awssdk.codegen.poet.model.AwsServiceModel;
 import software.amazon.awssdk.codegen.poet.schema.SchemaFieldOrder.SchemaField;
 import software.amazon.smithy.model.Model;
 import software.amazon.smithy.model.shapes.MemberShape;
@@ -77,7 +79,14 @@ import software.amazon.smithy.model.shapes.ShapeId;
  */
 @SdkInternalApi
 public final class SchemaSerdeModel {
+    /**
+     * The name of a request class's {@code sdkFields()} settings when members are bound to greedy URI labels
+     * ({@link #greedyLabels}).
+     */
+    public static final String GREEDY_SDK_FIELDS = "GREEDY_SDK_FIELDS";
+
     private static final SchemaSerdeModel NONE = new SchemaSerdeModel();
+
     private static final ShapeId UNIT = ShapeId.from("smithy.api#Unit");
 
     private final Map<String, Entry> entries;
@@ -89,6 +98,7 @@ public final class SchemaSerdeModel {
     private final Protocol protocol;
     private final boolean requiredTraits;
     private final String serviceNamespace;
+    private final Set<String> directUnionConstructors;
     private SchemasGenerator schemas;
 
     private SchemaSerdeModel() {
@@ -101,6 +111,7 @@ public final class SchemaSerdeModel {
         this.protocol = null;
         this.requiredTraits = false;
         this.serviceNamespace = null;
+        this.directUnionConstructors = Collections.emptySet();
     }
 
     private SchemaSerdeModel(IntermediateModel model, Model smithy, String modelPackage, String serviceName) {
@@ -109,6 +120,7 @@ public final class SchemaSerdeModel {
         CustomizationConfig customization = model.getCustomizationConfig();
         this.requiredTraits = customization.isRequiredTraitValidationEnabled();
         this.serviceNamespace = model.serviceId().getNamespace();
+        this.directUnionConstructors = new HashSet<>(customization.getGenerateDirectUnionConstructors());
 
         Map<ShapeId, List<ShapeModel>> classesByShape = new HashMap<>();
         Map<ShapeId, ClassName> enums = new TreeMap<>();
@@ -403,14 +415,11 @@ public final class SchemaSerdeModel {
 
     /**
      * @param shapeId a structure or union ShapeId whose {@link #builderClass} is not null
-     * @return the static fields that class declares besides hosted schemas: {@code SCHEMA}, the member schema
-     *     constants and {@code serialVersionUID}, for {@link SchemaOwners}' name collision check and size estimate
+     * @return the schema-related static fields that class declares besides hosted schemas: {@code SCHEMA}, the member
+     *     schema constants and {@code serialVersionUID}, for {@link SchemaOwners}' size estimate
      */
     List<String> modelClassStaticFields(ShapeId shapeId) {
-        Entry entry = byShapeId.get(shapeId);
-        if (entry == null) {
-            throw new IllegalArgumentException("Shape " + shapeId + " has no model class with schema serde members");
-        }
+        Entry entry = modelClassEntry(shapeId);
         List<String> names = new ArrayList<>();
         names.add("SCHEMA");
         for (MemberBinding member : entry.members()) {
@@ -418,6 +427,61 @@ public final class SchemaSerdeModel {
         }
         names.add("serialVersionUID");
         return names;
+    }
+
+    /**
+     * @param shapeId a structure or union ShapeId whose {@link #builderClass} is not null
+     * @return every field name that class declares besides hosted schemas, which a hosted schema field must not take
+     *     ({@link SchemaOwners}' rename rule): the {@linkplain #modelClassStaticFields static fields},
+     *     {@value #GREEDY_SDK_FIELDS} when the class emits it, {@value AwsServiceModel#UNSET_INSTANCE} for a union with
+     *     direct constructors, and the instance fields of its members and of a union's type
+     */
+    Set<String> modelClassFieldNames(ShapeId shapeId) {
+        Entry entry = modelClassEntry(shapeId);
+        Set<String> names = new LinkedHashSet<>(modelClassStaticFields(shapeId));
+        if (!greedyLabels(entry).isEmpty()) {
+            names.add(GREEDY_SDK_FIELDS);
+        }
+        if (entry.shape().isUnion()) {
+            names.add(AwsServiceModel.UNION_TYPE_FIELD);
+            if (directUnionConstructors.contains(entry.shape().getShapeName())) {
+                names.add(AwsServiceModel.UNSET_INSTANCE);
+            }
+        }
+        for (MemberBinding member : entry.members()) {
+            if (member.member() != null) {
+                names.add(member.member().getVariable().getVariableName());
+            }
+        }
+        return names;
+    }
+
+    /**
+     * @param entry a class
+     * @return the Smithy names of the request members that the operation's URI pattern binds to a greedy label
+     *     ({@code {Name+}}), whose {@code sdkFields()} settings the class declares as {@value #GREEDY_SDK_FIELDS}; none
+     *     for other classes. The legacy marshallers expand those only when their field location is
+     *     {@code GREEDY_PATH}.
+     */
+    public List<String> greedyLabels(Entry entry) {
+        List<String> names = new ArrayList<>();
+        if (!honorsHttpBindings() || entry.shape().getShapeType() != ShapeType.Request) {
+            return names;
+        }
+        for (MemberBinding binding : entry.members()) {
+            if (binding.member() != null && binding.member().getHttp().isGreedy()) {
+                names.add(binding.memberName());
+            }
+        }
+        return names;
+    }
+
+    private Entry modelClassEntry(ShapeId shapeId) {
+        Entry entry = byShapeId.get(shapeId);
+        if (entry == null) {
+            throw new IllegalArgumentException("Shape " + shapeId + " has no model class with schema serde members");
+        }
+        return entry;
     }
 
     /**

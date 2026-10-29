@@ -155,11 +155,11 @@ public final class SchemasGenerator {
     }
 
     /**
-     * @return the field's name in its class: {@code SCHEMA} for a model class's own shape, else
-     *     {@link SchemaField#fieldName()}
+     * @return the field's name in its class: under {@link SchemaLayout#SHAPE_LOCAL} {@link SchemaOwners#fieldName},
+     *     else {@link SchemaField#fieldName()}
      */
     private String ownerFieldName(SchemaField field) {
-        return owners != null && owners.owner(field).selfField() == field ? "SCHEMA" : field.fieldName();
+        return owners == null ? field.fieldName() : owners.fieldName(field);
     }
 
     /**
@@ -191,7 +191,7 @@ public final class SchemasGenerator {
         List<FieldSpec> result = new ArrayList<>();
         for (SchemaField field : owner.fields()) {
             if (field != owner.selfField()) {
-                result.add(FieldSpec.builder(SchemaRuntimeType.SCHEMA, field.fieldName(), Modifier.STATIC,
+                result.add(FieldSpec.builder(SchemaRuntimeType.SCHEMA, ownerFieldName(field), Modifier.STATIC,
                                              Modifier.FINAL)
                                     .initializer(initializer(field, className, null, false))
                                     .build());
@@ -272,7 +272,7 @@ public final class SchemasGenerator {
                     }
                 }
             }
-            type.addField(FieldSpec.builder(SchemaRuntimeType.SCHEMA, field.fieldName(), Modifier.STATIC,
+            type.addField(FieldSpec.builder(SchemaRuntimeType.SCHEMA, ownerFieldName(field), Modifier.STATIC,
                                             Modifier.FINAL)
                                    .initializer(initializer(field, name, shapes, true))
                                    .build());
