@@ -8,7 +8,6 @@ import software.amazon.awssdk.annotations.Generated;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.core.document.Document;
 import software.amazon.awssdk.core.schema.SchemaSerdeSupport;
-import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
 import software.amazon.awssdk.schema.Schema;
 import software.amazon.awssdk.schema.serde.MapSerializer;
 import software.amazon.awssdk.schema.serde.ShapeDeserializer;
@@ -20,8 +19,6 @@ import software.amazon.awssdk.schema.serde.ShapeSerializer;
 @Generated("software.amazon.awssdk:codegen")
 @SdkInternalApi
 final class DocsSharedSerde {
-  static final SdkFieldsFromSchema SDK_FIELDS = SdkFieldsFromSchema.builder().wireNames(SdkFieldsFromSchema.WireNaming.JSON).build();
-
   private DocsSharedSerde() {
   }
 

@@ -31,6 +31,9 @@ import software.amazon.awssdk.annotations.SdkProtectedApi;
 import software.amazon.awssdk.annotations.ThreadSafe;
 import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.SdkPojo;
+import software.amazon.awssdk.core.SdkRequest;
+import software.amazon.awssdk.core.SdkResponse;
+import software.amazon.awssdk.core.exception.SdkServiceException;
 import software.amazon.awssdk.core.protocol.MarshallLocation;
 import software.amazon.awssdk.core.protocol.MarshallingType;
 import software.amazon.awssdk.core.schema.internal.SdkFieldsExtension;
@@ -80,8 +83,14 @@ import software.amazon.awssdk.utils.StringUtils;
  * </ul>
  *
  * <p>Fields are derived once per schema and cached on the schema ({@link SdkFieldsExtension}). The cache holds the
- * fields of the first settings used for a schema; a call with other settings derives them again without caching. A
- * generated class uses one settings instance, from its service's {@code <Svc>SharedSerde}.
+ * fields of the first settings used for a schema; a call with other settings derives them again without caching.
+ *
+ * <p>Generated builders do not override {@code sdkFields()} or {@code sdkFieldNameToField()}: they inherit
+ * {@link SdkPojo}'s defaults, which call {@link #inheritedFields} and {@link #inheritedFieldsByName}. Generated model
+ * classes keep their public overrides, which call the same methods. Those take the settings of the object's class from
+ * {@link #settingsFor(Class)}: the {@link SdkFieldsSettings} annotation of the class's package, and the HTTP binding
+ * mode of the class's role (request, response or error, or other). A class whose settings differ from its package's,
+ * such as a request with greedy URI labels, uses its own settings in both overrides.
  *
  * <p>Nothing on the schema serde path calls this class: it is the bridge between schemas and the {@code SdkField}
  * world only.
@@ -90,6 +99,26 @@ import software.amazon.awssdk.utils.StringUtils;
 @ThreadSafe
 public final class SdkFieldsFromSchema {
     private static final String APPLICATION_JSON = "application/json";
+
+    private static final ClassValue<SdkFieldsFromSchema> CLASS_SETTINGS = new ClassValue<SdkFieldsFromSchema>() {
+        @Override
+        protected SdkFieldsFromSchema computeValue(Class<?> type) {
+            return PACKAGE_SETTINGS.get(packageInfo(type)).forClass(type);
+        }
+    };
+
+    private static final ClassValue<PackageSettings> PACKAGE_SETTINGS = new ClassValue<PackageSettings>() {
+        @Override
+        protected PackageSettings computeValue(Class<?> packageInfo) {
+            SdkFieldsSettings annotation = packageInfo.getAnnotation(SdkFieldsSettings.class);
+            if (annotation == null) {
+                throw new IllegalStateException(packageInfo.getName() + " has no @" + SdkFieldsSettings.class.getName()
+                                                + " annotation, so the generated classes of its package have no "
+                                                + "sdkFields() settings");
+            }
+            return new PackageSettings(annotation);
+        }
+    };
 
     private final WireNaming wireNames;
     private final HttpBindingMode httpBindings;
@@ -105,6 +134,76 @@ public final class SdkFieldsFromSchema {
 
     public static Builder builder() {
         return new Builder();
+    }
+
+    /**
+     * Returns the {@link SdkPojo#sdkFields()} of a generated model class or builder that inherits it: the fields of
+     * its schema, derived with the settings of its class ({@link #settingsFor(Class)}).
+     *
+     * @param pojo a generated model class ({@link SerializableStruct}) or builder ({@link ShapeBuilder})
+     * @return an unmodifiable list of fields
+     * @throws UnsupportedOperationException if {@code pojo} is neither
+     * @throws IllegalStateException if the package of {@code pojo}'s class has no {@link SdkFieldsSettings}
+     */
+    public static List<SdkField<?>> inheritedFields(SdkPojo pojo) {
+        Schema schema = schemaOf(pojo);
+        return settingsFor(pojo.getClass()).fields(schema);
+    }
+
+    /**
+     * Returns the {@link SdkPojo#sdkFieldNameToField()} of a generated model class or builder that inherits it, as
+     * {@link #inheritedFields(SdkPojo)} does for {@code sdkFields()}.
+     *
+     * @param pojo a generated model class ({@link SerializableStruct}) or builder ({@link ShapeBuilder})
+     * @return an unmodifiable map of fields
+     * @throws UnsupportedOperationException if {@code pojo} is neither
+     * @throws IllegalStateException if the package of {@code pojo}'s class has no {@link SdkFieldsSettings}
+     */
+    public static Map<String, SdkField<?>> inheritedFieldsByName(SdkPojo pojo) {
+        Schema schema = schemaOf(pojo);
+        return settingsFor(pojo.getClass()).fieldsByName(schema);
+    }
+
+    /**
+     * Returns the settings of a generated model class or builder: its package's {@link SdkFieldsSettings}, with
+     * {@link HttpBindingMode#REQUEST} for an {@link SdkRequest} (or its builder) and {@link HttpBindingMode#RESPONSE}
+     * for an {@link SdkResponse} or {@link SdkServiceException} (or their builders) when the package's protocol has
+     * HTTP bindings, and {@link HttpBindingMode#NONE} otherwise. The same rule the code generator applied when each
+     * class chose its {@code <Svc>SharedSerde} settings. Computed once per class; classes of one package and role
+     * share one instance.
+     *
+     * @param type a generated model class or builder class
+     * @return the settings
+     * @throws IllegalStateException if the package of {@code type} has no {@link SdkFieldsSettings}
+     */
+    public static SdkFieldsFromSchema settingsFor(Class<?> type) {
+        return CLASS_SETTINGS.get(type);
+    }
+
+    private static Schema schemaOf(SdkPojo pojo) {
+        if (pojo instanceof SerializableStruct) {
+            return ((SerializableStruct) pojo).sdkSchema();
+        }
+        if (pojo instanceof ShapeBuilder) {
+            return ((ShapeBuilder<?>) pojo).sdkSchema();
+        }
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * The {@code package-info} class of the package of {@code type}, which carries the package's annotations. Loaded
+     * through {@code type}'s own class loader, so it works wherever the class itself was loaded.
+     */
+    private static Class<?> packageInfo(Class<?> type) {
+        String name = type.getName();
+        String packageName = name.substring(0, Math.max(0, name.lastIndexOf('.')));
+        try {
+            return Class.forName(packageName + ".package-info", false, type.getClassLoader());
+        } catch (ClassNotFoundException e) {
+            throw new IllegalStateException(name + " inherits sdkFields(), but its package " + packageName + " has no "
+                                            + "package-info class with @" + SdkFieldsSettings.class.getName()
+                                            + ". It may have been removed from the JAR, for example by a shrinker.", e);
+        }
     }
 
     /**
@@ -529,6 +628,34 @@ public final class SdkFieldsFromSchema {
 
         public SdkFieldsFromSchema build() {
             return new SdkFieldsFromSchema(this);
+        }
+    }
+
+    /**
+     * The settings of one package, by role.
+     */
+    private static final class PackageSettings {
+        private final SdkFieldsFromSchema none;
+        private final SdkFieldsFromSchema request;
+        private final SdkFieldsFromSchema response;
+
+        private PackageSettings(SdkFieldsSettings annotation) {
+            Builder builder = builder().wireNames(annotation.wireNames()).requiredTraits(annotation.requiredTraits());
+            this.none = builder.build();
+            this.request = annotation.httpBindings() ? builder.httpBindings(HttpBindingMode.REQUEST).build() : none;
+            this.response = annotation.httpBindings() ? builder.httpBindings(HttpBindingMode.RESPONSE).build() : none;
+        }
+
+        private SdkFieldsFromSchema forClass(Class<?> type) {
+            if (SdkRequest.class.isAssignableFrom(type) || SdkRequest.Builder.class.isAssignableFrom(type)) {
+                return request;
+            }
+            if (SdkResponse.class.isAssignableFrom(type) || SdkResponse.Builder.class.isAssignableFrom(type)
+                || SdkServiceException.class.isAssignableFrom(type)
+                || SdkServiceException.Builder.class.isAssignableFrom(type)) {
+                return response;
+            }
+            return none;
         }
     }
 

@@ -15,6 +15,7 @@ import software.amazon.awssdk.annotations.NotThreadSafe;
 import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
 import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.SdkPojo;
+import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
 import software.amazon.awssdk.core.util.DefaultSdkAutoConstructList;
 import software.amazon.awssdk.core.util.SdkAutoConstructList;
 import software.amazon.awssdk.schema.PreludeSchemas;
@@ -163,12 +164,12 @@ public final class EchoRequest extends SharedRequest implements ToCopyableBuilde
 
   @Override
   public final List<SdkField<?>> sdkFields() {
-    return SharedSharedSerde.SDK_FIELDS.fields(SCHEMA);
+    return SdkFieldsFromSchema.inheritedFields(this);
   }
 
   @Override
   public final Map<String, SdkField<?>> sdkFieldNameToField() {
-    return SharedSharedSerde.SDK_FIELDS.fieldsByName(SCHEMA);
+    return SdkFieldsFromSchema.inheritedFieldsByName(this);
   }
 
   @Override
@@ -363,16 +364,6 @@ public final class EchoRequest extends SharedRequest implements ToCopyableBuilde
     @Override
     public EchoRequest build() {
       return new EchoRequest(this);
-    }
-
-    @Override
-    public List<SdkField<?>> sdkFields() {
-      return SharedSharedSerde.SDK_FIELDS.fields(SCHEMA);
-    }
-
-    @Override
-    public Map<String, SdkField<?>> sdkFieldNameToField() {
-      return SharedSharedSerde.SDK_FIELDS.fieldsByName(SCHEMA);
     }
 
     @Override

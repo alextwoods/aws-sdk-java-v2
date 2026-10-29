@@ -161,8 +161,10 @@ class ModelBuilderSpecs {
         builderClassBuilder.addMethod(buildMethod());
         if (schemaSerde != null) {
             builderClassBuilder.addSuperinterface(schemaSerde.shapeBuilder());
-            builderClassBuilder.addMethod(schemaSerde.sdkFieldsMethod());
-            builderClassBuilder.addMethod(schemaSerde.sdkFieldNameToFieldMethod());
+            if (schemaSerde.builderOverridesSdkFields()) {
+                builderClassBuilder.addMethod(schemaSerde.sdkFieldsMethod());
+                builderClassBuilder.addMethod(schemaSerde.sdkFieldNameToFieldMethod());
+            }
             builderClassBuilder.addMethods(schemaSerde.builderMethods());
             builderClassBuilder.addMethod(schemaSerde.builderAcceptMethod());
         } else {

@@ -61,6 +61,8 @@ public final class SchemaRuntimeType {
      */
     public static final ClassName SDK_FIELDS_FROM_SCHEMA = ClassName.get("software.amazon.awssdk.core.schema",
                                                                          "SdkFieldsFromSchema");
+    public static final ClassName SDK_FIELDS_SETTINGS = ClassName.get("software.amazon.awssdk.core.schema",
+                                                                      "SdkFieldsSettings");
     public static final ClassName SCHEMA_SERDE_SUPPORT = ClassName.get("software.amazon.awssdk.core.schema",
                                                                        "SchemaSerdeSupport");
 

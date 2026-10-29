@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.TreeSet;
 import software.amazon.awssdk.codegen.emitters.GeneratorTask;
 import software.amazon.awssdk.codegen.emitters.GeneratorTaskParams;
+import software.amazon.awssdk.codegen.emitters.SimpleGeneratorTask;
 import software.amazon.awssdk.codegen.poet.ClassSpec;
 import software.amazon.awssdk.codegen.poet.schema.SchemaCodegen;
 import software.amazon.awssdk.codegen.poet.schema.SchemaIndexGenerator;
@@ -34,7 +35,8 @@ import software.amazon.awssdk.codegen.poet.schema.SchemaIndexGenerator;
  * Generates the schema classes of a service built from a Smithy model (design A.17): the {@code <Svc>Schemas}
  * partitions, {@code <Svc>SchemaIndex} with its {@code META-INF/services} entry, {@code <Svc>ServiceSchemas}, and
  * {@code <Svc>Operations} with the service's {@code ApiOperation}s and Error_Registry, and the Primary_Type_Registry
- * {@code <Svc>TypeRegistry} (design A.18). Has no tasks for an intermediate model built from C2J, so the legacy
+ * {@code <Svc>TypeRegistry} (design A.18), and the model package's {@code package-info.java} with the settings of the
+ * model classes' inherited {@code sdkFields()}. Has no tasks for an intermediate model built from C2J, so the legacy
  * route's output is unchanged.
  *
  * <p>The trait inclusion policy, the trait initializer registry and every class are prepared in the constructor,
@@ -45,10 +47,12 @@ public final class SchemaGeneratorTasks extends BaseGeneratorTasks {
 
     private final SchemaCodegen schemaCodegen;
     private final String resourcesDirectory;
+    private final String modelDirectory;
 
     SchemaGeneratorTasks(GeneratorTaskParams dependencies) {
         super(dependencies);
         this.resourcesDirectory = dependencies.getPathProvider().getResourcesDirectory();
+        this.modelDirectory = dependencies.getPathProvider().getModelDirectory();
         // Prepared once per service and shared with the model class tasks; trait initializers are loaded from the codegen
         // class loader, which in the Maven plugin also holds the plugin's dependencies (where a SchemaCodegenExtension
         // would be).
@@ -67,6 +71,11 @@ public final class SchemaGeneratorTasks extends BaseGeneratorTasks {
             tasks.add(createPoetGeneratorTask(spec));
         }
         tasks.add(serviceFileTask(Paths.get(resourcesDirectory), schemaCodegen));
+        String packageInfo = schemaCodegen.packageInfo();
+        if (packageInfo != null) {
+            tasks.add(new SimpleGeneratorTask(modelDirectory, "package-info.java", model.getFileHeader(),
+                                              () -> packageInfo));
+        }
         return tasks;
     }
 

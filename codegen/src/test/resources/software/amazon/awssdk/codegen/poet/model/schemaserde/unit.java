@@ -9,6 +9,7 @@ import software.amazon.awssdk.annotations.Mutable;
 import software.amazon.awssdk.annotations.NotThreadSafe;
 import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.SdkPojo;
+import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
 import software.amazon.awssdk.schema.Schema;
 import software.amazon.awssdk.schema.SchemaUtils;
 import software.amazon.awssdk.schema.SerializableStruct;
@@ -89,12 +90,12 @@ public final class Unit implements SdkPojo, Serializable, ToCopyableBuilder<Unit
 
     @Override
     public final List<SdkField<?>> sdkFields() {
-        return DemoSharedSerde.SDK_FIELDS.fields(SCHEMA);
+        return SdkFieldsFromSchema.inheritedFields(this);
     }
 
     @Override
     public final Map<String, SdkField<?>> sdkFieldNameToField() {
-        return DemoSharedSerde.SDK_FIELDS.fieldsByName(SCHEMA);
+        return SdkFieldsFromSchema.inheritedFieldsByName(this);
     }
 
     @Override
@@ -131,16 +132,6 @@ public final class Unit implements SdkPojo, Serializable, ToCopyableBuilder<Unit
         @Override
         public Unit build() {
             return new Unit(this);
-        }
-
-        @Override
-        public List<SdkField<?>> sdkFields() {
-            return DemoSharedSerde.SDK_FIELDS.fields(SCHEMA);
-        }
-
-        @Override
-        public Map<String, SdkField<?>> sdkFieldNameToField() {
-            return DemoSharedSerde.SDK_FIELDS.fieldsByName(SCHEMA);
         }
 
         @Override

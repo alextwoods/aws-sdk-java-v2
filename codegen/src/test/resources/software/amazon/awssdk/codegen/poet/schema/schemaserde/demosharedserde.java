@@ -7,7 +7,6 @@ import java.util.function.BiConsumer;
 import software.amazon.awssdk.annotations.Generated;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.core.schema.SchemaSerdeSupport;
-import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
 import software.amazon.awssdk.schema.Schema;
 import software.amazon.awssdk.schema.serde.MapSerializer;
 import software.amazon.awssdk.schema.serde.ShapeDeserializer;
@@ -19,12 +18,6 @@ import software.amazon.awssdk.schema.serde.ShapeSerializer;
 @Generated("software.amazon.awssdk:codegen")
 @SdkInternalApi
 final class DemoSharedSerde {
-  static final SdkFieldsFromSchema SDK_FIELDS = SdkFieldsFromSchema.builder().wireNames(SdkFieldsFromSchema.WireNaming.JSON).build();
-
-  static final SdkFieldsFromSchema REQUEST_SDK_FIELDS = SdkFieldsFromSchema.builder().wireNames(SdkFieldsFromSchema.WireNaming.JSON).httpBindings(SdkFieldsFromSchema.HttpBindingMode.REQUEST).build();
-
-  static final SdkFieldsFromSchema RESPONSE_SDK_FIELDS = SdkFieldsFromSchema.builder().wireNames(SdkFieldsFromSchema.WireNaming.JSON).httpBindings(SdkFieldsFromSchema.HttpBindingMode.RESPONSE).build();
-
   private DemoSharedSerde() {
   }
 

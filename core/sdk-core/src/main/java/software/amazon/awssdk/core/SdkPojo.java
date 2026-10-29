@@ -18,6 +18,7 @@ package software.amazon.awssdk.core;
 import java.util.List;
 import java.util.Map;
 import software.amazon.awssdk.annotations.SdkProtectedApi;
+import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
 
 /**
  * Interface to provide the list of {@link SdkField}s in a POJO. {@link SdkField} contains
@@ -28,9 +29,14 @@ import software.amazon.awssdk.annotations.SdkProtectedApi;
 public interface SdkPojo {
 
     /**
+     * The default derives the fields of a generated model class or builder from its schema
+     * ({@link SdkFieldsFromSchema#inheritedFields(SdkPojo)}); any other implementation must override it.
+     *
      * @return List of {@link SdkField} in this POJO. May be empty list but should never be null.
      */
-    List<SdkField<?>> sdkFields();
+    default List<SdkField<?>> sdkFields() {
+        return SdkFieldsFromSchema.inheritedFields(this);
+    }
 
     /**
      * Indicates whether some other object is "equal to" this one by SDK fields.
@@ -49,9 +55,13 @@ public interface SdkPojo {
     }
 
     /**
+     * The default derives the fields of a generated model class or builder from its schema
+     * ({@link SdkFieldsFromSchema#inheritedFieldsByName(SdkPojo)}), and throws {@link UnsupportedOperationException}
+     * for any other implementation.
+     *
      * @return The mapping between the field name and its corresponding field.
      */
     default Map<String, SdkField<?>> sdkFieldNameToField() {
-        throw new UnsupportedOperationException();
+        return SdkFieldsFromSchema.inheritedFieldsByName(this);
     }
 }

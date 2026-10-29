@@ -51,7 +51,7 @@ public final class GetObjectRequest extends GreedyRequest implements
     /**
      * The request {@code sdkFields()} settings, with the members bound to a greedy URI label.
      */
-    static final SdkFieldsFromSchema GREEDY_SDK_FIELDS = GreedySharedSerde.REQUEST_SDK_FIELDS.toBuilder()
+    static final SdkFieldsFromSchema GREEDY_SDK_FIELDS = SdkFieldsFromSchema.settingsFor(GetObjectRequest.class).toBuilder()
             .greedyLabels(Arrays.asList("Key")).build();
 
     final String bucket;

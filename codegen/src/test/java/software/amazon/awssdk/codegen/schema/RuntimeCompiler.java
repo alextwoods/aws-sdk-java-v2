@@ -26,12 +26,14 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
@@ -72,6 +74,15 @@ public final class RuntimeCompiler {
      * Compiles files against the runtime schema module and the modules of the given classes.
      */
     public static Path compileAll(List<JavaFile> files, Path dir, List<Class<?>> classPathOf) {
+        return compileAll(files, Collections.emptyMap(), dir, classPathOf);
+    }
+
+    /**
+     * Compiles files and other sources (such as a {@code package-info.java}), given by their path under the source
+     * root, against the runtime schema module and the modules of the given classes.
+     */
+    public static Path compileAll(List<JavaFile> files, Map<String, String> otherSources, Path dir,
+                                  List<Class<?>> classPathOf) {
         try {
             Path sources = dir.resolve("src");
             Path classes = dir.resolve("classes");
@@ -84,6 +95,13 @@ public final class RuntimeCompiler {
                 args.add(sources.resolve(file.packageName.replace('.', File.separatorChar))
                                 .resolve(file.typeSpec.name + ".java").toString());
                 all.append(file).append('\n');
+            }
+            for (Map.Entry<String, String> source : otherSources.entrySet()) {
+                Path path = sources.resolve(source.getKey());
+                path.getParent().toFile().mkdirs();
+                Files.write(path, source.getValue().getBytes(StandardCharsets.UTF_8));
+                args.add(path.toString());
+                all.append(source.getValue()).append('\n');
             }
 
             JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();

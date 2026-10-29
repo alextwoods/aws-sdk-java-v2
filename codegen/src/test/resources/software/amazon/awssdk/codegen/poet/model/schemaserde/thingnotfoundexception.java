@@ -8,6 +8,7 @@ import software.amazon.awssdk.annotations.NotThreadSafe;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.SdkPojo;
+import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
 import software.amazon.awssdk.schema.PreludeSchemas;
 import software.amazon.awssdk.schema.Schema;
 import software.amazon.awssdk.schema.SchemaUtils;
@@ -71,12 +72,12 @@ public final class ThingNotFoundException extends DemoException implements ToCop
 
   @Override
   public final List<SdkField<?>> sdkFields() {
-    return DemoSharedSerde.RESPONSE_SDK_FIELDS.fields(SCHEMA);
+    return SdkFieldsFromSchema.inheritedFields(this);
   }
 
   @Override
   public final Map<String, SdkField<?>> sdkFieldNameToField() {
-    return DemoSharedSerde.RESPONSE_SDK_FIELDS.fieldsByName(SCHEMA);
+    return SdkFieldsFromSchema.inheritedFieldsByName(this);
   }
 
   @Override
@@ -213,16 +214,6 @@ public final class ThingNotFoundException extends DemoException implements ToCop
     @Override
     public ThingNotFoundException build() {
       return new ThingNotFoundException(this);
-    }
-
-    @Override
-    public List<SdkField<?>> sdkFields() {
-      return DemoSharedSerde.RESPONSE_SDK_FIELDS.fields(SCHEMA);
-    }
-
-    @Override
-    public Map<String, SdkField<?>> sdkFieldNameToField() {
-      return DemoSharedSerde.RESPONSE_SDK_FIELDS.fieldsByName(SCHEMA);
     }
 
     @Override

@@ -20,7 +20,10 @@ import java.util.List;
 import software.amazon.awssdk.annotations.SdkPublicApi;
 import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.SdkPojo;
+import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
 import software.amazon.awssdk.http.HttpStatusCode;
+import software.amazon.awssdk.schema.SerializableStruct;
+import software.amazon.awssdk.schema.ShapeBuilder;
 
 /**
  * Extension of SdkException that represents an error response returned by
@@ -123,9 +126,13 @@ public class SdkServiceException extends SdkException implements SdkPojo {
         return BuilderImpl.class;
     }
 
+    /**
+     * A generated modeled exception inherits this: its fields are derived from its schema
+     * ({@link SdkFieldsFromSchema#inheritedFields(SdkPojo)}). Other exceptions have none.
+     */
     @Override
     public List<SdkField<?>> sdkFields() {
-        return Collections.emptyList();
+        return this instanceof SerializableStruct ? SdkFieldsFromSchema.inheritedFields(this) : Collections.emptyList();
     }
 
     public interface Builder extends SdkException.Builder, SdkPojo {
@@ -296,9 +303,12 @@ public class SdkServiceException extends SdkException implements SdkPojo {
             return new SdkServiceException(this);
         }
 
+        /**
+         * A generated modeled exception's builder inherits this, as {@link SdkServiceException#sdkFields()}.
+         */
         @Override
         public List<SdkField<?>> sdkFields() {
-            return Collections.emptyList();
+            return this instanceof ShapeBuilder ? SdkFieldsFromSchema.inheritedFields(this) : Collections.emptyList();
         }
     }
 }

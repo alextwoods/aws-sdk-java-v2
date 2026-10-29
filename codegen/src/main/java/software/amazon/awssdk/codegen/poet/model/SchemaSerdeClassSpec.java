@@ -51,9 +51,12 @@ import software.amazon.smithy.model.shapes.Shape;
 /**
  * The schema serde members of a generated model class and its builder (design A.6, task 3.7): the {@code SCHEMA} and
  * member schema constants, {@code sdkSchema()}, {@code serializeMembers}, {@code getMemberValue},
- * {@code newShapeBuilder()}, schema-derived {@code sdkFields()} and {@code toString()}, and on the builder
- * {@code sdkSchema()}, {@code deserialize}, {@code deserializeMember}, {@code setMemberValue} and
- * {@code StructMemberConsumer.accept}.
+ * {@code newShapeBuilder()} and {@code toString()}, and on the builder {@code sdkSchema()}, {@code deserialize},
+ * {@code deserializeMember}, {@code setMemberValue} and {@code StructMemberConsumer.accept}. {@code sdkFields()} and
+ * {@code sdkFieldNameToField()} of the builder are inherited from {@code SdkPojo}, except on a request with greedy URI
+ * labels ({@link #builderOverridesSdkFields()}). The model class always keeps its {@code public final} overrides,
+ * because they are public API: removing them is binary compatible, but japicmp reports each one as
+ * {@code METHOD_REMOVED}.
  *
  * <p>Members are handled in member index order with {@code switch} statements on {@code Schema.memberIndex()}. The
  * builder is its own {@code StructMemberConsumer}: {@code deserialize} calls {@code readStruct(SCHEMA, this, this)}, so
@@ -67,6 +70,7 @@ import software.amazon.smithy.model.shapes.Shape;
 final class SchemaSerdeClassSpec {
     static final String SCHEMA_FIELD = "SCHEMA";
     private static final String GREEDY_SDK_FIELDS = SchemaSerdeModel.GREEDY_SDK_FIELDS;
+
 
     private static final ClassName STRUCT_MEMBER_CONSUMER =
         SchemaRuntimeType.SHAPE_DESERIALIZER.nestedClass("StructMemberConsumer");
@@ -137,9 +141,8 @@ final class SchemaSerdeClassSpec {
             fields.add(FieldSpec.builder(SchemaRuntimeType.SDK_FIELDS_FROM_SCHEMA, GREEDY_SDK_FIELDS, STATIC, FINAL)
                                 .addJavadoc("The request {@code sdkFields()} settings, with the members bound to a "
                                             + "greedy URI label.\n")
-                                .initializer("$T.$N.toBuilder().greedyLabels($T.asList($L)).build()",
-                                             serde.sharedSerdeClass(), SharedSerdeSpec.REQUEST_SDK_FIELDS,
-                                             Arrays.class, names)
+                                .initializer("$T.settingsFor($T.class).toBuilder().greedyLabels($T.asList($L)).build()",
+                                             SchemaRuntimeType.SDK_FIELDS_FROM_SCHEMA, className, Arrays.class, names)
                                 .build());
         }
         return fields;
@@ -263,7 +266,18 @@ final class SchemaSerdeClassSpec {
     }
 
     /**
-     * {@code sdkFields()} of the class or its builder, derived from the schema.
+     * Whether the builder overrides {@code sdkFields()} and {@code sdkFieldNameToField()}. Only the builder of a
+     * request with greedy URI labels does, because its settings differ from the package's. Every other builder (the
+     * package-private {@code BuilderImpl}, not public API) inherits {@code SdkPojo}'s defaults, which derive the fields
+     * with the settings of the model package's {@code SdkFieldsSettings} and the class's role.
+     */
+    boolean builderOverridesSdkFields() {
+        return !greedyLabels().isEmpty();
+    }
+
+    /**
+     * {@code sdkFields()} of the class or its builder, derived from the schema: with {@code GREEDY_SDK_FIELDS} for a
+     * request with greedy URI labels, else as {@code SdkPojo}'s default derives it.
      */
     MethodSpec sdkFieldsMethod() {
         ParameterizedTypeName sdkField = ParameterizedTypeName.get(ClassName.get(SdkField.class),
@@ -272,12 +286,12 @@ final class SchemaSerdeClassSpec {
                          .addModifiers(PUBLIC)
                          .addAnnotation(Override.class)
                          .returns(ParameterizedTypeName.get(ClassName.get(List.class), sdkField))
-                         .addStatement("return $L.fields($N)", sdkFieldsSettings(), SCHEMA_FIELD)
+                         .addCode(sdkFieldsBody("fields", "inheritedFields"))
                          .build();
     }
 
     /**
-     * {@code sdkFieldNameToField()} of the class or its builder, derived from the schema.
+     * {@code sdkFieldNameToField()} of the class or its builder, derived from the schema as {@link #sdkFieldsMethod()}.
      */
     MethodSpec sdkFieldNameToFieldMethod() {
         ParameterizedTypeName sdkField = ParameterizedTypeName.get(ClassName.get(SdkField.class),
@@ -287,30 +301,15 @@ final class SchemaSerdeClassSpec {
                          .addAnnotation(Override.class)
                          .returns(ParameterizedTypeName.get(ClassName.get(Map.class), ClassName.get(String.class),
                                                             sdkField))
-                         .addStatement("return $L.fieldsByName($N)", sdkFieldsSettings(), SCHEMA_FIELD)
+                         .addCode(sdkFieldsBody("fieldsByName", "inheritedFieldsByName"))
                          .build();
     }
 
-    private CodeBlock sdkFieldsSettings() {
-        if (!greedyLabels().isEmpty()) {
-            return CodeBlock.of("$N", GREEDY_SDK_FIELDS);
+    private CodeBlock sdkFieldsBody(String greedyMethod, String inheritedMethod) {
+        if (builderOverridesSdkFields()) {
+            return CodeBlock.of("return $N.$N($N);\n", GREEDY_SDK_FIELDS, greedyMethod, SCHEMA_FIELD);
         }
-        return CodeBlock.of("$T.$N", serde.sharedSerdeClass(), sharedSdkFieldsSettings());
-    }
-
-    private String sharedSdkFieldsSettings() {
-        if (!serde.honorsHttpBindings()) {
-            return SharedSerdeSpec.SDK_FIELDS;
-        }
-        switch (shape.getShapeType()) {
-            case Request:
-                return SharedSerdeSpec.REQUEST_SDK_FIELDS;
-            case Response:
-            case Exception:
-                return SharedSerdeSpec.RESPONSE_SDK_FIELDS;
-            default:
-                return SharedSerdeSpec.SDK_FIELDS;
-        }
+        return CodeBlock.of("return $T.$N(this);\n", SchemaRuntimeType.SDK_FIELDS_FROM_SCHEMA, inheritedMethod);
     }
 
     /**

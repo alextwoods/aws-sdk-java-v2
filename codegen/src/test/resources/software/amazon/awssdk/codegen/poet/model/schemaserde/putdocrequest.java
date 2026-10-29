@@ -15,6 +15,7 @@ import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.SdkPojo;
 import software.amazon.awssdk.core.document.Document;
 import software.amazon.awssdk.core.schema.SchemaSerdeSupport;
+import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
 import software.amazon.awssdk.core.util.DefaultSdkAutoConstructList;
 import software.amazon.awssdk.core.util.DefaultSdkAutoConstructMap;
 import software.amazon.awssdk.core.util.SdkAutoConstructList;
@@ -177,12 +178,12 @@ public final class PutDocRequest extends DocsRequest implements ToCopyableBuilde
 
   @Override
   public final List<SdkField<?>> sdkFields() {
-    return DocsSharedSerde.SDK_FIELDS.fields(SCHEMA);
+    return SdkFieldsFromSchema.inheritedFields(this);
   }
 
   @Override
   public final Map<String, SdkField<?>> sdkFieldNameToField() {
-    return DocsSharedSerde.SDK_FIELDS.fieldsByName(SCHEMA);
+    return SdkFieldsFromSchema.inheritedFieldsByName(this);
   }
 
   @Override
@@ -345,16 +346,6 @@ public final class PutDocRequest extends DocsRequest implements ToCopyableBuilde
     @Override
     public PutDocRequest build() {
       return new PutDocRequest(this);
-    }
-
-    @Override
-    public List<SdkField<?>> sdkFields() {
-      return DocsSharedSerde.SDK_FIELDS.fields(SCHEMA);
-    }
-
-    @Override
-    public Map<String, SdkField<?>> sdkFieldNameToField() {
-      return DocsSharedSerde.SDK_FIELDS.fieldsByName(SCHEMA);
     }
 
     @Override

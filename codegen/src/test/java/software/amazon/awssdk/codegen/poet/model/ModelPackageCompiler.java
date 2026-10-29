@@ -19,7 +19,9 @@ import com.squareup.javapoet.JavaFile;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import org.reactivestreams.Publisher;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.awscore.AwsRequest;
@@ -44,7 +46,7 @@ import software.amazon.awssdk.utils.builder.SdkBuilder;
 
 /**
  * Generates the model package of a schema-enabled IntermediateModel (model classes, enums, base request, response and
- * exception classes, copiers and the schema classes) and compiles it with {@code --release 8}.
+ * exception classes, copiers, the schema classes and the {@code package-info}) and compiles it with {@code --release 8}.
  */
 public final class ModelPackageCompiler {
     private ModelPackageCompiler() {
@@ -87,7 +89,13 @@ public final class ModelPackageCompiler {
         for (ClassSpec spec : codegen.classSpecs()) {
             files.add(PoetUtils.buildJavaFile(spec));
         }
-        return RuntimeCompiler.compileAll(files, dir, Arrays.asList(
+        // The model package's package-info carries the settings of the classes' inherited sdkFields().
+        Map<String, String> packageInfo = codegen.packageInfo() == null
+                                          ? Collections.emptyMap()
+                                          : Collections.singletonMap(model.getMetadata().getFullModelPackageName()
+                                                                          .replace('.', '/') + "/package-info.java",
+                                                                     codegen.packageInfo());
+        return RuntimeCompiler.compileAll(files, packageInfo, dir, Arrays.asList(
             SdkField.class, AwsRequest.class, SdkHttpResponse.class, MetricPublisher.class, IdentityProvider.class,
             AwsCredentialsProvider.class, Region.class, EndpointProvider.class, AuthScheme.class,
             SdkBuilder.class, Publisher.class, ShapeSerializer.class));

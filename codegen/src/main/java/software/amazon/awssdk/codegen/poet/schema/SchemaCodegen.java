@@ -88,6 +88,7 @@ public final class SchemaCodegen {
     private final TypeRegistrySpec typeRegistry;
     private final SchemaSerdeModel serde;
     private final List<ClassSpec> classSpecs;
+    private final String packageInfo;
     private final boolean typesOnly;
 
     private SchemaCodegen(Builder builder) {
@@ -127,6 +128,7 @@ public final class SchemaCodegen {
             this.serviceSchemas = null;
             this.operations = null;
             this.typeRegistry = null;
+            this.packageInfo = null;
             checkNoConflicts(specs, builder.reservedNames);
             this.classSpecs = Collections.unmodifiableList(specs);
             return;
@@ -145,6 +147,9 @@ public final class SchemaCodegen {
         if (serde.isEnabled()) {
             SharedSerdeSpec sharedSerde = new SharedSerdeSpec(serde, builder.intermediateModel);
             specs.add(new GeneratedClassSpec(sharedSerde.className(), sharedSerde.spec()));
+            this.packageInfo = sharedSerde.packageInfo();
+        } else {
+            this.packageInfo = null;
         }
         checkNoConflicts(specs, builder.reservedNames);
         this.classSpecs = Collections.unmodifiableList(specs);
@@ -353,6 +358,15 @@ public final class SchemaCodegen {
      */
     public SchemaSerdeModel serde() {
         return serde;
+    }
+
+    /**
+     * @return the source of the model package's {@code package-info.java}, with the settings the model classes'
+     *     inherited {@code sdkFields()} read ({@link SharedSerdeSpec#packageInfo()}); null when there are no schema
+     *     serde model classes
+     */
+    public String packageInfo() {
+        return packageInfo;
     }
 
     private static void checkNoConflicts(List<ClassSpec> specs, Set<String> reservedNames) {

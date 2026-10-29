@@ -45,26 +45,19 @@ import software.amazon.smithy.model.traits.SparseTrait;
  * Generates {@code <Svc>SharedSerde}, the package-private class with the schema serde code that the model classes of a
  * service share (design A.6, task 3.7):
  * <ul>
- *     <li>the {@code SdkFieldsFromSchema} settings their {@code sdkFields()} use: {@code SDK_FIELDS}, plus
- *     {@code REQUEST_SDK_FIELDS} and {@code RESPONSE_SDK_FIELDS} for the HTTP bindings of a REST protocol;</li>
  *     <li>one nested class per list or map shape, with a static {@code INSTANCE} that is both the
  *     {@code ShapeSerializer.writeList}/{@code writeMap} writer and the element consumer of
  *     {@code ShapeDeserializer.readList}/{@code readStringMap}, and a static {@code read} method that returns the
  *     unmodifiable collection. Element schemas are static fields of the nested class, so no writer or reader captures
  *     state and each schema partition is initialized only when a collection that needs it is used.</li>
  * </ul>
+ * The {@code SdkFieldsFromSchema} settings the classes' inherited {@code sdkFields()} use are not in this class: they are
+ * the {@code SdkFieldsSettings} annotation of the model package ({@link #packageInfo()}).
  * Port of the idea of smithy-java's generated {@code SharedSerde}, rewritten on JavaPoet for the SDK's collection
  * types.
  */
 @SdkInternalApi
 public final class SharedSerdeSpec {
-    public static final String SDK_FIELDS = "SDK_FIELDS";
-    public static final String REQUEST_SDK_FIELDS = "REQUEST_SDK_FIELDS";
-    public static final String RESPONSE_SDK_FIELDS = "RESPONSE_SDK_FIELDS";
-
-    private static final ClassName WIRE_NAMING = SchemaRuntimeType.SDK_FIELDS_FROM_SCHEMA.nestedClass("WireNaming");
-    private static final ClassName HTTP_BINDING_MODE = SchemaRuntimeType.SDK_FIELDS_FROM_SCHEMA.nestedClass(
-        "HttpBindingMode");
     private static final ClassName LIST_MEMBER_CONSUMER =
         SchemaRuntimeType.SHAPE_DESERIALIZER.nestedClass("ListMemberConsumer");
     private static final ClassName MAP_MEMBER_CONSUMER =
@@ -92,11 +85,6 @@ public final class SharedSerdeSpec {
                                         .addAnnotation(SdkInternalApi.class)
                                         .addModifiers(Modifier.FINAL)
                                         .addJavadoc("Schema serde code shared by the model classes of the service.\n");
-        type.addField(settings(SDK_FIELDS, "NONE"));
-        if (serde.honorsHttpBindings()) {
-            type.addField(settings(REQUEST_SDK_FIELDS, "REQUEST"));
-            type.addField(settings(RESPONSE_SDK_FIELDS, "RESPONSE"));
-        }
         type.addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build());
         for (CollectionSerde collection : serde.collections().values()) {
             type.addType(collection.member().isList() ? listSerde(collection) : mapSerde(collection));
@@ -104,20 +92,26 @@ public final class SharedSerdeSpec {
         return type.build();
     }
 
-    private FieldSpec settings(String name, String httpBindings) {
-        CodeBlock.Builder init = CodeBlock.builder()
-                                          .add("$T.builder()", SchemaRuntimeType.SDK_FIELDS_FROM_SCHEMA)
-                                          .add(".wireNames($T.$L)", WIRE_NAMING, wireNaming(serde.protocol()));
-        if (!"NONE".equals(httpBindings)) {
-            init.add(".httpBindings($T.$L)", HTTP_BINDING_MODE, httpBindings);
+    /**
+     * @return the source of the model package's {@code package-info.java} (without the file header): the
+     *     {@code SdkFieldsSettings} annotation that the inherited {@code sdkFields()} of the package's classes read,
+     *     with the protocol's wire naming, whether the protocol has HTTP bindings (requests then use the request
+     *     bindings, and responses and errors the response bindings), and whether required members get a
+     *     {@code RequiredTrait}
+     */
+    public String packageInfo() {
+        StringBuilder source = new StringBuilder("@").append(SchemaRuntimeType.SDK_FIELDS_SETTINGS.canonicalName())
+                                                     .append("(wireNames = ")
+                                                     .append(SchemaRuntimeType.SDK_FIELDS_FROM_SCHEMA.canonicalName())
+                                                     .append(".WireNaming.")
+                                                     .append(wireNaming(serde.protocol()));
+        if (serde.honorsHttpBindings()) {
+            source.append(", httpBindings = true");
         }
         if (serde.requiredTraits()) {
-            init.add(".requiredTraits(true)");
+            source.append(", requiredTraits = true");
         }
-        init.add(".build()");
-        return FieldSpec.builder(SchemaRuntimeType.SDK_FIELDS_FROM_SCHEMA, name, Modifier.STATIC, Modifier.FINAL)
-                        .initializer(init.build())
-                        .build();
+        return source.append(")\npackage ").append(className().packageName()).append(";\n").toString();
     }
 
     private static String wireNaming(Protocol protocol) {

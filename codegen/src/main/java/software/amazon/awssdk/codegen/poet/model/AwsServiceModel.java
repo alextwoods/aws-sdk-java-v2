@@ -131,6 +131,8 @@ public class AwsServiceModel implements ClassSpec {
                                                .addMethods(modelClassMethods())
                                                .addFields(fields);
         if (schemaSerde != null) {
+            // Model classes keep their public final sdkFields()/sdkFieldNameToField() overrides (public API); only the
+            // package-private builders inherit them from SdkPojo.
             specBuilder.addFields(schemaSerde.staticFields())
                        .addMethod(addModifier(schemaSerde.sdkFieldsMethod(), FINAL))
                        .addMethod(addModifier(schemaSerde.sdkFieldNameToFieldMethod(), FINAL))

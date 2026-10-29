@@ -7,7 +7,6 @@ import java.util.function.BiConsumer;
 import software.amazon.awssdk.annotations.Generated;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.core.schema.SchemaSerdeSupport;
-import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
 import software.amazon.awssdk.core.util.DefaultSdkAutoConstructList;
 import software.amazon.awssdk.core.util.DefaultSdkAutoConstructMap;
 import software.amazon.awssdk.core.util.SdkAutoConstructList;
@@ -23,8 +22,6 @@ import software.amazon.awssdk.schema.serde.ShapeSerializer;
 @Generated("software.amazon.awssdk:codegen")
 @SdkInternalApi
 final class SparseSharedSerde {
-  static final SdkFieldsFromSchema SDK_FIELDS = SdkFieldsFromSchema.builder().wireNames(SdkFieldsFromSchema.WireNaming.MEMBER).build();
-
   private SparseSharedSerde() {
   }
 
