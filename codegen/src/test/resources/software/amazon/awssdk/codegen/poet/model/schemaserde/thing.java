@@ -58,7 +58,7 @@ public final class Thing implements SdkPojo, Serializable, ToCopyableBuilder<Thi
 
   final List<Thing> children;
 
-  private Thing(BuilderImpl builder) {
+  Thing(BuilderImpl builder) {
     this.name = builder.name;
     this.secret = builder.secret;
     this.count = builder.count;
@@ -314,10 +314,10 @@ public final class Thing implements SdkPojo, Serializable, ToCopyableBuilder<Thi
 
     List<Thing> children = DefaultSdkAutoConstructList.getInstance();
 
-    private BuilderImpl() {
+    BuilderImpl() {
     }
 
-    private BuilderImpl(Thing model) {
+    BuilderImpl(Thing model) {
       name(model.name);
       secret(model.secret);
       count(model.count);

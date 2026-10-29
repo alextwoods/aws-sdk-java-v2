@@ -901,7 +901,9 @@ public class AwsServiceModel implements ClassSpec {
 
         if (shapeModel.isEvent()) {
             ctorBuilder.addModifiers(Modifier.PROTECTED);
-        } else {
+        } else if (schemaSerde == null) {
+            // Schema serde classes keep this constructor package-private: the builder calls it, and a private one
+            // makes javac (release 8) emit a synthetic constructor and an empty access-tag class X$1.
             ctorBuilder.addModifiers(PRIVATE);
         }
 
@@ -920,8 +922,11 @@ public class AwsServiceModel implements ClassSpec {
 
     private MethodSpec exceptionConstructor() {
         MethodSpec.Builder ctorBuilder = MethodSpec.constructorBuilder()
-                                                   .addModifiers(Modifier.PRIVATE)
                                                    .addParameter(modelBuilderSpecs.builderImplName(), "builder");
+        if (schemaSerde == null) {
+            // Package-private in schema serde classes: see constructor().
+            ctorBuilder.addModifiers(Modifier.PRIVATE);
+        }
 
         ctorBuilder.addStatement("super(builder)");
 

@@ -33,7 +33,7 @@ public final class Unit implements SdkPojo, Serializable, ToCopyableBuilder<Unit
 
     private static final long serialVersionUID = 1L;
 
-    private Unit(BuilderImpl builder) {
+    Unit(BuilderImpl builder) {
     }
 
     @Override
@@ -122,10 +122,10 @@ public final class Unit implements SdkPojo, Serializable, ToCopyableBuilder<Unit
     }
 
     static final class BuilderImpl implements ShapeDeserializer.StructMemberConsumer<Object>, Builder, ShapeBuilder<Unit> {
-        private BuilderImpl() {
+        BuilderImpl() {
         }
 
-        private BuilderImpl(Unit model) {
+        BuilderImpl(Unit model) {
         }
 
         @Override

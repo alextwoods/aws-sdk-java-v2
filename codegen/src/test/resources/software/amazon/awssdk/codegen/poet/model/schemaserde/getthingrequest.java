@@ -95,7 +95,7 @@ public final class GetThingRequest extends DemoRequest implements ToCopyableBuil
 
   final Thing nested;
 
-  private GetThingRequest(BuilderImpl builder) {
+  GetThingRequest(BuilderImpl builder) {
     super(builder);
     this.id = builder.id;
     this.token = builder.token;
@@ -507,10 +507,10 @@ public final class GetThingRequest extends DemoRequest implements ToCopyableBuil
 
     Thing nested;
 
-    private BuilderImpl() {
+    BuilderImpl() {
     }
 
-    private BuilderImpl(GetThingRequest model) {
+    BuilderImpl(GetThingRequest model) {
       super(model);id(model.id);
       token(model.token);
       version(model.version);

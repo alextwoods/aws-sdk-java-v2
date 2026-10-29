@@ -60,7 +60,7 @@ public final class GetObjectRequest extends GreedyRequest implements
 
     final String version;
 
-    private GetObjectRequest(BuilderImpl builder) {
+    GetObjectRequest(BuilderImpl builder) {
         super(builder);
         this.bucket = builder.bucket;
         this.key = builder.key;
@@ -252,10 +252,10 @@ public final class GetObjectRequest extends GreedyRequest implements
 
         String version;
 
-        private BuilderImpl() {
+        BuilderImpl() {
         }
 
-        private BuilderImpl(GetObjectRequest model) {
+        BuilderImpl(GetObjectRequest model) {
             super(model);
             bucket(model.bucket);
             key(model.key);

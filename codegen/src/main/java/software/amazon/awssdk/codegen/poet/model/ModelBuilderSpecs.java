@@ -257,16 +257,25 @@ class ModelBuilderSpecs {
     }
 
     private MethodSpec noargConstructor() {
-        Modifier modifier = isEvent() ? Modifier.PROTECTED : Modifier.PRIVATE;
         MethodSpec.Builder ctorBuilder = MethodSpec.constructorBuilder()
-                .addModifiers(modifier);
+                .addModifiers(constructorModifiers());
         return ctorBuilder.build();
     }
 
+    /**
+     * Protected for events; package-private for schema serde builders, whose class calls both constructors (a private
+     * one makes javac (release 8) emit a synthetic constructor and an empty access-tag class); otherwise private.
+     */
+    private Modifier[] constructorModifiers() {
+        if (isEvent()) {
+            return new Modifier[] {Modifier.PROTECTED};
+        }
+        return schemaSerde != null ? new Modifier[0] : new Modifier[] {Modifier.PRIVATE};
+    }
+
     private MethodSpec modelCopyConstructor() {
-        Modifier modifier = isEvent() ? Modifier.PROTECTED : Modifier.PRIVATE;
         MethodSpec.Builder copyBuilderCtor = MethodSpec.constructorBuilder()
-                .addModifiers(modifier)
+                .addModifiers(constructorModifiers())
                 .addParameter(classToBuild(), "model");
 
         if (isRequest() || isResponse() || isException()) {

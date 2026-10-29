@@ -58,7 +58,7 @@ public final class PutDocRequest extends DocsRequest implements ToCopyableBuilde
 
   final Map<String, Document> docMap;
 
-  private PutDocRequest(BuilderImpl builder) {
+  PutDocRequest(BuilderImpl builder) {
     super(builder);
     this.doc = builder.doc;
     this.docs = builder.docs;
@@ -272,10 +272,10 @@ public final class PutDocRequest extends DocsRequest implements ToCopyableBuilde
 
     Map<String, Document> docMap = DefaultSdkAutoConstructMap.getInstance();
 
-    private BuilderImpl() {
+    BuilderImpl() {
     }
 
-    private BuilderImpl(PutDocRequest model) {
+    BuilderImpl(PutDocRequest model) {
       super(model);doc(model.doc);
       docs(model.docs);
       docMap(model.docMap);

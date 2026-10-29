@@ -57,7 +57,7 @@ public final class EchoRequest extends SharedRequest implements ToCopyableBuilde
 
   final List<Thing> things;
 
-  private EchoRequest(BuilderImpl builder) {
+  EchoRequest(BuilderImpl builder) {
     super(builder);
     this.name = builder.name;
     this.thing = builder.thing;
@@ -284,10 +284,10 @@ public final class EchoRequest extends SharedRequest implements ToCopyableBuilde
 
     List<Thing> things = DefaultSdkAutoConstructList.getInstance();
 
-    private BuilderImpl() {
+    BuilderImpl() {
     }
 
-    private BuilderImpl(EchoRequest model) {
+    BuilderImpl(EchoRequest model) {
       super(model);name(model.name);
       thing(model.thing);
       things(model.things);

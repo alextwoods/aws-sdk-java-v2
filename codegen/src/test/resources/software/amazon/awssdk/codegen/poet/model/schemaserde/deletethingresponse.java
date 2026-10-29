@@ -27,7 +27,7 @@ public final class DeleteThingResponse extends DemoResponse implements ToCopyabl
    */
   public static final Schema SCHEMA = Schema.structureBuilder(ShapeId.fromParts("demo", "DeleteThingResponse"), UnitTypeTrait.INSTANCE).builderSupplier(DeleteThingResponse::newShapeBuilder).shapeClass(DeleteThingResponse.class).build();
 
-  private DeleteThingResponse(BuilderImpl builder) {
+  DeleteThingResponse(BuilderImpl builder) {
     super(builder);
   }
 
@@ -117,10 +117,10 @@ public final class DeleteThingResponse extends DemoResponse implements ToCopyabl
   }
 
   static final class BuilderImpl extends DemoResponse.BuilderImpl implements ShapeDeserializer.StructMemberConsumer<Object>, Builder, ShapeBuilder<DeleteThingResponse> {
-    private BuilderImpl() {
+    BuilderImpl() {
     }
 
-    private BuilderImpl(DeleteThingResponse model) {
+    BuilderImpl(DeleteThingResponse model) {
       super(model);
     }
 

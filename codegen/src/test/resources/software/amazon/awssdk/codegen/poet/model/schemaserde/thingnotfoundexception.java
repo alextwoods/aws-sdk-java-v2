@@ -43,7 +43,7 @@ public final class ThingNotFoundException extends DemoException implements ToCop
 
   final String reason;
 
-  private ThingNotFoundException(BuilderImpl builder) {
+  ThingNotFoundException(BuilderImpl builder) {
     super(builder);
     this.reason = builder.reason;
   }
@@ -147,10 +147,10 @@ public final class ThingNotFoundException extends DemoException implements ToCop
   static final class BuilderImpl extends DemoException.BuilderImpl implements ShapeDeserializer.StructMemberConsumer<Object>, Builder, ShapeBuilder<ThingNotFoundException> {
     String reason;
 
-    private BuilderImpl() {
+    BuilderImpl() {
     }
 
-    private BuilderImpl(ThingNotFoundException model) {
+    BuilderImpl(ThingNotFoundException model) {
       super(model);reason(model.reason);
     }
 

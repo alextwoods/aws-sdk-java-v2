@@ -54,7 +54,7 @@ public final class Choice implements SdkPojo, Serializable, ToCopyableBuilder<Ch
 
     private final Type type;
 
-    private Choice(BuilderImpl builder) {
+    Choice(BuilderImpl builder) {
         this.text = builder.text;
         this.number = builder.number;
         this.nothing = builder.nothing;
@@ -324,10 +324,10 @@ public final class Choice implements SdkPojo, Serializable, ToCopyableBuilder<Ch
 
         private Set<Type> setTypes = EnumSet.noneOf(Type.class);
 
-        private BuilderImpl() {
+        BuilderImpl() {
         }
 
-        private BuilderImpl(Choice model) {
+        BuilderImpl(Choice model) {
             text(model.text);
             number(model.number);
             nothing(model.nothing);
