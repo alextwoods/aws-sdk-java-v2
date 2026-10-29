@@ -53,16 +53,17 @@ class SchemaConverterEquivalenceTest {
     Path tmp;
 
     /**
-     * Once per schema layout arm of the EC2 schema cold-start fix ({@link LayoutArm}); {@code P} is the default output.
+     * Once per {@link SchemaLayout}.
      */
     @ParameterizedTest
-    @EnumSource(LayoutArm.class)
-    void sqsSendMessage_convertedSchemasEqualTheGeneratedSchemas(LayoutArm arm) throws Exception {
+    @EnumSource(SchemaLayout.class)
+    void sqsSendMessage_convertedSchemasEqualTheGeneratedSchemas(SchemaLayout layout) throws Exception {
         IntermediateModel model = PrototypeServices.prepare("sqs", tmp);
         Model smithyModel = model.smithyModel();
         ServiceShape service = smithyModel.expectShape(model.serviceId(), ServiceShape.class);
-        SchemaCodegen codegen = arm.configure(SchemaCodegen.builderFor(model, PrototypeServices.initializers()))
-                                   .build();
+        SchemaCodegen codegen = SchemaCodegen.builderFor(model, PrototypeServices.initializers())
+                                             .schemaLayout(layout)
+                                             .build();
         SchemaConverter converter = new SchemaConverter(smithyModel, service);
 
         // The runtime port of the policy gives codegen's effective set (SQS has no schemaTraits configuration).

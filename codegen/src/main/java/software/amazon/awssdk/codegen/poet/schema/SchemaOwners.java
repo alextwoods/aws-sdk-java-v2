@@ -42,21 +42,18 @@ import software.amazon.smithy.model.shapes.ShapeType;
 import software.amazon.smithy.model.traits.EnumTrait;
 
 /**
- * Gives each schema field one owner class under {@link SchemaLayout#SHAPE_LOCAL} (design 2.4), in field order, so every
- * target has its owner before its referrers:
+ * Gives each schema field one owner class under {@link SchemaLayout#SHAPE_LOCAL} (cold-start design 2.4), in field
+ * order, so every target has its owner before its referrers:
  * <ol>
  *     <li>a field in a recursive component goes to an SCC holder, {@code <Svc>SchemaHolders.Scc<n>}, one per
  *     component;</li>
  *     <li>a structure or union whose model class owns its partition field goes to its model class, as {@code SCHEMA};</li>
- *     <li>with {@code schemaClassRefs=eager}, an enum with an enum class goes to its enum class, as {@code SCHEMA}; with
- *     {@code lazy}, to rule 6;</li>
  *     <li>a structure or union without a class goes to a single holder, {@code <Svc>SchemaHolders.H<n>};</li>
- *     <li>a list or map with an anchor goes to the anchor's owner when that owner is a model class or a holder, hosted
- *     there; when it is an enum class, the container gets its own single holder;</li>
- *     <li>everything else goes to a leaf partition, {@code <Svc>Schemas}, {@code <Svc>Schemas1}, …, cut by
- *     {@link SchemaFieldOrder} over the leaf fields only;</li>
- *     <li>if rule 2, 3 or 5 would push the owner's estimated {@code <clinit>} over {@link #budget}, the field gets its
- *     own single holder instead.</li>
+ *     <li>a list or map with an anchor goes to the anchor's owner (a model class or a holder), hosted there;</li>
+ *     <li>everything else, enums included, goes to a leaf partition, {@code <Svc>Schemas}, {@code <Svc>Schemas1}, …,
+ *     cut by {@link SchemaFieldOrder} over the leaf fields only;</li>
+ *     <li>if rule 2 or 4 would push the owner's estimated {@code <clinit>} over {@link #budget}, the field gets its own
+ *     single holder instead.</li>
  * </ol>
  *
  * <p>A container's anchor is the first of its candidate targets (the list member, or the map value and then the map
@@ -69,26 +66,14 @@ import software.amazon.smithy.model.traits.EnumTrait;
 @SdkInternalApi
 final class SchemaOwners {
     /**
-     * Static-initializer bytes of one enum constant: {@code InstanceType}'s 26,603-byte {@code <clinit>} for 1,406
-     * constants, by {@code javap}.
-     */
-    static final int ENUM_CONSTANT_BYTES = 19;
-
-    /**
      * Static-initializer bytes assumed for any other static field a class already declares.
      */
     static final int STATIC_FIELD_BYTES = 40;
-
-    /**
-     * The other static fields of a generated enum class: {@code VALUE_MAP} and {@code $VALUES}.
-     */
-    private static final int ENUM_OTHER_STATICS = 2;
 
     private static final Logger log = Logger.loggerFor(SchemaOwners.class);
     private static final ShapeId UNIT = ShapeId.from("smithy.api#Unit");
 
     private final SchemaSerdeModel serde;
-    private final boolean enumsInEnumClasses;
     private final ClassName holdersClass;
     private final ToIntFunction<SchemaField> estimate;
     private final int budget;
@@ -105,19 +90,12 @@ final class SchemaOwners {
 
     /**
      * @param serde the model classes, which own their structures' schemas
-     * @param classRefs {@link SchemaClassRefs#EAGER} (H) puts enums in their enum classes, {@link SchemaClassRefs#LAZY}
-     *     (HL) in leaf partitions
      * @param holdersClass {@code <Svc>SchemaHolders}
      * @param estimate the static-initializer bytecode of a field, as for partitions
      * @param budget the static-initializer budget of a class that hosts fields
      */
-    SchemaOwners(SchemaSerdeModel serde, SchemaClassRefs classRefs, ClassName holdersClass,
-                 ToIntFunction<SchemaField> estimate, int budget) {
-        if (classRefs == SchemaClassRefs.SWITCH) {
-            throw new IllegalArgumentException("schemaClassRefs=switch has no shape-local layout");
-        }
+    SchemaOwners(SchemaSerdeModel serde, ClassName holdersClass, ToIntFunction<SchemaField> estimate, int budget) {
         this.serde = serde;
-        this.enumsInEnumClasses = classRefs == SchemaClassRefs.EAGER;
         this.holdersClass = holdersClass;
         this.estimate = estimate;
         this.budget = budget;
@@ -165,7 +143,7 @@ final class SchemaOwners {
                 if (modelClass == null) {
                     ownHolder(field);
                 } else {
-                    host(classOwner(Kind.MODEL_CLASS, modelClass, id), field, true);
+                    host(classOwner(modelClass, id), field, true);
                 }
                 return;
             case LIST:
@@ -174,48 +152,31 @@ final class SchemaOwners {
                 Owner anchor = anchorOwner(shape);
                 if (anchor == null) {
                     leaf(field);
-                } else if (anchor.kind == Kind.ENUM_CLASS) {
-                    // Enum classes host only their own SCHEMA.
-                    ownHolder(field);
                 } else {
                     host(anchor, field, false);
                 }
                 return;
             default:
-                ClassName enumClass = isEnum(shape) ? serde.enumClass(id) : null;
-                if (enumClass != null && enumsInEnumClasses) {
-                    host(classOwner(Kind.ENUM_CLASS, enumClass, id), field, true);
-                } else {
-                    leaf(field);
-                }
+                leaf(field);
         }
     }
 
-    private Owner classOwner(Kind kind, ClassName className, ShapeId shapeId) {
+    private Owner classOwner(ClassName className, ShapeId shapeId) {
         Owner owner = classOwners.get(className);
         if (owner == null) {
-            long existing;
-            Set<String> statics = new HashSet<>();
-            if (kind == Kind.MODEL_CLASS) {
-                List<String> names = serde.modelClassStaticFields(shapeId);
-                statics.addAll(names);
-                // SCHEMA is the field being added, and serialVersionUID is a constant without initializer code.
-                existing = (long) STATIC_FIELD_BYTES * (names.size() - 2);
-            } else {
-                statics.add("SCHEMA");
-                existing = (long) ENUM_CONSTANT_BYTES * enumConstants(fields.get(shapeId).shape())
-                           + (long) STATIC_FIELD_BYTES * ENUM_OTHER_STATICS;
-            }
-            owner = new Owner(kind, className, existing);
-            owner.staticNames.addAll(statics);
+            List<String> names = serde.modelClassStaticFields(shapeId);
+            // SCHEMA is the field being added, and serialVersionUID is a constant without initializer code.
+            long existing = (long) STATIC_FIELD_BYTES * (names.size() - 2);
+            owner = new Owner(Kind.MODEL_CLASS, className, existing);
+            owner.staticNames.addAll(names);
             classOwners.put(className, owner);
         }
         return owner;
     }
 
     /**
-     * Hosts a field in a model class, enum class or holder (rules 2, 3 and 5), or in its own single holder if that
-     * would push the owner over budget (rule 7).
+     * Hosts a field in a model class or holder (rules 2 and 4), or in its own single holder if that would push the
+     * owner over budget (rule 6).
      */
     private void host(Owner owner, SchemaField field, boolean self) {
         int size = estimate.applyAsInt(field);
@@ -347,7 +308,7 @@ final class SchemaOwners {
     }
 
     /**
-     * @param className a model or enum class
+     * @param className a model class
      * @return the owner that class is, or null if it hosts no schema
      */
     Owner classOwner(ClassName className) {
@@ -355,7 +316,7 @@ final class SchemaOwners {
     }
 
     /**
-     * @return the number of fields that rule 7 moved to their own holder
+     * @return the number of fields that rule 6 moved to their own holder
      */
     int moves() {
         return moves;
@@ -451,19 +412,11 @@ final class SchemaOwners {
                || shape.getType() == ShapeType.STRING && shape.hasTrait(EnumTrait.class);
     }
 
-    private static int enumConstants(Shape shape) {
-        if (shape.getType() == ShapeType.ENUM) {
-            return shape.members().size();
-        }
-        return shape.getTrait(EnumTrait.class).map(t -> t.getEnumDefinitionValues().size()).orElse(0);
-    }
-
     /**
      * The kinds of owner.
      */
     enum Kind {
         MODEL_CLASS,
-        ENUM_CLASS,
         SCC_HOLDER,
         SINGLE_HOLDER,
         LEAF_PARTITION
@@ -510,7 +463,7 @@ final class SchemaOwners {
         }
 
         /**
-         * @return the model or enum class's own shape, whose field is the class's {@code SCHEMA}, or null
+         * @return the model class's own shape, whose field is the class's {@code SCHEMA}, or null
          */
         SchemaField selfField() {
             return selfField;

@@ -105,7 +105,7 @@ public final class SchemaCodegen {
 
         this.schemas = new SchemasGenerator(model, service, builder.rootShapes, traits, modelPackage, serviceName,
                                             builder.reservedNames, builder.partitionBudget, serde,
-                                            builder.schemaLayout, builder.schemaClassRefs);
+                                            builder.schemaLayout);
         if (serde.isEnabled()) {
             serde.attach(schemas);
         }
@@ -133,15 +133,11 @@ public final class SchemaCodegen {
         this.serviceSchemas = new ServiceSchemasGenerator(model, service, traits, internalPackage, serviceName,
                                                           builder.operationsShape);
         this.operations = new OperationsClassSpec(model, service, schemas, serviceSchemas, modelPackage, serviceName,
-                                                  builder.errorShapeOwner, serde, builder.operationsShape,
-                                                  builder.operationsShardSize, builder.reservedNames);
+                                                  builder.errorShapeOwner, serde, builder.operationsShape);
         this.typeRegistry = new TypeRegistrySpec(model, service, schemas, modelPackage, serviceName,
                                                  builder.serviceShapes);
         specs.add(new GeneratedClassSpec(serviceSchemas.className(), serviceSchemas.spec()));
         specs.add(new GeneratedClassSpec(operations.className(), operations.spec()));
-        for (TypeSpec additional : operations.additionalSpecs()) {
-            specs.add(new GeneratedClassSpec(ClassName.get(modelPackage, additional.name), additional));
-        }
         specs.add(new GeneratedClassSpec(typeRegistry.className(), typeRegistry.spec()));
         if (serde.isEnabled()) {
             SharedSerdeSpec sharedSerde = new SharedSerdeSpec(serde, builder.intermediateModel);
@@ -184,20 +180,12 @@ public final class SchemaCodegen {
         Metadata metadata = model.getMetadata();
         Model smithyModel = model.smithyModel();
         OperationsShape shape = OperationsShape.configured();
-        int shardSize = OperationsShape.configuredShardSize();
         SchemaLayout layout = SchemaLayout.configured();
-        SchemaClassRefs classRefs = SchemaClassRefs.configured();
-        SchemaIndexMode indexMode = SchemaIndexMode.configured();
-        log.info(() -> "Generating " + metadata.getServiceName() + "Operations as " + shape.propertyValue()
-                       + (shape == OperationsShape.SHARDS ? " of " + shardSize : ""));
-        log.info(() -> "Generating " + metadata.getServiceName() + " schemas as " + layout.propertyValue() + "/"
-                       + classRefs.propertyValue() + "/" + indexMode.propertyValue());
+        log.info(() -> "Generating " + metadata.getServiceName() + " schemas as " + layout.propertyValue() + " and "
+                       + metadata.getServiceName() + "Operations as " + shape.propertyValue());
         return builder().model(smithyModel)
                         .operationsShape(shape)
-                        .operationsShardSize(shardSize)
                         .schemaLayout(layout)
-                        .schemaClassRefs(classRefs)
-                        .schemaIndexMode(indexMode)
                         .service(smithyModel.expectShape(model.serviceId(), ServiceShape.class))
                         .policy(TraitInclusionPolicy.forService(model))
                         .initializers(initializers)
@@ -242,10 +230,9 @@ public final class SchemaCodegen {
 
     /**
      * @return the partition classes (the leaf partitions under {@link SchemaLayout#SHAPE_LOCAL}, followed by
-     *     {@code <Svc>SchemaHolders} if it has holders), the schema index, the service schemas, the operations (with
-     *     the per-operation classes or shards of the {@linkplain OperationsShape operation shape}), the type registry
-     *     and, with schema serde members, the shared serde class, in that order; in types-only mode, the partition
-     *     classes and the schema index
+     *     {@code <Svc>SchemaHolders} if it has holders), the schema index, the service schemas, the operations, the type
+     *     registry and, with schema serde members, the shared serde class, in that order; in types-only mode, the
+     *     partition classes and the schema index
      */
     public List<ClassSpec> classSpecs() {
         return classSpecs;
@@ -340,30 +327,16 @@ public final class SchemaCodegen {
     }
 
     /**
-     * Rejects the combinations of the schema layout options that are not prototyped (design 2.1, 7).
+     * Rejects a types-only generator with a layout other than {@link SchemaLayout#PARTITIONS}: it has no model classes
+     * to host schemas.
      */
     private static void checkLayoutOptions(Builder builder) {
-        boolean defaults = builder.schemaLayout == SchemaLayout.PARTITIONS
-                           && builder.schemaClassRefs == SchemaClassRefs.EAGER
-                           && builder.schemaIndexMode == SchemaIndexMode.EAGER;
-        if (builder.typesOnly && !defaults) {
-            throw new SchemaCodegenException("A types-only SchemaCodegen generates no model classes to host schemas or "
-                                             + "to reference, so it takes only the default schema options; got "
-                                             + describeLayout(builder));
+        if (builder.typesOnly && builder.schemaLayout != SchemaLayout.PARTITIONS) {
+            throw new SchemaCodegenException("A types-only SchemaCodegen generates no model classes to host schemas, "
+                                             + "so it takes only " + SchemaLayout.PROPERTY + "="
+                                             + SchemaLayout.PARTITIONS.propertyValue() + "; got "
+                                             + SchemaLayout.PROPERTY + "=" + builder.schemaLayout.propertyValue());
         }
-        if (builder.schemaLayout == SchemaLayout.SHAPE_LOCAL && builder.schemaClassRefs == SchemaClassRefs.SWITCH) {
-            throw new SchemaCodegenException("schemaClassRefs=switch applies only to schemaLayout=partitions; "
-                                             + "shape-local structures reference their own class");
-        }
-        if (builder.schemaIndexMode == SchemaIndexMode.WALK) {
-            throw new SchemaCodegenException("schemaIndex=walk is not implemented yet");
-        }
-    }
-
-    private static String describeLayout(Builder builder) {
-        return SchemaLayout.PROPERTY + "=" + builder.schemaLayout.propertyValue() + ", "
-               + SchemaClassRefs.PROPERTY + "=" + builder.schemaClassRefs.propertyValue() + ", "
-               + SchemaIndexMode.PROPERTY + "=" + builder.schemaIndexMode.propertyValue();
     }
 
     /**
@@ -406,17 +379,13 @@ public final class SchemaCodegen {
         private Set<ShapeId> rootShapes = Collections.emptySet();
         private boolean typesOnly;
         private OperationsShape operationsShape = OperationsShape.CONSTANTS;
-        private int operationsShardSize = OperationsShape.DEFAULT_SHARD_SIZE;
         private SchemaLayout schemaLayout = SchemaLayout.PARTITIONS;
-        private SchemaClassRefs schemaClassRefs = SchemaClassRefs.EAGER;
-        private SchemaIndexMode schemaIndexMode = SchemaIndexMode.EAGER;
 
         private Builder() {
         }
 
         /**
-         * @param schemaLayout where the schema fields live (EC2 schema cold-start fix); the default is
-         *     {@link SchemaLayout#PARTITIONS}
+         * @param schemaLayout where the schema fields live; the default is {@link SchemaLayout#PARTITIONS}
          */
         public Builder schemaLayout(SchemaLayout schemaLayout) {
             this.schemaLayout = Objects.requireNonNull(schemaLayout, "schemaLayout");
@@ -424,42 +393,11 @@ public final class SchemaCodegen {
         }
 
         /**
-         * @param schemaClassRefs how schema fields reference model and enum classes (EC2 schema cold-start fix); the
-         *     default is {@link SchemaClassRefs#EAGER}
-         */
-        public Builder schemaClassRefs(SchemaClassRefs schemaClassRefs) {
-            this.schemaClassRefs = Objects.requireNonNull(schemaClassRefs, "schemaClassRefs");
-            return this;
-        }
-
-        /**
-         * @param schemaIndexMode how {@code <Svc>SchemaIndex} fills its map (EC2 schema cold-start fix); the default is
-         *     {@link SchemaIndexMode#EAGER}
-         */
-        public Builder schemaIndexMode(SchemaIndexMode schemaIndexMode) {
-            this.schemaIndexMode = Objects.requireNonNull(schemaIndexMode, "schemaIndexMode");
-            return this;
-        }
-
-        /**
-         * @param operationsShape how {@code <Svc>Operations} holds the operations (EC2 operation-shape investigation);
-         *     the default is {@link OperationsShape#CONSTANTS}
+         * @param operationsShape how {@code <Svc>Operations} holds the operations; the default is
+         *     {@link OperationsShape#CONSTANTS}
          */
         public Builder operationsShape(OperationsShape operationsShape) {
             this.operationsShape = Objects.requireNonNull(operationsShape, "operationsShape");
-            return this;
-        }
-
-        /**
-         * @param operationsShardSize the number of operations per shard of {@link OperationsShape#SHARDS}, from 1 to
-         *     1,024; the default is 64
-         */
-        public Builder operationsShardSize(int operationsShardSize) {
-            if (operationsShardSize < 1 || operationsShardSize > OperationsShape.MAX_SHARD_SIZE) {
-                throw new IllegalArgumentException("operationsShardSize must be from 1 to "
-                                                   + OperationsShape.MAX_SHARD_SIZE);
-            }
-            this.operationsShardSize = operationsShardSize;
             return this;
         }
 

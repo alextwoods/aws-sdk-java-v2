@@ -73,10 +73,10 @@ import software.amazon.smithy.model.shapes.ShapeType;
 import software.amazon.smithy.model.traits.EnumTrait;
 
 /**
- * The schema layout options of the EC2 schema cold-start fix (design 2.1 to 2.5, 9): generates the {@code layout.smithy}
- * model in each arm, compiles the model package with {@code --release 8} against the runtime, and checks that every arm
- * describes the same schema graph as the default, which classes building a schema loads and initializes, the codegen
- * failures, and that the default output is unchanged.
+ * The schema layouts (cold-start design 2.1 to 2.5, 9): generates the {@code layout.smithy} model in each
+ * {@link SchemaLayout}, compiles the model package with {@code --release 8} against the runtime, and checks that the
+ * shape-local layout describes the same schema graph as the partitions layout, which classes building a schema loads
+ * and initializes, the codegen failures, and which options produce which output.
  */
 class SchemaLayoutTest {
     private static final String MODEL_PACKAGE = "software.amazon.awssdk.services.layout.model";
@@ -98,15 +98,15 @@ class SchemaLayoutTest {
     // Equivalence
 
     @ParameterizedTest
-    @EnumSource(LayoutArm.class)
-    void everyArm_describesTheSchemaGraphOfTheDefault(LayoutArm arm) throws Exception {
-        SchemaCodegen reference = generate(LayoutArm.P, SchemaCodegen.DEFAULT_PARTITION_BUDGET);
-        SchemaCodegen variant = generate(arm, SchemaCodegen.DEFAULT_PARTITION_BUDGET);
+    @EnumSource(SchemaLayout.class)
+    void everyLayout_describesTheSchemaGraphOfThePartitionsLayout(SchemaLayout layout) throws Exception {
+        SchemaCodegen reference = generate(SchemaLayout.PARTITIONS, SchemaCodegen.DEFAULT_PARTITION_BUDGET);
+        SchemaCodegen variant = generate(layout, SchemaCodegen.DEFAULT_PARTITION_BUDGET);
         try (URLClassLoader expectedLoader = RuntimeCompiler.classLoader(compile(reference));
              URLClassLoader actualLoader = RuntimeCompiler.classLoader(compile(variant))) {
             SchemaIndex expected = index(reference, expectedLoader);
             SchemaIndex actual = index(variant, actualLoader);
-            assertThat(ids(actual)).as("index of %s", arm).isEqualTo(ids(expected));
+            assertThat(ids(actual)).as("index of %s", layout).isEqualTo(ids(expected));
 
             Set<String> compared = new HashSet<>();
             List<Schema> schemas = new ArrayList<>();
@@ -132,48 +132,15 @@ class SchemaLayoutTest {
         }
     }
 
-    @ParameterizedTest
-    @EnumSource(value = LayoutArm.class, names = {"S", "SC"})
-    void partitionArms_keepTheDefaultPartitions(LayoutArm arm) {
-        for (int budget : new int[] {SMALL_BUDGET, SchemaCodegen.DEFAULT_PARTITION_BUDGET}) {
-            assertThat(partitionFields(generate(arm, budget))).as("%s at %s", arm, budget)
-                                                              .isEqualTo(partitionFields(generate(LayoutArm.P, budget)));
-        }
-    }
-
     // Isolation
 
-    @Test
-    void switchPartitions_loadModelClassesOnlyThroughClassLiterals() throws Exception {
-        SchemaCodegen codegen = generate(LayoutArm.S, SMALL_BUDGET);
-        int partitions = codegen.order().partitions().size();
-        assertThat(partitions).isGreaterThan(2);
-        Path classes = compile(codegen);
-        for (int i = 0; i < partitions; i++) {
-            try (RecordingClassLoader loader = new RecordingClassLoader(classes)) {
-                Class.forName(codegen.schemas().partitionClass(i).reflectionName(), true, loader);
-                Set<String> named = new TreeSet<>();
-                for (int p : initializedPartitions(codegen, loader)) {
-                    named.addAll(classLiterals(codegen, codegen.order().partitions().get(p)));
-                }
-                Set<String> modelClasses = modelClassesLoaded(codegen, loader);
-                assertThat(modelClasses).as("model classes loaded by partition %s", i)
-                                        .isEqualTo(withPackageSupertypes(named, loader));
-                for (String name : modelClasses) {
-                    assertThat(ClassInit.isInitialized(loader.loadedClass(name))).as("%s initialized", name).isFalse();
-                }
-                assertThat(modelClasses).noneMatch(name -> name.contains("$Builder"));
-            }
-        }
-    }
-
     /**
-     * The control of the isolation checks: under {@code eager}, a partition's method references link their model
-     * classes, which loads more than the class literals name.
+     * The partitions layout (the rollback): a partition's method references link their model classes, which loads more
+     * than the class literals name.
      */
     @Test
-    void eagerPartitions_loadMoreThanTheirClassLiterals() throws Exception {
-        SchemaCodegen codegen = generate(LayoutArm.P, SMALL_BUDGET);
+    void partitions_loadMoreThanTheirClassLiterals() throws Exception {
+        SchemaCodegen codegen = generate(SchemaLayout.PARTITIONS, SMALL_BUDGET);
         Path classes = compile(codegen);
         boolean linked = false;
         for (int i = 0; i < codegen.order().partitions().size(); i++) {
@@ -190,51 +157,8 @@ class SchemaLayoutTest {
     }
 
     @Test
-    void lazyPartitions_loadNoModelClass_untilAClassIsRequested() throws Exception {
-        SchemaCodegen codegen = generate(LayoutArm.SC, SMALL_BUDGET);
-        int partitions = codegen.order().partitions().size();
-        Path classes = compile(codegen);
-        boolean structureChecked = false;
-        boolean enumChecked = false;
-        for (int i = 0; i < partitions; i++) {
-            try (RecordingClassLoader loader = new RecordingClassLoader(classes)) {
-                Class<?> partition = Class.forName(codegen.schemas().partitionClass(i).reflectionName(), true, loader);
-                assertThat(modelClassesLoaded(codegen, loader)).as("model classes loaded by partition %s", i).isEmpty();
-
-                List<SchemaField> structures = new ArrayList<>();
-                for (SchemaField field : codegen.order().partitions().get(i)) {
-                    ClassName named = className(codegen, field);
-                    if (named == null) {
-                        continue;
-                    }
-                    Schema schema = staticSchema(partition, field.fieldName());
-                    assertThat(loader.loadedClass(named.reflectionName())).as(named.toString()).isNull();
-                    assertThat(schema.shapeClass().getName()).isEqualTo(named.reflectionName());
-                    assertThat(loader.loadedClass(named.reflectionName())).as(named.toString()).isNotNull();
-                    assertThat(schema.shapeClass()).isSameAs(loader.loadedClass(named.reflectionName()));
-                    assertThat(ClassInit.isInitialized(schema.shapeClass())).as(named.toString()).isFalse();
-                    if (isEnum(field.shape())) {
-                        enumChecked = true;
-                    } else {
-                        structures.add(field);
-                    }
-                }
-                // Building a builder initializes its class, so it runs after every class-loading check.
-                for (SchemaField field : structures) {
-                    assertThat(staticSchema(partition, field.fieldName()).shapeBuilder().getClass().getName())
-                        .isEqualTo(className(codegen, field).reflectionName() + "$BuilderImpl");
-                    structureChecked = true;
-                }
-            }
-        }
-        assertThat(structureChecked).isTrue();
-        assertThat(enumChecked).isTrue();
-    }
-
-    @ParameterizedTest
-    @EnumSource(value = LayoutArm.class, names = {"H", "HL"})
-    void shapeLocal_initializingAClass_initializesExactlyTheOwnersOfItsClosure(LayoutArm arm) throws Exception {
-        SchemaCodegen codegen = generate(arm, SchemaCodegen.DEFAULT_PARTITION_BUDGET);
+    void shapeLocal_initializingAClass_initializesExactlyTheOwnersOfItsClosure() throws Exception {
+        SchemaCodegen codegen = generate(SchemaLayout.SHAPE_LOCAL, SchemaCodegen.DEFAULT_PARTITION_BUDGET);
         Path classes = compile(codegen);
         String[][] roots = {{"GetTreeInput", "GetTreeRequest"}, {"GetTreeOutput", "GetTreeResponse"},
                             {"Failure", "FailureException"}, {"Leaf", "Leaf"}};
@@ -248,15 +172,15 @@ class SchemaLayoutTest {
                     expected.add(superclass.getName());
                     superclass = superclass.getSuperclass();
                 }
-                assertThat(initializedClasses(loader)).as("classes initialized by %s in %s", root[1], arm)
+                assertThat(initializedClasses(loader)).as("classes initialized by %s", root[1])
                                                       .isEqualTo(expected);
             }
         }
     }
 
     @Test
-    void shapeLocalLazy_loadsAnEnumClassOnlyWhenItsClassIsRequested() throws Exception {
-        SchemaCodegen codegen = generate(LayoutArm.HL, SchemaCodegen.DEFAULT_PARTITION_BUDGET);
+    void shapeLocal_loadsAnEnumClassOnlyWhenItsClassIsRequested() throws Exception {
+        SchemaCodegen codegen = generate(SchemaLayout.SHAPE_LOCAL, SchemaCodegen.DEFAULT_PARTITION_BUDGET);
         try (RecordingClassLoader loader = new RecordingClassLoader(compile(codegen))) {
             Schema request = classSchema(MODEL_PACKAGE + ".GetTreeRequest", loader);
             Schema color = request.member("Colors").memberTarget().listMember().memberTarget();
@@ -267,11 +191,9 @@ class SchemaLayoutTest {
         }
     }
 
-    @ParameterizedTest
-    @EnumSource(value = LayoutArm.class, names = {"H", "HL"})
-    void shapeLocal_concurrentInitializationOfOverlappingClosures_finishesWithOneInstancePerShape(LayoutArm arm)
-        throws Exception {
-        Path classes = compile(generate(arm, SchemaCodegen.DEFAULT_PARTITION_BUDGET));
+    @Test
+    void shapeLocal_concurrentInitializationOfOverlappingClosures_finishesWithOneInstancePerShape() throws Exception {
+        Path classes = compile(generate(SchemaLayout.SHAPE_LOCAL, SchemaCodegen.DEFAULT_PARTITION_BUDGET));
         int threads = 8;
         ExecutorService executor = Executors.newFixedThreadPool(threads);
         try {
@@ -310,7 +232,7 @@ class SchemaLayoutTest {
 
     @Test
     void shapeLocal_hostsSchemasInTheirClasses() throws Exception {
-        SchemaCodegen codegen = generate(LayoutArm.H, SchemaCodegen.DEFAULT_PARTITION_BUDGET);
+        SchemaCodegen codegen = generate(SchemaLayout.SHAPE_LOCAL, SchemaCodegen.DEFAULT_PARTITION_BUDGET);
         String leaf = source(ModelPackageCompiler.modelClass(model, codegen, "Leaf"));
         assertThat(leaf).contains("public static final Schema SCHEMA = Schema.structureBuilder("
                                   + "ShapeId.fromParts(\"layout.test\", \"Leaf\"))")
@@ -321,13 +243,12 @@ class SchemaLayoutTest {
         assertThat(leaf.indexOf("LEAF_LIST =")).isLessThan(leaf.indexOf("M_WEIGHT ="))
                                                .isGreaterThan(leaf.indexOf("SCHEMA ="));
         String color = source(ModelPackageCompiler.modelClass(model, codegen, "Color"));
-        assertThat(color).contains("SCHEMA = Schema.createEnum(ShapeId.fromParts(\"layout.test\", \"Color\")")
-                         .contains("Color.class)");
+        assertThat(color).contains("SCHEMA = LayoutSchemas.COLOR;");
         String request = source(ModelPackageCompiler.modelClass(model, codegen, "GetTreeRequest"));
         assertThat(request).contains(".putMember(\"Root\", LayoutSchemaHolders.Scc0.TREE_A)")
                            .contains(".putMember(\"Grid\", Leaf.LEAF_GRID)")
                            .contains(".putMember(\"Pick\", Choice.SCHEMA)")
-                           .contains(".putMember(\"Colors\", LayoutSchemaHolders.H");
+                           .contains(".putMember(\"Colors\", LayoutSchemas.COLOR_LIST)");
         String holders = source(codegen.classSpecs().stream()
                                        .filter(s -> s.className().equals(codegen.schemas().holdersClass()))
                                        .findFirst().orElseThrow(AssertionError::new));
@@ -336,83 +257,70 @@ class SchemaLayoutTest {
                            .contains("static final class Scc0 {")
                            .contains("TREE_A_BUILDER")
                            .contains(".resolve()");
+    }
 
-        String lazyColor = source(ModelPackageCompiler.modelClass(model, generate(LayoutArm.HL,
-                                                                                SchemaCodegen.DEFAULT_PARTITION_BUDGET),
-                                                                  "Color"));
-        assertThat(lazyColor).contains("SCHEMA = LayoutSchemas.COLOR;");
+    @Test
+    void shapeLocal_leafPartitionsSupplyEnumClassesOnFirstUse() {
+        String partition = source(partitionSpec(generate(SchemaLayout.SHAPE_LOCAL,
+                                                         SchemaCodegen.DEFAULT_PARTITION_BUDGET), 0));
+        assertThat(partition).doesNotContain("::newShapeBuilder")
+                             .doesNotContain(".shapeClass(")
+                             .doesNotContain(".class)")
+                             .contains("Schema.createEnumWithClassSupplier(")
+                             .contains("implements Supplier<ShapeBuilder<?>>, ShapeClassSupplier")
+                             .contains("return Color.class;")
+                             .contains("return Shade.class;")
+                             .contains("\"No shape builder for index \" + index + \" of LayoutSchemas.Shapes\"")
+                             .contains("\"No shape class for index \" + index + \" of LayoutSchemas.Shapes\"");
     }
 
     @Test
     void shapeLocal_ownerOverBudget_fallsBackToASingleHolder() {
-        StringBuilder enumShape = new StringBuilder("enum Large {\n");
-        for (int i = 0; i < 2000; i++) {
-            enumShape.append("  V").append(i).append('\n');
+        StringBuilder structure = new StringBuilder("structure Large {\n");
+        for (int i = 0; i < 1100; i++) {
+            structure.append("  V").append(i).append(": Integer\n");
         }
         String source = "$version: \"2.0\"\nnamespace big\n\nuse aws.api#service\nuse smithy.protocols#rpcv2Cbor\n"
                         + "@service(sdkId: \"Big\")\n@rpcv2Cbor\n"
                         + "service BigService { version: \"2024-01-01\", operations: [Put] }\n"
                         + "operation Put { input: PutInput }\n"
                         + "structure PutInput { Large: Large }\n"
-                        + enumShape + "}\n";
+                        + structure + "}\n";
         IntermediateModel big = intermediateModel(source);
-        SchemaCodegen codegen = LayoutArm.H.configure(SchemaCodegen.builderFor(big, INITIALIZERS)).build();
+        SchemaCodegen codegen = SchemaCodegen.builderFor(big, INITIALIZERS).schemaLayout(SchemaLayout.SHAPE_LOCAL).build();
         assertThat(source(ModelPackageCompiler.modelClass(big, codegen, "Large")))
             .contains("SCHEMA = BigSchemaHolders.H0.LARGE;");
         String holders = source(codegen.classSpecs().stream()
                                        .filter(s -> s.className().equals(codegen.schemas().holdersClass()))
                                        .findFirst().orElseThrow(AssertionError::new));
         assertThat(holders).contains("static final class H0 {")
-                           .contains("static final Schema LARGE = Schema.createEnum(ShapeId.fromParts(NS, \"Large\")")
-                           .contains("Large.class)");
-    }
-
-    @Test
-    void switchAndLazy_emitShapesSuppliersInsteadOfMethodReferences() {
-        String partition = source(partitionSpec(generate(LayoutArm.S, SchemaCodegen.DEFAULT_PARTITION_BUDGET), 0));
-        assertThat(partition).doesNotContain("::newShapeBuilder")
-                             .contains(".builderSupplier(new Shapes(0))")
-                             .contains(".shapeClass(TreeA.class)")
-                             .contains("static final class Shapes implements Supplier<ShapeBuilder<?>>")
-                             .contains("return TreeA.newShapeBuilder();")
-                             .contains("Color.class)")
-                             .doesNotContain("ShapeClassSupplier");
-
-        String lazy = source(partitionSpec(generate(LayoutArm.SC, SchemaCodegen.DEFAULT_PARTITION_BUDGET), 0));
-        assertThat(lazy).doesNotContain("::newShapeBuilder")
-                        .doesNotContain(".shapeClass(")
-                        .contains("Schema.createEnumWithClassSupplier(")
-                        .contains("implements Supplier<ShapeBuilder<?>>, ShapeClassSupplier")
-                        .contains("return TreeA.class;")
-                        .contains("return Color.class;")
-                        .contains("\"No shape class for index \" + index + \" of LayoutSchemas.Shapes\"");
+                           .contains("static final Schema LARGE = Schema.structureBuilder(ShapeId.fromParts(NS, "
+                                     + "\"Large\"))")
+                           .contains(".builderSupplier(Large::newShapeBuilder)");
     }
 
     @Test
     void shapesSuppliers_splitAt512Entries() {
-        int structures = ShapesClassSpec.MAX_ENTRIES + 3;
-        IntermediateModel wide = intermediateModel(wideModel(structures));
-        for (SchemaClassRefs classRefs : new SchemaClassRefs[] {SchemaClassRefs.SWITCH, SchemaClassRefs.LAZY}) {
-            SchemaCodegen codegen = SchemaCodegen.builderFor(wide, INITIALIZERS)
-                                                 .schemaClassRefs(classRefs)
-                                                 .partitionBudget(Integer.MAX_VALUE)
-                                                 .build();
-            assertThat(codegen.order().partitions()).hasSize(1);
-            String source = source(partitionSpec(codegen, 0));
-            assertThat(source).as("%s", classRefs)
-                              .contains("static final class Shapes implements")
-                              .contains("static final class Shapes1 implements")
-                              .doesNotContain("class Shapes2")
-                              .contains("new Shapes(511)")
-                              .contains("new Shapes1(0)")
-                              .doesNotContain("new Shapes(512)")
-                              .contains("\"No shape builder for index \" + index + \" of WideSchemas.Shapes1\"");
-            // Shapes holds exactly 512 builder cases, Shapes1 the rest (the input structure is the last entry).
-            String first = source.substring(source.indexOf("class Shapes implements"),
-                                            source.indexOf("class Shapes1 implements"));
-            assertThat(count(first, ".newShapeBuilder();")).isEqualTo(ShapesClassSpec.MAX_ENTRIES);
-            assertThat(count(source, ".newShapeBuilder();")).isEqualTo(structures + 1);
-        }
+        int enums = ShapesClassSpec.MAX_ENTRIES + 3;
+        IntermediateModel wide = intermediateModel(wideModel(enums));
+        SchemaCodegen codegen = SchemaCodegen.builderFor(wide, INITIALIZERS)
+                                             .schemaLayout(SchemaLayout.SHAPE_LOCAL)
+                                             .partitionBudget(Integer.MAX_VALUE)
+                                             .build();
+        assertThat(codegen.order().partitions()).hasSize(1);
+        String source = source(partitionSpec(codegen, 0));
+        assertThat(source).contains("static final class Shapes implements")
+                          .contains("static final class Shapes1 implements")
+                          .doesNotContain("class Shapes2")
+                          .contains("new Shapes(511)")
+                          .contains("new Shapes1(0)")
+                          .doesNotContain("new Shapes(512)")
+                          .contains("\"No shape class for index \" + index + \" of WideSchemas.Shapes1\"");
+        // Shapes holds exactly 512 class cases, Shapes1 the rest.
+        String first = source.substring(source.indexOf("class Shapes implements"),
+                                        source.indexOf("class Shapes1 implements"));
+        assertThat(count(first, ".class;")).isEqualTo(ShapesClassSpec.MAX_ENTRIES);
+        assertThat(count(source, ".class;")).isEqualTo(enums);
     }
 
     // Failures
@@ -425,16 +333,8 @@ class SchemaLayoutTest {
             .isEqualTo(SchemaLayout.PARTITIONS));
         withProperty(SchemaLayout.PROPERTY, " SHAPELOCAL ", () -> assertThat(SchemaLayout.configured())
             .isEqualTo(SchemaLayout.SHAPE_LOCAL));
-        withProperty(SchemaClassRefs.PROPERTY, null, () -> assertThat(SchemaClassRefs.configured())
-            .isEqualTo(SchemaClassRefs.EAGER));
-        withProperty(SchemaClassRefs.PROPERTY, "Switch", () -> assertThat(SchemaClassRefs.configured())
-            .isEqualTo(SchemaClassRefs.SWITCH));
-        withProperty(SchemaClassRefs.PROPERTY, "lazy", () -> assertThat(SchemaClassRefs.configured())
-            .isEqualTo(SchemaClassRefs.LAZY));
-        withProperty(SchemaIndexMode.PROPERTY, "", () -> assertThat(SchemaIndexMode.configured())
-            .isEqualTo(SchemaIndexMode.EAGER));
-        withProperty(SchemaIndexMode.PROPERTY, "WALK", () -> assertThat(SchemaIndexMode.configured())
-            .isEqualTo(SchemaIndexMode.WALK));
+        withProperty(SchemaLayout.PROPERTY, "partitions", () -> assertThat(SchemaLayout.configured())
+            .isEqualTo(SchemaLayout.PARTITIONS));
     }
 
     @Test
@@ -444,19 +344,12 @@ class SchemaLayoutTest {
             .hasMessageContaining(SchemaLayout.PROPERTY)
             .hasMessageContaining("\"SHAPE_LOCAL\"")
             .hasMessageContaining("[partitions, shapeLocal]"));
-        withProperty(SchemaClassRefs.PROPERTY, "none", () -> assertThatThrownBy(SchemaClassRefs::configured)
-            .isInstanceOf(SchemaCodegenException.class)
-            .hasMessageContaining(SchemaClassRefs.PROPERTY)
-            .hasMessageContaining("\"none\"")
-            .hasMessageContaining("[eager, switch, lazy]"));
-        withProperty(SchemaIndexMode.PROPERTY, "lazy", () -> assertThatThrownBy(SchemaIndexMode::configured)
-            .isInstanceOf(SchemaCodegenException.class)
-            .hasMessageContaining(SchemaIndexMode.PROPERTY)
-            .hasMessageContaining("\"lazy\"")
-            .hasMessageContaining("[eager, walk]"));
-        withProperty(SchemaClassRefs.PROPERTY, "bogus", () -> assertThatThrownBy(
+        withProperty(SchemaLayout.PROPERTY, "bogus", () -> assertThatThrownBy(
             () -> SchemaCodegen.builderFor(model, INITIALIZERS)).isInstanceOf(SchemaCodegenException.class)
-                                                                .hasMessageContaining(SchemaClassRefs.PROPERTY));
+                                                                .hasMessageContaining(SchemaLayout.PROPERTY));
+        withProperty(OperationsShape.PROPERTY, "bogus", () -> assertThatThrownBy(
+            () -> SchemaCodegen.builderFor(model, INITIALIZERS)).isInstanceOf(SchemaCodegenException.class)
+                                                                .hasMessageContaining(OperationsShape.PROPERTY));
     }
 
     @Test
@@ -464,38 +357,17 @@ class SchemaLayoutTest {
         SchemaCodegen.Builder builder = SchemaCodegen.builder();
         assertThatThrownBy(() -> builder.schemaLayout(null)).isInstanceOf(NullPointerException.class)
                                                             .hasMessage("schemaLayout");
-        assertThatThrownBy(() -> builder.schemaClassRefs(null)).isInstanceOf(NullPointerException.class)
-                                                               .hasMessage("schemaClassRefs");
-        assertThatThrownBy(() -> builder.schemaIndexMode(null)).isInstanceOf(NullPointerException.class)
-                                                               .hasMessage("schemaIndexMode");
-    }
-
-    @Test
-    void shapeLocalWithSwitch_fails() {
-        assertThatThrownBy(() -> SchemaCodegen.builderFor(model, INITIALIZERS)
-                                              .schemaLayout(SchemaLayout.SHAPE_LOCAL)
-                                              .schemaClassRefs(SchemaClassRefs.SWITCH)
-                                              .build())
-            .isInstanceOf(SchemaCodegenException.class)
-            .hasMessage("schemaClassRefs=switch applies only to schemaLayout=partitions; shape-local structures "
-                        + "reference their own class");
-    }
-
-    @Test
-    void notYetImplementedOptions_fail() {
-        assertThatThrownBy(() -> SchemaCodegen.builderFor(model, INITIALIZERS)
-                                              .schemaIndexMode(SchemaIndexMode.WALK)
-                                              .build())
-            .isInstanceOf(SchemaCodegenException.class)
-            .hasMessage("schemaIndex=walk is not implemented yet");
+        assertThatThrownBy(() -> builder.operationsShape(null)).isInstanceOf(NullPointerException.class)
+                                                               .hasMessage("operationsShape");
     }
 
     @Test
     void typesOnly_withNonDefaultOptions_fails() {
         Model smithy = model.smithyModel();
         ServiceShape service = smithy.expectShape(model.serviceId(), ServiceShape.class);
-        for (LayoutArm arm : LayoutArm.values()) {
-            SchemaCodegen.Builder builder = arm.configure(SchemaCodegen.builder())
+        for (SchemaLayout layout : SchemaLayout.values()) {
+            SchemaCodegen.Builder builder = SchemaCodegen.builder()
+                                               .schemaLayout(layout)
                                                .typesOnly(true)
                                                .model(smithy)
                                                .service(service)
@@ -504,14 +376,14 @@ class SchemaLayoutTest {
                                                .initializers(INITIALIZERS)
                                                .modelPackage(MODEL_PACKAGE)
                                                .serviceName("Layout");
-            if (arm == LayoutArm.P) {
+            if (layout == SchemaLayout.PARTITIONS) {
                 assertThat(builder.build().isTypesOnly()).isTrue();
             } else {
-                assertThatThrownBy(builder::build).as("%s", arm)
+                assertThatThrownBy(builder::build).as("%s", layout)
                                                   .isInstanceOf(SchemaCodegenException.class)
                                                   .hasMessageContaining("types-only")
-                                                  .hasMessageContaining(SchemaClassRefs.PROPERTY + "="
-                                                                        + arm.classRefs().propertyValue());
+                                                  .hasMessageContaining(SchemaLayout.PROPERTY + "="
+                                                                        + layout.propertyValue());
             }
         }
     }
@@ -526,7 +398,9 @@ class SchemaLayoutTest {
                             .assemble()
                             .unwrap();
         ServiceShape service = smithy.expectShape(ShapeId.from("ops.test#OpsService"), ServiceShape.class);
-        SchemaCodegen codegen = LayoutArm.P.configure(SchemaCodegen.builder())
+        SchemaCodegen codegen = SchemaCodegen.builder()
+                                           .schemaLayout(SchemaLayout.PARTITIONS)
+                                           .operationsShape(OperationsShape.CONSTANTS)
                                            .model(smithy)
                                            .service(service)
                                            .policy(TraitInclusionPolicy.forService(smithy, service,
@@ -548,15 +422,18 @@ class SchemaLayoutTest {
     @Test
     void explicitDefaults_generateExactlyTheUnconfiguredOutput() {
         SchemaCodegen unconfigured = SchemaCodegen.builderFor(model, INITIALIZERS).build();
-        SchemaCodegen explicit = LayoutArm.P.configure(SchemaCodegen.builderFor(model, INITIALIZERS)).build();
+        SchemaCodegen explicit = SchemaCodegen.builderFor(model, INITIALIZERS)
+                                              .schemaLayout(SchemaLayout.PARTITIONS)
+                                              .operationsShape(OperationsShape.CONSTANTS)
+                                              .build();
         assertThat(sources(explicit)).isEqualTo(sources(unconfigured));
         assertThat(sources(explicit)).doesNotContain("Shapes(").doesNotContain("ShapeClassSupplier");
     }
 
     // Helpers
 
-    static SchemaCodegen generate(LayoutArm arm, int budget) {
-        return arm.configure(SchemaCodegen.builderFor(model, INITIALIZERS)).partitionBudget(budget).build();
+    static SchemaCodegen generate(SchemaLayout layout, int budget) {
+        return SchemaCodegen.builderFor(model, INITIALIZERS).schemaLayout(layout).partitionBudget(budget).build();
     }
 
     private Path compile(SchemaCodegen codegen) {
@@ -576,12 +453,6 @@ class SchemaLayoutTest {
 
     private static Schema classSchema(String className, ClassLoader loader) throws Exception {
         return (Schema) Class.forName(className, true, loader).getField("SCHEMA").get(null);
-    }
-
-    private static Schema staticSchema(Class<?> owner, String field) throws Exception {
-        Field declared = owner.getDeclaredField(field);
-        declared.setAccessible(true);
-        return (Schema) declared.get(null);
     }
 
     /**
@@ -640,18 +511,6 @@ class SchemaLayoutTest {
         return names;
     }
 
-    private static List<List<String>> partitionFields(SchemaCodegen codegen) {
-        List<List<String>> result = new ArrayList<>();
-        for (List<SchemaField> partition : codegen.order().partitions()) {
-            List<String> names = new ArrayList<>();
-            for (SchemaField field : partition) {
-                names.add(field.fieldName());
-            }
-            result.add(names);
-        }
-        return result;
-    }
-
     /**
      * The classes of the owners of a shape's closure, and {@code Unit} if a member of the closure targets it.
      */
@@ -705,7 +564,7 @@ class SchemaLayoutTest {
     }
 
     /**
-     * The model and enum classes a partition names with class literals under {@code eager} and {@code switch}.
+     * The model and enum classes a partition names with class literals under {@link SchemaLayout#PARTITIONS}.
      */
     private static Set<String> classLiterals(SchemaCodegen codegen, List<SchemaField> fields) {
         Set<String> names = new TreeSet<>();
@@ -807,21 +666,21 @@ class SchemaLayoutTest {
     }
 
     /**
-     * A service whose one operation's input has one member for each of {@code structures} structures.
+     * A service whose one operation's input has one member for each of {@code enums} enums.
      */
-    private static String wideModel(int structures) {
+    private static String wideModel(int enums) {
         StringBuilder model = new StringBuilder();
         model.append("$version: \"2.0\"\nnamespace wide\n\nuse aws.api#service\nuse smithy.protocols#rpcv2Cbor\n")
              .append("@service(sdkId: \"Wide\")\n@rpcv2Cbor\n")
              .append("service WideService { version: \"2024-01-01\", operations: [Put] }\n")
              .append("operation Put { input: PutInput }\n")
              .append("structure PutInput {\n");
-        for (int i = 0; i < structures; i++) {
+        for (int i = 0; i < enums; i++) {
             model.append("  M").append(i).append(": T").append(i).append('\n');
         }
         model.append("}\n");
-        for (int i = 0; i < structures; i++) {
-            model.append("structure T").append(i).append(" { V: Integer }\n");
+        for (int i = 0; i < enums; i++) {
+            model.append("enum T").append(i).append(" { V }\n");
         }
         return model.toString();
     }

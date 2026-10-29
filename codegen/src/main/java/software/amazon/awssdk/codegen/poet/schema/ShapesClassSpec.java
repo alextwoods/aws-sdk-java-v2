@@ -34,15 +34,13 @@ import software.amazon.awssdk.codegen.schema.SchemaRuntimeType;
 import software.amazon.smithy.model.shapes.ShapeId;
 
 /**
- * Renders the nested {@code Shapes} classes of one schema class under {@link SchemaClassRefs#SWITCH} and
- * {@link SchemaClassRefs#LAZY} (design 2.2, 2.3): one instance per shape, whose {@code get()} switches over the
- * structures' {@code newShapeBuilder()} calls, so building the schema field links no model class. Under {@code lazy}
- * the class also implements {@code ShapeClassSupplier}, whose {@code shapeClass()} switches over the structures' and
- * enums' class literals, so building the schema field loads no model class either.
+ * Renders the nested {@code Shapes} classes of one leaf partition under {@link SchemaLayout#SHAPE_LOCAL} (cold-start
+ * design 2.3): one instance per enum with an enum class, passed to {@code Schema.createEnumWithClassSupplier}, whose
+ * {@code shapeClass()} switches over the enums' class literals, so building the schema field loads no enum class.
  *
  * <p>For example:
  * <pre>{@code
- * static final class Shapes implements Supplier<ShapeBuilder<?>> {
+ * static final class Shapes implements Supplier<ShapeBuilder<?>>, ShapeClassSupplier {
  *     private final int index;
  *
  *     Shapes(int index) {
@@ -51,15 +49,23 @@ import software.amazon.smithy.model.shapes.ShapeId;
  *
  *     @Override
  *     public ShapeBuilder<?> get() {
+ *         throw new IllegalStateException("No shape builder for index " + index + " of Ec2Schemas.Shapes");
+ *     }
+ *
+ *     @Override
+ *     public Class<?> shapeClass() {
  *         switch (index) {
  *             case 0:
- *                 return DescribeCapacityBlockStatusResponse.newShapeBuilder();
+ *                 return InstanceType.class;
  *             default:
- *                 throw new IllegalStateException("No shape builder for index " + index + " of Ec2Schemas5.Shapes");
+ *                 throw new IllegalStateException("No shape class for index " + index + " of Ec2Schemas.Shapes");
  *         }
  *     }
  * }
  * }</pre>
+ *
+ * <p>The classes also implement {@code Supplier<ShapeBuilder<?>>} with a {@code get()} that only throws: no leaf shape
+ * has a builder, and the interface is kept so the generated output stays the one the cold-start fix measured.
  *
  * <p>Entries are numbered in the order they are added (field order). Every {@value #MAX_ENTRIES} entries start a new
  * class, {@code Shapes1}, {@code Shapes2}, …, so no switch method approaches the JIT's 8,000-byte limit. The
@@ -79,47 +85,27 @@ final class ShapesClassSpec {
                                                             WildcardTypeName.subtypeOf(Object.class)));
 
     private final ClassName owner;
-    private final boolean suppliesClasses;
     private final List<Entry> entries = new ArrayList<>();
     private final Map<ShapeId, Entry> byShapeId = new HashMap<>();
 
     /**
-     * @param owner the class that holds the schema fields and nests the {@code Shapes} classes
-     * @param suppliesClasses whether the classes implement {@code ShapeClassSupplier} ({@link SchemaClassRefs#LAZY})
+     * @param owner the leaf partition that holds the schema fields and nests the {@code Shapes} classes
      */
-    ShapesClassSpec(ClassName owner, boolean suppliesClasses) {
+    ShapesClassSpec(ClassName owner) {
         this.owner = owner;
-        this.suppliesClasses = suppliesClasses;
     }
 
     /**
-     * Adds a structure or union whose builder supplier is a {@code Shapes} instance.
-     *
-     * @param shapeId the shape
-     * @param modelClass its model class, whose {@code newShapeBuilder()} {@code get()} calls
-     */
-    void addStructure(ShapeId shapeId, ClassName modelClass) {
-        add(shapeId, modelClass, true);
-    }
-
-    /**
-     * Adds an enum whose class a {@code Shapes} instance supplies; only with {@code suppliesClasses}.
+     * Adds an enum whose class a {@code Shapes} instance supplies.
      *
      * @param shapeId the shape
      * @param enumClass its enum class
      */
     void addEnum(ShapeId shapeId, ClassName enumClass) {
-        if (!suppliesClasses) {
-            throw new IllegalStateException("Enum " + shapeId + " needs a Shapes class that supplies classes");
-        }
-        add(shapeId, enumClass, false);
-    }
-
-    private void add(ShapeId shapeId, ClassName type, boolean structure) {
         int ordinal = entries.size();
         int chunk = ordinal / MAX_ENTRIES;
         Entry entry = new Entry(owner.nestedClass("Shapes" + (chunk == 0 ? "" : String.valueOf(chunk))),
-                                ordinal % MAX_ENTRIES, type, structure);
+                                ordinal % MAX_ENTRIES, enumClass);
         if (byShapeId.put(shapeId, entry) != null) {
             throw new IllegalStateException("Shape " + shapeId + " has two Shapes entries in " + owner);
         }
@@ -165,8 +151,8 @@ final class ShapesClassSpec {
         TypeSpec.Builder type = TypeSpec.classBuilder(name)
                                         .addModifiers(Modifier.STATIC, Modifier.FINAL)
                                         .addSuperinterface(SHAPE_BUILDER_SUPPLIER)
-                                        .addJavadoc("Builder suppliers$L of the shapes of $T, selected by index.\n",
-                                                    suppliesClasses ? " and classes" : "", owner)
+                                        .addJavadoc("Builder suppliers and classes of the shapes of $T, selected by "
+                                                    + "index.\n", owner)
                                         .addField(FieldSpec.builder(int.class, INDEX, Modifier.PRIVATE, Modifier.FINAL)
                                                            .build())
                                         .addMethod(MethodSpec.constructorBuilder()
@@ -175,32 +161,26 @@ final class ShapesClassSpec {
                                                              .build());
         TypeName builderType = ParameterizedTypeName.get(SchemaRuntimeType.SHAPE_BUILDER,
                                                          WildcardTypeName.subtypeOf(Object.class));
-        MethodSpec.Builder get = MethodSpec.methodBuilder("get")
-                                           .addAnnotation(Override.class)
-                                           .addModifiers(Modifier.PUBLIC)
-                                           .returns(builderType);
-        List<CodeBlock> builderCases = new ArrayList<>();
-        for (Entry entry : chunk) {
-            if (entry.structure) {
-                builderCases.add(CodeBlock.of("case $L:\n$>return $T.newShapeBuilder();\n$<", entry.index, entry.type));
-            }
-        }
-        type.addMethod(get.addCode(switchOver(builderCases, "No shape builder", displayName)).build());
+        // No leaf shape has a builder, so get() only throws.
+        type.addMethod(MethodSpec.methodBuilder("get")
+                                 .addAnnotation(Override.class)
+                                 .addModifiers(Modifier.PUBLIC)
+                                 .returns(builderType)
+                                 .addCode(switchOver(Collections.emptyList(), "No shape builder", displayName))
+                                 .build());
 
-        if (suppliesClasses) {
-            type.addSuperinterface(SchemaRuntimeType.SHAPE_CLASS_SUPPLIER);
-            List<CodeBlock> classCases = new ArrayList<>();
-            for (Entry entry : chunk) {
-                classCases.add(CodeBlock.of("case $L:\n$>return $T.class;\n$<", entry.index, entry.type));
-            }
-            type.addMethod(MethodSpec.methodBuilder("shapeClass")
-                                     .addAnnotation(Override.class)
-                                     .addModifiers(Modifier.PUBLIC)
-                                     .returns(ParameterizedTypeName.get(ClassName.get(Class.class),
-                                                                        WildcardTypeName.subtypeOf(Object.class)))
-                                     .addCode(switchOver(classCases, "No shape class", displayName))
-                                     .build());
+        type.addSuperinterface(SchemaRuntimeType.SHAPE_CLASS_SUPPLIER);
+        List<CodeBlock> classCases = new ArrayList<>();
+        for (Entry entry : chunk) {
+            classCases.add(CodeBlock.of("case $L:\n$>return $T.class;\n$<", entry.index, entry.type));
         }
+        type.addMethod(MethodSpec.methodBuilder("shapeClass")
+                                 .addAnnotation(Override.class)
+                                 .addModifiers(Modifier.PUBLIC)
+                                 .returns(ParameterizedTypeName.get(ClassName.get(Class.class),
+                                                                    WildcardTypeName.subtypeOf(Object.class)))
+                                 .addCode(switchOver(classCases, "No shape class", displayName))
+                                 .build());
         return type.build();
     }
 
@@ -221,13 +201,11 @@ final class ShapesClassSpec {
         private final ClassName nestedClass;
         private final int index;
         private final ClassName type;
-        private final boolean structure;
 
-        private Entry(ClassName nestedClass, int index, ClassName type, boolean structure) {
+        private Entry(ClassName nestedClass, int index, ClassName type) {
             this.nestedClass = nestedClass;
             this.index = index;
             this.type = type;
-            this.structure = structure;
         }
     }
 }

@@ -44,9 +44,9 @@ import software.amazon.smithy.model.shapes.ShapeId;
  * Requirement 10.2). Operation schemas hold no input, output or error references; {@code <Svc>Operations} (task 3.15)
  * pairs them with the input, output and error schemas.
  *
- * <p>For every {@link OperationsShape} other than {@link OperationsShape#CONSTANTS}, the class holds only
- * {@code SERVICE}: each operation's schema is created where that shape builds the operation
- * ({@link #operationSchema(ShapeId)}), so that building the client creates no operation schema.
+ * <p>In the {@link OperationsShape#ACCESSORS} shape the class holds only {@code SERVICE}: each operation's schema is
+ * created by the operation's accessor ({@link #operationSchema(ShapeId)}), so that building the client creates no
+ * operation schema.
  */
 @SdkInternalApi
 public final class ServiceSchemasGenerator {

@@ -23,7 +23,6 @@ import com.squareup.javapoet.ParameterizedTypeName;
 import com.squareup.javapoet.TypeName;
 import com.squareup.javapoet.TypeSpec;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -47,7 +46,8 @@ import software.amazon.smithy.model.shapes.ShapeId;
 
 /**
  * Generates {@code <Svc>Operations}, the one class per service that holds every operation's {@code ApiOperation} and
- * the service's Error_Registry, shared by the sync and async clients (design A.18, K4; Requirements 23.1, 23.6, 36.4):
+ * the service's Error_Registry, shared by the sync and async clients (design A.18, K4; Requirements 23.1, 23.6, 36.4).
+ * In the {@link OperationsShape#CONSTANTS} shape:
  *
  * <pre>{@code
  * public static final ApiService SERVICE = () -> SqsServiceSchemas.SERVICE;
@@ -84,23 +84,17 @@ import software.amazon.smithy.model.shapes.ShapeId;
  * when the schema is first requested. Other operations are typed {@code ApiOperation<SerializableStruct,
  * SerializableStruct>} and read the partition fields.
  *
- * <p>The {@linkplain OperationsShape operation shape} (EC2 operation-shape investigation) decides where the operations
- * live; every shape keeps both operation forms, with the same type arguments and schema expressions:
+ * <p>The {@linkplain OperationsShape operation shape} decides how the operations are held; both shapes have the same
+ * type arguments and schema expressions:
  * <ul>
- *     <li>{@link OperationsShape#CONSTANTS}: the fields above (the default).</li>
- *     <li>{@link OperationsShape#CLASSES}: one {@code <Op>Operation} class per operation
- *     ({@link PerOperationClassSpec}); this class keeps only the shared statics and one {@code AUTH_<SCHEMES>} list per
- *     distinct effective auth list.</li>
- *     <li>{@link OperationsShape#HOLDERS}: one nested holder class per operation, {@code <Svc>Operations.<Op>}, whose
- *     {@code OPERATION} field is built with eager schemas.</li>
- *     <li>{@link OperationsShape#ACCESSORS}: one {@code public static} accessor method per operation that builds it
- *     once, under the class lock, with eager schemas.</li>
- *     <li>{@link OperationsShape#SHARDS}: the constants in shard classes {@code <Svc>Operations1}, …
- *     ({@link OperationsShardSpec}).</li>
+ *     <li>{@link OperationsShape#CONSTANTS}: the fields above.</li>
+ *     <li>{@link OperationsShape#ACCESSORS}: one {@code public static} accessor method per operation,
+ *     {@code getQueueUrl()}, that builds the operation once, under the class lock, with eager input and output schemas
+ *     (the request and response classes are already initialized when the client calls it), and caches it in a
+ *     {@code private static volatile} field. The shared statics (namespace, error IDs, auth IDs) are package-private,
+ *     and each accessor creates its own operation schema ({@link ServiceSchemasGenerator#operationSchema}), so
+ *     initializing the class creates no operation.</li>
  * </ul>
- * For every shape but {@code CONSTANTS}, the shared statics (namespace, error IDs, auth IDs) are package-private, so the
- * nested and same-package classes read them without synthetic accessors, and each operation creates its own operation
- * schema ({@link ServiceSchemasGenerator#operationSchema}).
  */
 @SdkInternalApi
 public final class OperationsClassSpec {
@@ -117,22 +111,13 @@ public final class OperationsClassSpec {
     private final Map<ShapeId, String> authConstants;
     private final SchemaSerdeModel serde;
     private final OperationsShape shape;
-    private final int shardSize;
-    private final String modelPackage;
-    private final String serviceName;
-    private final Map<ShapeId, String> holderNames;
     private final Map<ShapeId, String> accessorNames;
-    private final Map<List<ShapeId>, String> authListNames;
 
     OperationsClassSpec(Model model, ServiceShape service, SchemasGenerator schemas,
                         ServiceSchemasGenerator serviceSchemas, String modelPackage, String serviceName,
-                        Function<ShapeId, ShapeId> errorShapeOwner, SchemaSerdeModel serde, OperationsShape shape,
-                        int shardSize, Set<String> reservedNames) {
+                        Function<ShapeId, ShapeId> errorShapeOwner, SchemaSerdeModel serde, OperationsShape shape) {
         this.serde = serde;
         this.shape = shape;
-        this.shardSize = shardSize;
-        this.modelPackage = modelPackage;
-        this.serviceName = serviceName;
         this.model = model;
         this.service = service;
         this.schemas = schemas;
@@ -171,34 +156,7 @@ public final class OperationsClassSpec {
         this.authSchemes = Collections.unmodifiableMap(auth);
         this.authConstants = Collections.unmodifiableMap(authNames);
 
-        Map<List<ShapeId>, String> authLists = new LinkedHashMap<>();
-        if (shape == OperationsShape.CLASSES) {
-            for (List<ShapeId> schemes : auth.values()) {
-                if (!schemes.isEmpty() && !authLists.containsKey(schemes)) {
-                    List<String> parts = new ArrayList<>();
-                    for (ShapeId scheme : schemes) {
-                        parts.add(authNames.get(scheme));
-                    }
-                    authLists.put(schemes, names.allocate("AUTH_" + String.join("_", parts)));
-                }
-            }
-        }
-        this.authListNames = Collections.unmodifiableMap(authLists);
-
-        Map<ShapeId, String> holders = new LinkedHashMap<>();
         Map<ShapeId, String> accessors = new LinkedHashMap<>();
-        if (shape == OperationsShape.HOLDERS) {
-            Names nested = new Names();
-            nested.reserve(className.simpleName());
-            for (ShapeId operation : serviceSchemas.operationFields().keySet()) {
-                String name = nested.allocate(operation.getName());
-                if (reservedNames.contains(name)) {
-                    throw new SchemaCodegenException("The holder class of " + operation + ", " + className.simpleName()
-                                                     + "." + name + ", has the same name as a generated model class");
-                }
-                holders.put(operation, name);
-            }
-        }
         if (shape == OperationsShape.ACCESSORS) {
             Names methods = new Names();
             methods.reserve(ServiceSchemasGenerator.SERVICE_FIELD);
@@ -211,7 +169,6 @@ public final class OperationsClassSpec {
                 accessors.put(operation, methods.allocate(name));
             }
         }
-        this.holderNames = Collections.unmodifiableMap(holders);
         this.accessorNames = Collections.unmodifiableMap(accessors);
     }
 
@@ -224,9 +181,8 @@ public final class OperationsClassSpec {
 
     /**
      * @param operation a routed operation of the service
-     * @return the expression the client passes to {@code withOperation}: {@code <Svc>Operations.OP} (A),
-     *     {@code <Op>Operation.INSTANCE} (B), {@code <Svc>Operations.<Op>.OPERATION} (C), {@code <Svc>Operations.op()}
-     *     (D) or {@code <Svc>Operations<k>.OP} (E)
+     * @return the expression the client passes to {@code withOperation}: {@code <Svc>Operations.OP}
+     *     ({@link OperationsShape#CONSTANTS}) or {@code <Svc>Operations.op()} ({@link OperationsShape#ACCESSORS})
      */
     public CodeBlock operationReference(ShapeId operation) {
         String field = serviceSchemas.operationFields().get(operation);
@@ -236,55 +192,11 @@ public final class OperationsClassSpec {
         switch (shape) {
             case CONSTANTS:
                 return CodeBlock.of("$T.$L", className, field);
-            case CLASSES:
-                return CodeBlock.of("$T.INSTANCE", PerOperationClassSpec.className(modelPackage, operation));
-            case HOLDERS:
-                return CodeBlock.of("$T.OPERATION", className.nestedClass(holderNames.get(operation)));
             case ACCESSORS:
                 return CodeBlock.of("$T.$L()", className, accessorNames.get(operation));
-            case SHARDS:
-                return CodeBlock.of("$T.$L", OperationsShardSpec.className(modelPackage, serviceName,
-                                                                           shardIndex(operation)), field);
             default:
                 throw new IllegalStateException(shape.toString());
         }
-    }
-
-    /**
-     * @return the number of operations per shard of {@link OperationsShape#SHARDS}
-     */
-    int shardSize() {
-        return shardSize;
-    }
-
-    /**
-     * @return the 1-based shard of an operation: shards hold {@link #shardSize()} operations each, in ShapeId order
-     */
-    int shardIndex(ShapeId operation) {
-        int i = 0;
-        for (ShapeId id : serviceSchemas.operationFields().keySet()) {
-            if (id.equals(operation)) {
-                return i / shardSize + 1;
-            }
-            i++;
-        }
-        throw new IllegalArgumentException("Not an operation of " + service.getId() + ": " + operation);
-    }
-
-    /**
-     * @return the top-level classes this shape adds next to {@code <Svc>Operations}: B's {@code <Op>Operation} classes
-     *     or E's shards; none for the other shapes
-     */
-    public List<TypeSpec> additionalSpecs() {
-        List<TypeSpec> specs = new ArrayList<>();
-        if (shape == OperationsShape.CLASSES) {
-            for (ShapeId operation : serviceSchemas.operationFields().keySet()) {
-                specs.add(new PerOperationClassSpec(this, model.expectShape(operation, OperationShape.class)).spec());
-            }
-        } else if (shape == OperationsShape.SHARDS) {
-            specs.addAll(new OperationsShardSpec(this).specs());
-        }
-        return specs;
     }
 
     /**
@@ -355,17 +267,11 @@ public final class OperationsClassSpec {
                                             ServiceSchemasGenerator.SERVICE_FIELD)
                                .build());
         type.addField(errorRegistry.registryField());
-        for (Map.Entry<List<ShapeId>, String> list : authListNames.entrySet()) {
-            type.addField(authListField(list.getKey(), list.getValue()));
-        }
         for (Map.Entry<ShapeId, String> operation : serviceSchemas.operationFields().entrySet()) {
             OperationShape operationShape = model.expectShape(operation.getKey(), OperationShape.class);
             switch (shape) {
                 case CONSTANTS:
                     type.addField(operationField(operationShape, operation.getValue()));
-                    break;
-                case HOLDERS:
-                    type.addType(holder(operationShape, holderNames.get(operation.getKey())));
                     break;
                 case ACCESSORS:
                     type.addField(accessorField(operationShape, operation.getValue()));
@@ -373,8 +279,7 @@ public final class OperationsClassSpec {
                                             accessorNames.get(operation.getKey())));
                     break;
                 default:
-                    // CLASSES and SHARDS: the operations are in other top-level classes (additionalSpecs()).
-                    break;
+                    throw new IllegalStateException(shape.toString());
             }
         }
         type.addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build());
@@ -382,8 +287,8 @@ public final class OperationsClassSpec {
     }
 
     /**
-     * Makes a shared static package-private for every shape but {@code CONSTANTS}, so nested and same-package classes
-     * read it directly (a private field read from a nested class needs a synthetic accessor on Java 8).
+     * Makes a shared static package-private in the {@code ACCESSORS} shape (as the cold-start fix measured it); the
+     * {@code CONSTANTS} shape keeps it private.
      */
     private FieldSpec shared(FieldSpec field) {
         if (shape == OperationsShape.CONSTANTS) {
@@ -396,39 +301,6 @@ public final class OperationsClassSpec {
             builder.initializer(field.initializer);
         }
         return builder.build();
-    }
-
-    private FieldSpec authListField(List<ShapeId> schemes, String name) {
-        List<String> constants = new ArrayList<>();
-        for (ShapeId scheme : schemes) {
-            constants.add(authConstants.get(scheme));
-        }
-        return FieldSpec.builder(ParameterizedTypeName.get(ClassName.get(List.class), SchemaRuntimeType.SHAPE_ID), name,
-                                 Modifier.STATIC, Modifier.FINAL)
-                        .initializer("$T.unmodifiableList($T.asList($L))", Collections.class, Arrays.class,
-                                     String.join(", ", constants))
-                        .build();
-    }
-
-    /**
-     * C: {@code public static final class <Op>} with the operation in {@code OPERATION}.
-     */
-    private TypeSpec holder(OperationShape operation, String name) {
-        OperationTypes types = operationTypes(operation);
-        FieldSpec field = FieldSpec.builder(types.apiOperationType(), "OPERATION", Modifier.PUBLIC, Modifier.STATIC,
-                                            Modifier.FINAL)
-                                   .addJavadoc("The $L operation.\n", operation.getId().getName())
-                                   .initializer(simpleOperation(operation, types,
-                                                                serviceSchemas.operationSchema(operation.getId()),
-                                                                true, false))
-                                   .build();
-        return TypeSpec.classBuilder(name)
-                       .addModifiers(Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL)
-                       .addJavadoc("Holds the $L operation, built when the holder is first used.\n",
-                                   operation.getId().getName())
-                       .addField(field)
-                       .addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build())
-                       .build();
     }
 
     /**
@@ -457,7 +329,7 @@ public final class OperationsClassSpec {
                          .beginControlFlow("if (op == null)")
                          .addStatement("op = $L", simpleOperation(operation, types,
                                                                   serviceSchemas.operationSchema(operation.getId()),
-                                                                  true, false))
+                                                                  true))
                          .addStatement("$L = op", fieldName)
                          .endControlFlow()
                          .endControlFlow()
@@ -478,34 +350,25 @@ public final class OperationsClassSpec {
         return false;
     }
 
-    private FieldSpec operationField(OperationShape operation, String fieldName) {
-        return operationField(operation, fieldName, false);
-    }
-
     /**
-     * A and E: a {@code public static final} operation field with lazy schema suppliers. A reads the operation schema
-     * from {@code <Svc>ServiceSchemas}; E (a shard, {@code qualified}) creates it inline and reads the shared statics
-     * through {@code <Svc>Operations}.
+     * A: a {@code public static final} operation field with lazy schema suppliers, which reads the operation schema
+     * from {@code <Svc>ServiceSchemas}.
      */
-    FieldSpec operationField(OperationShape operation, String fieldName, boolean qualified) {
+    private FieldSpec operationField(OperationShape operation, String fieldName) {
         OperationTypes types = operationTypes(operation);
-        CodeBlock schema = shape == OperationsShape.CONSTANTS
-                           ? CodeBlock.of("$T.$L", serviceSchemas.className(), fieldName)
-                           : serviceSchemas.operationSchema(operation.getId());
+        CodeBlock schema = CodeBlock.of("$T.$L", serviceSchemas.className(), fieldName);
         return FieldSpec.builder(types.apiOperationType(), fieldName, Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL)
                         .addJavadoc("The $L operation.\n", operation.getId().getName())
-                        .initializer(simpleOperation(operation, types, schema, false, qualified))
+                        .initializer(simpleOperation(operation, types, schema, false))
                         .build();
     }
 
     /**
      * The {@code SimpleApiOperation} builder chain of an operation.
      *
-     * @param eager whether the input and output schemas are set directly (C and D) instead of as suppliers
-     * @param qualified whether the shared statics are read as {@code <Svc>Operations.X} (E's shards)
+     * @param eager whether the input and output schemas are set directly (D) instead of as suppliers (A)
      */
-    private CodeBlock simpleOperation(OperationShape operation, OperationTypes types, CodeBlock schema, boolean eager,
-                                      boolean qualified) {
+    private CodeBlock simpleOperation(OperationShape operation, OperationTypes types, CodeBlock schema, boolean eager) {
         String schemaFormat = eager ? "$L" : "() -> $L";
         CodeBlock.Builder init = CodeBlock.builder()
                                           .add("$T.<$T, $T>builder()$>", SchemaRuntimeType.SIMPLE_API_OPERATION,
@@ -515,77 +378,29 @@ public final class OperationsClassSpec {
                                           .add("\n.outputSchema(" + schemaFormat + ")", types.outputSchema());
         List<String> errorIds = errorIdConstants(operation);
         if (!errorIds.isEmpty()) {
-            init.add("\n.errorIds($L)", sharedReferences(errorIds, qualified));
+            init.add("\n.errorIds($L)", String.join(", ", errorIds));
         }
-        init.add("\n.errorRegistry($L)", sharedReference(ErrorRegistrySpec.FIELD, qualified));
+        init.add("\n.errorRegistry($L)", ErrorRegistrySpec.FIELD);
         List<String> auth = new ArrayList<>();
         for (ShapeId scheme : authSchemes.get(operation.getId())) {
             auth.add(authConstants.get(scheme));
         }
         if (!auth.isEmpty()) {
-            init.add("\n.effectiveAuthSchemes($L)", sharedReferences(auth, qualified));
+            init.add("\n.effectiveAuthSchemes($L)", String.join(", ", auth));
         }
-        init.add("\n.service($L)", sharedReference(ServiceSchemasGenerator.SERVICE_FIELD, qualified))
+        init.add("\n.service($L)", ServiceSchemasGenerator.SERVICE_FIELD)
             .add("\n.build()$<");
         return init.build();
-    }
-
-    /**
-     * A shared static of this class, read by its simple name or as {@code <Svc>Operations.NAME}.
-     */
-    CodeBlock sharedReference(String name, boolean qualified) {
-        return qualified ? CodeBlock.of("$T.$L", className, name) : CodeBlock.of("$L", name);
-    }
-
-    private CodeBlock sharedReferences(List<String> names, boolean qualified) {
-        if (!qualified) {
-            return CodeBlock.of("$L", String.join(", ", names));
-        }
-        List<CodeBlock> blocks = new ArrayList<>();
-        for (String name : names) {
-            blocks.add(sharedReference(name, true));
-        }
-        return CodeBlock.join(blocks, ", ");
     }
 
     /**
      * The ShapeId constants of the errors an operation can return: its own, then the service's, resolved to the
      * registered class owners without duplicates.
      */
-    List<String> errorIdConstants(OperationShape operation) {
+    private List<String> errorIdConstants(OperationShape operation) {
         List<ShapeId> errors = new ArrayList<>(operation.getErrors());
         errors.addAll(service.getErrors());
         return errorRegistry.errorConstants(errors);
-    }
-
-    /**
-     * @return B's shared auth list constant for an operation, or null when the operation has no auth scheme
-     */
-    String authListName(ShapeId operation) {
-        return authListNames.get(authSchemes.get(operation));
-    }
-
-    /**
-     * @return the service schemas generator, whose {@code operationSchema} the shapes other than A use
-     */
-    ServiceSchemasGenerator serviceSchemas() {
-        return serviceSchemas;
-    }
-
-    Model model() {
-        return model;
-    }
-
-    ServiceShape service() {
-        return service;
-    }
-
-    String modelPackage() {
-        return modelPackage;
-    }
-
-    String serviceName() {
-        return serviceName;
     }
 
     /**

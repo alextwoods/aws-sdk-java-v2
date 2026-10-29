@@ -19,20 +19,22 @@ import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.codegen.schema.SchemaCodegenException;
 
 /**
- * Where a service's schema fields live. Investigation-scoped (EC2 schema cold-start fix): the default,
- * {@link #PARTITIONS}, is the layout of design A.17; {@link #SHAPE_LOCAL} is a prototype selected with the
- * {@code aws.codegen.schemaLayout} system property, which only {@link SchemaCodegen#builderFor} reads.
+ * Where a service's schema fields live, and so how they reference the generated classes: {@link #PARTITIONS}, the
+ * layout of design A.17 and the default, or {@link #SHAPE_LOCAL}, selected with the {@code aws.codegen.schemaLayout}
+ * system property, which only {@link SchemaCodegen#builderFor} reads.
  */
 @SdkInternalApi
 public enum SchemaLayout {
     /**
-     * Every schema field in the {@code <Svc>Schemas}, {@code <Svc>Schemas1}, … partition classes.
+     * Every schema field in the {@code <Svc>Schemas}, {@code <Svc>Schemas1}, … partition classes, with eager method
+     * references and class literals to the model and enum classes.
      */
     PARTITIONS("partitions"),
 
     /**
-     * Each structure's schema in its model class, each enum's in its enum class, containers hosted by their anchor's
-     * owner, and the rest in leaf partitions.
+     * Each structure's schema in its model class, containers hosted by their anchor's owner, recursive components and
+     * class-less structures in {@code <Svc>SchemaHolders}, and the rest in leaf partitions, whose enums resolve their
+     * enum classes on first use ({@link SchemaOwners}).
      */
     SHAPE_LOCAL("shapeLocal");
 
@@ -53,7 +55,7 @@ public enum SchemaLayout {
      * @throws SchemaCodegenException if the property names no layout
      */
     public static SchemaLayout configured() {
-        // CHECKSTYLE:OFF - a codegen-time investigation switch read once by SchemaCodegen.builderFor, not an SDK setting.
+        // CHECKSTYLE:OFF - a codegen-time rollback switch read once by SchemaCodegen.builderFor, not an SDK setting.
         String value = System.getProperty(PROPERTY);
         // CHECKSTYLE:ON
         return CodegenOptions.parse(PROPERTY, value, values(), PARTITIONS, SchemaLayout::propertyValue);

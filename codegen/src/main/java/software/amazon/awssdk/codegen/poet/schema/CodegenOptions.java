@@ -22,8 +22,7 @@ import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.codegen.schema.SchemaCodegenException;
 
 /**
- * Parses the values of the schema layout system properties ({@link SchemaLayout}, {@link SchemaClassRefs},
- * {@link SchemaIndexMode}).
+ * Parses the values of the codegen-time rollback system properties ({@link SchemaLayout}, {@link OperationsShape}).
  */
 @SdkInternalApi
 final class CodegenOptions {

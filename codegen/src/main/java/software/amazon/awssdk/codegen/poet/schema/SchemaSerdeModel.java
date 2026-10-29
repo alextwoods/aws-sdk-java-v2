@@ -430,16 +430,14 @@ public final class SchemaSerdeModel {
 
     /**
      * @param shape an enum shape of the IntermediateModel
-     * @return the initializer of its {@code SCHEMA} if the enum implements {@code SmithyEnum}, else null: a reference
-     *     to its schema field, or under {@link SchemaLayout#SHAPE_LOCAL}, when the enum class owns its schema, the
-     *     {@code Schema.createEnum} expression
+     * @return the expression of its schema if the enum implements {@code SmithyEnum}, else null
      */
     public CodeBlock enumSchemaReference(ShapeModel shape) {
         if (!isEnabled() || shape.shapeId() == null || !enumClasses.containsKey(shape.shapeId())) {
             return null;
         }
         SchemaField field = schemas.order().field(shape.shapeId());
-        return field == null ? null : schemas.classSchema(field, enumClasses.get(shape.shapeId()));
+        return field == null ? null : schemas.fieldReference(field);
     }
 
     /**
