@@ -17,8 +17,8 @@ public final class RegistryTypeRegistry {
      * The registry. Every access returns the same instance; creating it loads no model class.
      */
     public static final TypeRegistry INSTANCE = TypeRegistry.builder()
-        .putLazyType(ShapeId.fromParts("registry", "Thing"), () -> RegistrySchemas.THING)
-        .putLazyType(ShapeId.fromParts("registry", "ThingNotFound"), () -> RegistrySchemas.THING_NOT_FOUND)
+        .putLazyType(ShapeId.fromParts("registry", "Thing"), () -> Thing.SCHEMA)
+        .putLazyType(ShapeId.fromParts("registry", "ThingNotFound"), () -> ThingNotFoundException.SCHEMA)
         .build();
 
     private RegistryTypeRegistry() {

@@ -95,7 +95,7 @@ class Route53NewPathTest {
 
         assertThat(response.changeInfo().id()).isEqualTo("C1");
         assertThat(response.changeInfo().status()).isEqualTo(ChangeStatus.PENDING);
-        recorder.assertRanOnTheNewPipeline(async, Route53Operations.CHANGE_RESOURCE_RECORD_SETS);
+        recorder.assertRanOnTheNewPipeline(async, Route53Operations.changeResourceRecordSets());
         SdkHttpRequest sent = recorder.sent.get(0);
         assertThat(sent.method()).isEqualTo(SdkHttpMethod.POST);
         assertThat(sent.encodedPath()).isEqualTo("/2013-04-01/hostedzone/Z1/rrset/");
@@ -137,7 +137,7 @@ class Route53NewPathTest {
         assertThat(response.hostedZone().id()).isEqualTo("Z1");
         assertThat(response.changeInfo().id()).isEqualTo("C1");
         assertThat(response.delegationSet().id()).isEqualTo("D1");
-        recorder.assertRanOnTheNewPipeline(async, Route53Operations.CREATE_HOSTED_ZONE);
+        recorder.assertRanOnTheNewPipeline(async, Route53Operations.createHostedZone());
         assertThat(recorder.sent.get(0).encodedPath()).isEqualTo("/2013-04-01/hostedzone");
         assertThat(recorder.body()).isEqualTo(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
@@ -168,7 +168,7 @@ class Route53NewPathTest {
         assertThat(response.resourceRecordSets()).hasSize(1);
         assertThat(response.resourceRecordSets().get(0).name()).isEqualTo("a.example.com.");
         assertThat(response.resourceRecordSets().get(0).aliasTarget().hostedZoneId()).isEqualTo("Z2");
-        recorder.assertRanOnTheNewPipeline(async, Route53Operations.LIST_RESOURCE_RECORD_SETS);
+        recorder.assertRanOnTheNewPipeline(async, Route53Operations.listResourceRecordSets());
         SdkHttpRequest sent = recorder.sent.get(0);
         assertThat(sent.method()).isEqualTo(SdkHttpMethod.GET);
         assertThat(sent.encodedPath()).isEqualTo("/2013-04-01/hostedzone/Z1/rrset");
@@ -235,7 +235,7 @@ class Route53NewPathTest {
         assertThat(error.awsErrorDetails().errorCode()).isEqualTo("NoSuchHostedZone");
         assertThat(error.requestId()).isEqualTo("req-1");
         assertThat(error.statusCode()).isEqualTo(404);
-        recorder.assertRanOnTheNewPipeline(async, Route53Operations.GET_HOSTED_ZONE);
+        recorder.assertRanOnTheNewPipeline(async, Route53Operations.getHostedZone());
     }
 
     /**
@@ -273,7 +273,7 @@ class Route53NewPathTest {
         GetChangeResponse change = response.matched().response().orElseThrow(AssertionError::new);
         assertThat(change.changeInfo().status()).isEqualTo(ChangeStatus.INSYNC);
         assertThat(change.changeInfo().id()).isEqualTo("C1");
-        recorder.assertRanOnTheNewPipeline(async, Route53Operations.GET_CHANGE);
+        recorder.assertRanOnTheNewPipeline(async, Route53Operations.getChange());
         assertThat(recorder.sent.get(0).encodedPath()).isEqualTo("/2013-04-01/change/C1");
     }
 

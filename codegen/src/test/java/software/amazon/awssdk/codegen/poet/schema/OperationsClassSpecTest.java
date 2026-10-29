@@ -23,13 +23,16 @@ import com.squareup.javapoet.JavaFile;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.lang.reflect.Field;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.hamcrest.MatcherAssert;
@@ -97,9 +100,13 @@ class OperationsClassSpecTest {
             .containsExactly(ShapeId.from("aws.auth#sigv4"));
     }
 
+    /**
+     * Covers the {@code constants} rollback output (OD-8): its lazy schema suppliers initialize no schema partition
+     * until a schema is read.
+     */
     @Test
-    void generatedOperations_initializeNoSchemaPartitionUntilASchemaIsRead() throws Exception {
-        SchemaCodegen codegen = generate();
+    void constants_initializeNoSchemaPartitionUntilASchemaIsRead() throws Exception {
+        SchemaCodegen codegen = generate(model(false), aliases(), SchemaLayout.PARTITIONS, OperationsShape.CONSTANTS);
         Path classes = compile(codegen);
         String partition = codegen.schemas().partitionClass(0).reflectionName();
         try (TrackingClassLoader loader = new TrackingClassLoader(classes)) {
@@ -116,6 +123,28 @@ class OperationsClassSpecTest {
         }
     }
 
+    /**
+     * The default {@code accessors} shape: initializing the class builds no operation and loads no schema class; an
+     * accessor builds its operation with its input and output schemas, which initializes their schema classes.
+     */
+    @Test
+    void accessors_initializeNoSchemaClassUntilAnOperationIsBuilt() throws Exception {
+        SchemaCodegen codegen = generate();
+        Path classes = compile(codegen);
+        String holders = codegen.schemas().holdersClass().reflectionName();
+        try (TrackingClassLoader loader = new TrackingClassLoader(classes)) {
+            Class<?> type = Class.forName(codegen.operations().className().reflectionName(), true, loader);
+            ErrorRegistry registry = (ErrorRegistry) type.getField("ERROR_REGISTRY").get(null);
+            assertThat(registry.resolveCode("Missing")).isEqualTo(runtimeId(ITEM_MISSING));
+            assertThat(loader.loadedWithPrefix(holders)).as("holders loaded by <clinit>").isFalse();
+            assertThat(loader.loaded(codegen.schemas().partitionClass(0).reflectionName())).isFalse();
+
+            ApiOperation<?, ?> getItem = operation(type, "getItem");
+            assertThat(loader.loadedWithPrefix(holders)).as("holders loaded by getItem()").isTrue();
+            assertThat(getItem.inputSchema().id()).isEqualTo(runtimeId(ShapeId.from(NS + "#GetItemInput")));
+        }
+    }
+
     @Test
     void generatedOperations_describeTheModel() throws Exception {
         SchemaCodegen codegen = generate();
@@ -129,8 +158,12 @@ class OperationsClassSpecTest {
             ErrorRegistry registry = (ErrorRegistry) type.getField("ERROR_REGISTRY").get(null);
             assertThat(service.schema()).isSameAs(serviceSchemas.getField("SERVICE").get(null));
 
-            ApiOperation<?, ?> getItem = operation(type, "GET_ITEM");
-            assertThat(getItem.schema()).isSameAs(serviceSchemas.getField("GET_ITEM").get(null));
+            ApiOperation<?, ?> getItem = operation(type, "getItem");
+            assertThat(operation(type, "getItem")).isSameAs(getItem);
+            assertThat(getItem.schema().id()).isEqualTo(runtimeId(ShapeId.from(NS + "#GetItem")));
+            assertThat(getItem.name()).isEqualTo("GetItem");
+            // The accessor creates the operation schema; the service schemas class holds only SERVICE.
+            assertThat(serviceSchemas.getFields()).extracting(Field::getName).containsExactly("SERVICE");
             assertThat(getItem.inputSchema()).isSameAs(index.getSchema(runtimeId(ShapeId.from(NS + "#GetItemInput"))));
             assertThat(getItem.outputSchema())
                 .isSameAs(index.getSchema(runtimeId(ShapeId.from(NS + "#GetItemOutput"))));
@@ -144,12 +177,12 @@ class OperationsClassSpecTest {
             assertThat(getItem.effectiveAuthSchemes().stream().map(Object::toString).collect(Collectors.toList()))
                 .containsExactly("aws.auth#sigv4", "smithy.api#httpBearerAuth");
 
-            ApiOperation<?, ?> ping = operation(type, "PING");
+            ApiOperation<?, ?> ping = operation(type, "ping");
             assertThat(ping.inputSchema()).isSameAs(PreludeSchemas.UNIT);
             assertThat(ping.outputSchema()).isSameAs(PreludeSchemas.UNIT);
             assertThat(ping.effectiveAuthSchemes().stream().map(Object::toString).collect(Collectors.toList()))
                 .containsExactly("smithy.api#noAuth");
-            assertThat(operation(type, "PUT_ITEM").outputSchema()).isSameAs(PreludeSchemas.UNIT);
+            assertThat(operation(type, "putItem").outputSchema()).isSameAs(PreludeSchemas.UNIT);
 
             for (String error : new String[] {"ItemMissing", "OtherMissing", "ServerFault", "MemberError"}) {
                 software.amazon.awssdk.schema.ShapeId id = software.amazon.awssdk.schema.ShapeId.fromParts(NS, error);
@@ -189,8 +222,8 @@ class OperationsClassSpecTest {
             .hasMessageContaining("ItemMissing");
     }
 
-    private static ApiOperation<?, ?> operation(Class<?> type, String field) throws ReflectiveOperationException {
-        return (ApiOperation<?, ?>) type.getField(field).get(null);
+    private static ApiOperation<?, ?> operation(Class<?> type, String accessor) throws ReflectiveOperationException {
+        return (ApiOperation<?, ?>) type.getMethod(accessor).invoke(null);
     }
 
     private static List<String> names(Iterable<ShapeId> ids) {
@@ -236,6 +269,15 @@ class OperationsClassSpecTest {
     }
 
     private static SchemaCodegen generate(Model model, Function<ShapeId, ShapeId> owners) {
+        return builder(model, owners).build();
+    }
+
+    private static SchemaCodegen generate(Model model, Function<ShapeId, ShapeId> owners, SchemaLayout layout,
+                                          OperationsShape shape) {
+        return builder(model, owners).schemaLayout(layout).operationsShape(shape).build();
+    }
+
+    private static SchemaCodegen.Builder builder(Model model, Function<ShapeId, ShapeId> owners) {
         ServiceShape service = model.expectShape(SERVICE, ServiceShape.class);
         return SchemaCodegen.builder()
                             .model(model)
@@ -245,8 +287,7 @@ class OperationsClassSpecTest {
                             .modelPackage("test.ops.model")
                             .internalPackage("test.ops.internal")
                             .serviceName("Ops")
-                            .errorShapeOwner(owners)
-                            .build();
+                            .errorShapeOwner(owners);
     }
 
     private static Model model(boolean withUnusedFileFirst) {
@@ -271,12 +312,31 @@ class OperationsClassSpecTest {
      * Reports whether it has loaded a class, without loading it.
      */
     private static final class TrackingClassLoader extends URLClassLoader {
+        private final Set<String> defined = Collections.synchronizedSet(new HashSet<>());
+
         private TrackingClassLoader(Path classes) throws IOException {
             super(new URL[] {classes.toUri().toURL()}, RuntimeCompiler.class.getClassLoader());
         }
 
+        @Override
+        protected Class<?> findClass(String name) throws ClassNotFoundException {
+            Class<?> type = super.findClass(name);
+            defined.add(name);
+            return type;
+        }
+
         boolean loaded(String name) {
             return findLoadedClass(name) != null;
+        }
+
+        /**
+         * @return whether this loader defined a class whose binary name starts with the prefix, such as a nested class
+         *     of {@code <Svc>SchemaHolders}
+         */
+        boolean loadedWithPrefix(String prefix) {
+            synchronized (defined) {
+                return defined.stream().anyMatch(name -> name.startsWith(prefix));
+            }
         }
     }
 }

@@ -33,7 +33,7 @@ import software.amazon.smithy.model.shapes.ShapeId;
 
 /**
  * Decides which generated client methods call {@code clientHandler.execute(new ClientExecutionParams<>()
- * .withOperation(<Svc>Operations.OP)...)}, the schema-based pipeline path, instead of passing a marshaller and response
+ * .withOperation(<Svc>Operations.op())...)}, the schema-based pipeline path, instead of passing a marshaller and response
  * handlers (task 3.32, design A.18 "Generated client methods", Requirements 23.6, 30.3, 37.2).
  *
  * <p>A client is routed when it has runtime protocol selection ({@link ClientProtocolSelection}): its default protocol
@@ -172,7 +172,7 @@ public final class SchemaOperationRouting {
 
     /**
      * @param operation a routed operation
-     * @return the expression of its {@code ApiOperation}, such as {@code CloudWatchOperations.GET_DASHBOARD}; its form
+     * @return the expression of its {@code ApiOperation}, such as {@code CloudWatchOperations.getDashboard()}; its form
      *     depends on the {@linkplain OperationsClassSpec#operationReference operation shape}
      * @throws IllegalArgumentException if the operation is not routed
      */

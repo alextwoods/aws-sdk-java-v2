@@ -34,6 +34,7 @@ import software.amazon.awssdk.codegen.schema.RuntimeCompiler;
 import software.amazon.awssdk.codegen.schema.TraitInclusionPolicy;
 import software.amazon.awssdk.dynamicclient.schema.SchemaConverter;
 import software.amazon.awssdk.dynamicclient.schema.internal.RuntimeTraitInclusion;
+import software.amazon.awssdk.schema.ApiOperation;
 import software.amazon.awssdk.schema.Schema;
 import software.amazon.awssdk.schema.SchemaIndex;
 import software.amazon.smithy.model.Model;
@@ -86,8 +87,10 @@ class SchemaConverterEquivalenceTest {
             Class<?> serviceSchemas = Class.forName(codegen.serviceSchemasClass().reflectionName(), true, loader);
             assertEquivalent((Schema) serviceSchemas.getField("SERVICE").get(null),
                              converter.getSchema(service.getId()), compared);
-            assertEquivalent((Schema) serviceSchemas.getField("SEND_MESSAGE").get(null),
-                             converter.getSchema(sendMessage.getId()), compared);
+            // The default accessors shape creates the operation schema in SqsOperations.sendMessage().
+            Class<?> operations = Class.forName(codegen.operations().className().reflectionName(), true, loader);
+            ApiOperation<?, ?> operation = (ApiOperation<?, ?>) operations.getMethod("sendMessage").invoke(null);
+            assertEquivalent(operation.schema(), converter.getSchema(sendMessage.getId()), compared);
             assertThat(converter.getSchema(service.getId()).traits()).isNotEmpty();
 
             // Guards against a vacuous walk: the closure has structures, maps, lists, an enum, blobs and integers.

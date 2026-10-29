@@ -131,7 +131,7 @@ class ResponseGeneratorRoundTripTest {
     @Test
     void generateError_whenNotAnError_throws() {
         ResponseGenerator generator = ResponseGenerator.forProtocol(AwsJson1Protocol.Factory.INSTANCE.id());
-        assertThatThrownBy(() -> generator.generateError(CloudWatchOperations.DESCRIBE_ALARMS, describeAlarms()))
+        assertThatThrownBy(() -> generator.generateError(CloudWatchOperations.describeAlarms(), describeAlarms()))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("has no error trait");
     }
@@ -142,21 +142,21 @@ class ResponseGeneratorRoundTripTest {
         ClientProtocol<SdkHttpFullRequest, SdkHttpFullResponse> protocol) {
         DescribeAlarmsResponse output = describeAlarms();
 
-        SdkHttpFullResponse response = generator(protocol).generateOutput(CloudWatchOperations.DESCRIBE_ALARMS, output);
+        SdkHttpFullResponse response = generator(protocol).generateOutput(CloudWatchOperations.describeAlarms(), output);
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertSameFields(output, read(protocol, CloudWatchOperations.DESCRIBE_ALARMS, response));
+        assertSameFields(output, read(protocol, CloudWatchOperations.describeAlarms(), response));
     }
 
     @ParameterizedTest
     @MethodSource("cloudWatchErrors")
     void generateError_whenCloudWatchError_roundTripsTypeMembersAndStatus(
         ClientProtocol<SdkHttpFullRequest, SdkHttpFullResponse> protocol, AwsServiceException error, int status) {
-        SdkHttpFullResponse response = generator(protocol).generateError(CloudWatchOperations.GET_DASHBOARD,
+        SdkHttpFullResponse response = generator(protocol).generateError(CloudWatchOperations.getDashboard(),
                                                                          (SerializableStruct) error);
 
         assertThat(response.statusCode()).isEqualTo(status);
-        assertRoundTrip(error, readError(protocol, CloudWatchOperations.GET_DASHBOARD, response), status);
+        assertRoundTrip(error, readError(protocol, CloudWatchOperations.getDashboard(), response), status);
     }
 
     @Test
@@ -164,15 +164,15 @@ class ResponseGeneratorRoundTripTest {
         ResponseGenerator generator = ResponseGenerator.forProtocol(AwsJson1Protocol.Factory.INSTANCE.id());
 
         SdkHttpFullResponse notFound = generator.generateError(
-            CloudWatchOperations.GET_DASHBOARD, DashboardNotFoundErrorException.builder().message("m").build());
+            CloudWatchOperations.getDashboard(), DashboardNotFoundErrorException.builder().message("m").build());
         SdkHttpFullResponse fault = generator.generateError(
-            CloudWatchOperations.GET_DASHBOARD, InternalServiceException.builder().message("m").build());
+            CloudWatchOperations.getDashboard(), InternalServiceException.builder().message("m").build());
 
         assertThat(notFound.firstMatchingHeader("x-amzn-query-error")).hasValue("ResourceNotFound;Sender");
         assertThat(notFound.firstMatchingHeader("X-Amzn-Errortype"))
             .hasValue("com.amazonaws.cloudwatch#DashboardNotFoundError");
         assertThat(fault.firstMatchingHeader("x-amzn-query-error")).hasValue("InternalServiceError;Receiver");
-        assertThat(readError(new AwsJson1Protocol(CLOUDWATCH), CloudWatchOperations.GET_DASHBOARD, notFound)
+        assertThat(readError(new AwsJson1Protocol(CLOUDWATCH), CloudWatchOperations.getDashboard(), notFound)
                        .awsErrorDetails().errorCode()).isEqualTo("ResourceNotFound");
     }
 
@@ -192,11 +192,11 @@ class ResponseGeneratorRoundTripTest {
                                     .build();
         RestXmlClientProtocol protocol = new RestXmlClientProtocol(ROUTE53);
 
-        SdkHttpFullResponse response = generator(protocol).generateOutput(Route53Operations.CREATE_HOSTED_ZONE, output);
+        SdkHttpFullResponse response = generator(protocol).generateOutput(Route53Operations.createHostedZone(), output);
 
         assertThat(response.statusCode()).isEqualTo(201);
         assertThat(response.firstMatchingHeader("Location")).hasValue(output.location());
-        assertSameFields(output, read(protocol, Route53Operations.CREATE_HOSTED_ZONE, response));
+        assertSameFields(output, read(protocol, Route53Operations.createHostedZone(), response));
     }
 
     @Test
@@ -205,10 +205,10 @@ class ResponseGeneratorRoundTripTest {
         NoSuchHostedZoneException error = NoSuchHostedZoneException.builder().message("no zone").requestId("r-3")
                                                                    .build();
 
-        SdkHttpFullResponse response = generator(protocol).generateError(Route53Operations.CREATE_HOSTED_ZONE, error);
+        SdkHttpFullResponse response = generator(protocol).generateError(Route53Operations.createHostedZone(), error);
 
         assertThat(response.statusCode()).isEqualTo(404);
-        assertRoundTrip(error, readError(protocol, Route53Operations.CREATE_HOSTED_ZONE, response), 404);
+        assertRoundTrip(error, readError(protocol, Route53Operations.createHostedZone(), response), 404);
     }
 
     @Test
@@ -223,10 +223,10 @@ class ResponseGeneratorRoundTripTest {
                                        .build();
         RestJsonClientProtocol protocol = new RestJsonClientProtocol(ACCOUNT);
 
-        SdkHttpFullResponse response = generator(protocol).generateOutput(AccountOperations.GET_ALTERNATE_CONTACT, output);
+        SdkHttpFullResponse response = generator(protocol).generateOutput(AccountOperations.getAlternateContact(), output);
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertSameFields(output, read(protocol, AccountOperations.GET_ALTERNATE_CONTACT, response));
+        assertSameFields(output, read(protocol, AccountOperations.getAlternateContact(), response));
     }
 
     static Stream<Arguments> accountErrors() {
@@ -243,13 +243,13 @@ class ResponseGeneratorRoundTripTest {
     void generateError_whenRestJsonError_roundTripsWithErrorTypeHeader(AwsServiceException error, int status) {
         RestJsonClientProtocol protocol = new RestJsonClientProtocol(ACCOUNT);
 
-        SdkHttpFullResponse response = generator(protocol).generateError(AccountOperations.GET_ALTERNATE_CONTACT,
+        SdkHttpFullResponse response = generator(protocol).generateError(AccountOperations.getAlternateContact(),
                                                                          (SerializableStruct) error);
 
         assertThat(response.statusCode()).isEqualTo(status);
         assertThat(response.firstMatchingHeader("X-Amzn-Errortype")).hasValue(((SerializableStruct) error).sdkSchema()
                                                                                                          .id().toString());
-        assertRoundTrip(error, readError(protocol, AccountOperations.GET_ALTERNATE_CONTACT, response), status);
+        assertRoundTrip(error, readError(protocol, AccountOperations.getAlternateContact(), response), status);
     }
 
     private static DescribeAlarmsResponse describeAlarms() {

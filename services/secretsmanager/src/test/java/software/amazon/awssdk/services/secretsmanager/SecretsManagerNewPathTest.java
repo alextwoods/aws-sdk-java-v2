@@ -91,7 +91,7 @@ class SecretsManagerNewPathTest {
 
         assertThat(response.name()).isEqualTo("s");
         assertThat(response.versionId()).isEqualTo("v1");
-        recorder.assertRanOnTheNewPipeline(async, SecretsManagerOperations.CREATE_SECRET);
+        recorder.assertRanOnTheNewPipeline(async, SecretsManagerOperations.createSecret());
         SdkHttpRequest sent = recorder.sent.get(0);
         assertThat(sent.firstMatchingHeader("X-Amz-Target")).hasValue("secretsmanager.CreateSecret");
         assertThat(sent.firstMatchingHeader("Content-Type")).hasValue("application/x-amz-json-1.1");
@@ -125,7 +125,7 @@ class SecretsManagerNewPathTest {
         ResourceNotFoundException error = (ResourceNotFoundException) failure;
         assertThat(error.awsErrorDetails().errorCode()).isEqualTo("ResourceNotFoundException");
         assertThat(error.statusCode()).isEqualTo(400);
-        recorder.assertRanOnTheNewPipeline(async, SecretsManagerOperations.CREATE_SECRET);
+        recorder.assertRanOnTheNewPipeline(async, SecretsManagerOperations.createSecret());
     }
 
     private static CreateSecretResponse call(boolean async, Recorder recorder,

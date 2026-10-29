@@ -63,7 +63,7 @@ class SqsNewPathTest {
             200, "{\"MessageId\":\"id-1\",\"MD5OfMessageBody\":\"5d41402abc4b2a76b9719d911017c592\"}", null));
 
         assertThat(response.messageId()).isEqualTo("id-1");
-        recorder.assertRanOnTheNewPipeline(async ? ASYNC_PIPELINE : SYNC_PIPELINE, SqsOperations.SEND_MESSAGE);
+        recorder.assertRanOnTheNewPipeline(async ? ASYNC_PIPELINE : SYNC_PIPELINE, SqsOperations.sendMessage());
         SdkHttpRequest sent = recorder.sent.get(0);
         assertThat(sent.firstMatchingHeader("x-amzn-query-mode")).hasValue("true");
         assertThat(sent.firstMatchingHeader("X-Amz-Target")).hasValue("AmazonSQS.SendMessage");
@@ -85,7 +85,7 @@ class SqsNewPathTest {
         QueueDoesNotExistException error = (QueueDoesNotExistException) failure;
         assertThat(error.awsErrorDetails().errorCode()).isEqualTo("AWS.SimpleQueueService.NonExistentQueue");
         assertThat(error.statusCode()).isEqualTo(400);
-        recorder.assertRanOnTheNewPipeline(async ? ASYNC_PIPELINE : SYNC_PIPELINE, SqsOperations.SEND_MESSAGE);
+        recorder.assertRanOnTheNewPipeline(async ? ASYNC_PIPELINE : SYNC_PIPELINE, SqsOperations.sendMessage());
     }
 
     private static SendMessageResponse call(boolean async, Recorder recorder, HttpExecuteResponse response) {

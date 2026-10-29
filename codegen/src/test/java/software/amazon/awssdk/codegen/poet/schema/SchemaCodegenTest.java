@@ -469,8 +469,14 @@ class SchemaCodegenTest {
         return all.toString();
     }
 
+    /**
+     * Covers the rollback output ({@code partitions} and {@code constants}): this class tests the partition split and
+     * the operation fields of {@code <Svc>ServiceSchemas}.
+     */
     static SchemaCodegen generate(Model model, int budget) {
         return SchemaCodegen.builder()
+                            .schemaLayout(SchemaLayout.PARTITIONS)
+                            .operationsShape(OperationsShape.CONSTANTS)
                             .model(model)
                             .service(model.expectShape(SERVICE, ServiceShape.class))
                             .policy(policy(model))

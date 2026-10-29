@@ -54,25 +54,25 @@ import software.amazon.awssdk.services.schemabenchrpcv2cbor.model.SchemaBenchRpc
  */
 public enum SchemaSerdeProtocol {
     RPCV2_CBOR(SchemaBenchRpcV2CborOperations.SERVICE, SchemaBenchRpcV2CborException::builder,
-               SchemaBenchRpcV2CborOperations.PUT_PAYLOAD, SchemaBenchRpcV2CborOperations.GET_PAYLOAD,
+               SchemaBenchRpcV2CborOperations.putPayload(), SchemaBenchRpcV2CborOperations.getPayload(),
                RpcV2CborProtocol::new),
     AWS_JSON_1_0(SchemaBenchJson10Operations.SERVICE, SchemaBenchJson10Exception::builder,
-                 SchemaBenchJson10Operations.PUT_PAYLOAD, SchemaBenchJson10Operations.GET_PAYLOAD,
+                 SchemaBenchJson10Operations.putPayload(), SchemaBenchJson10Operations.getPayload(),
                  AwsJson1Protocol::new),
     AWS_JSON_1_1(SchemaBenchJson11Operations.SERVICE, SchemaBenchJson11Exception::builder,
-                 SchemaBenchJson11Operations.PUT_PAYLOAD, SchemaBenchJson11Operations.GET_PAYLOAD,
+                 SchemaBenchJson11Operations.putPayload(), SchemaBenchJson11Operations.getPayload(),
                  AwsJson11Protocol::new),
     REST_JSON_1(SchemaBenchRestJsonOperations.SERVICE, SchemaBenchRestJsonException::builder,
-                SchemaBenchRestJsonOperations.PUT_PAYLOAD, SchemaBenchRestJsonOperations.GET_PAYLOAD,
+                SchemaBenchRestJsonOperations.putPayload(), SchemaBenchRestJsonOperations.getPayload(),
                 RestJsonClientProtocol::new),
     REST_XML(SchemaBenchRestXmlOperations.SERVICE, SchemaBenchRestXmlException::builder,
-             SchemaBenchRestXmlOperations.PUT_PAYLOAD, SchemaBenchRestXmlOperations.GET_PAYLOAD,
+             SchemaBenchRestXmlOperations.putPayload(), SchemaBenchRestXmlOperations.getPayload(),
              RestXmlClientProtocol::new),
     AWS_QUERY(SchemaBenchQueryOperations.SERVICE, SchemaBenchQueryException::builder,
-              SchemaBenchQueryOperations.PUT_PAYLOAD, SchemaBenchQueryOperations.GET_PAYLOAD,
+              SchemaBenchQueryOperations.putPayload(), SchemaBenchQueryOperations.getPayload(),
               AwsQueryClientProtocol::new),
     EC2_QUERY(SchemaBenchEc2Operations.SERVICE, SchemaBenchEc2Exception::builder,
-              SchemaBenchEc2Operations.PUT_PAYLOAD, SchemaBenchEc2Operations.GET_PAYLOAD,
+              SchemaBenchEc2Operations.putPayload(), SchemaBenchEc2Operations.getPayload(),
               Ec2QueryClientProtocol::new);
 
     private final ApiService service;

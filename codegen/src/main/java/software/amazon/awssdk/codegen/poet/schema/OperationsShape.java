@@ -20,9 +20,9 @@ import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.codegen.schema.SchemaCodegenException;
 
 /**
- * How {@code <Svc>Operations} holds a service's operations: {@link #CONSTANTS}, the shape of design A.18 and the
- * default, or {@link #ACCESSORS}, selected with the {@code aws.codegen.operationsShape} system property, which only
- * {@link SchemaCodegen#builderFor} reads.
+ * How {@code <Svc>Operations} holds a service's operations. The default is {@link #ACCESSORS} (the cold-start fix);
+ * {@link #CONSTANTS}, the shape of design A.18, is the rollback, selected with the {@code aws.codegen.operationsShape}
+ * system property, which only {@link SchemaCodegen#builderFor} reads.
  */
 @SdkInternalApi
 public enum OperationsShape {
@@ -43,7 +43,7 @@ public enum OperationsShape {
     public static final String PROPERTY = "aws.codegen.operationsShape";
 
     /**
-     * @return the shape named by {@link #PROPERTY} (trimmed, case-insensitive), or {@link #CONSTANTS} when it is absent
+     * @return the shape named by {@link #PROPERTY} (trimmed, case-insensitive), or {@link #ACCESSORS} when it is absent
      *     or empty
      * @throws SchemaCodegenException if the property names no shape
      */
@@ -51,7 +51,7 @@ public enum OperationsShape {
         // CHECKSTYLE:OFF - a codegen-time rollback switch read once by SchemaCodegen.builderFor, not an SDK setting.
         String value = System.getProperty(PROPERTY);
         // CHECKSTYLE:ON
-        return CodegenOptions.parse(PROPERTY, value, values(), CONSTANTS, OperationsShape::propertyValue);
+        return CodegenOptions.parse(PROPERTY, value, values(), ACCESSORS, OperationsShape::propertyValue);
     }
 
     /**

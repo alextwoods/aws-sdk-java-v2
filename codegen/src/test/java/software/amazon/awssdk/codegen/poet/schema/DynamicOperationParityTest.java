@@ -17,7 +17,7 @@ package software.amazon.awssdk.codegen.poet.schema;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
@@ -270,11 +270,16 @@ class DynamicOperationParityTest {
         }
     }
 
+    /**
+     * The operations of the default {@code accessors} shape: every public static no-argument method that returns an
+     * {@code ApiOperation}. The caller checks that there is one per operation of the model.
+     */
     private static Map<String, ApiOperation<?, ?>> generatedOperations(Class<?> operationsClass) throws Exception {
         Map<String, ApiOperation<?, ?>> operations = new HashMap<>();
-        for (Field field : operationsClass.getFields()) {
-            if (Modifier.isStatic(field.getModifiers()) && ApiOperation.class.isAssignableFrom(field.getType())) {
-                ApiOperation<?, ?> operation = (ApiOperation<?, ?>) field.get(null);
+        for (Method method : operationsClass.getMethods()) {
+            if (Modifier.isStatic(method.getModifiers()) && method.getParameterCount() == 0
+                && ApiOperation.class.isAssignableFrom(method.getReturnType())) {
+                ApiOperation<?, ?> operation = (ApiOperation<?, ?>) method.invoke(null);
                 operations.put(operation.name(), operation);
             }
         }

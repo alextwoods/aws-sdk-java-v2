@@ -74,7 +74,7 @@ class DynamoDbNewPathTest {
         assertThat(recorder.stacks).hasSize(1);
         assertThat(recorder.stacks.get(0)).contains(async ? ASYNC_PIPELINE : SYNC_PIPELINE)
                                           .doesNotContain(LEGACY_PIPELINE);
-        assertThat(recorder.operation).isSameAs(DynamoDbOperations.GET_ITEM);
+        assertThat(recorder.operation).isSameAs(DynamoDbOperations.getItem());
         assertThat(recorder.protocol).isInstanceOf(AwsJson1Protocol.class);
         SdkHttpRequest sent = recorder.sent.get(0);
         assertThat(sent.host()).isEqualTo("123456789012.ddb.us-west-2.amazonaws.com");

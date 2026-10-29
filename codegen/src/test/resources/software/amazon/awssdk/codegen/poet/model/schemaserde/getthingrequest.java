@@ -21,13 +21,20 @@ import software.amazon.awssdk.core.util.DefaultSdkAutoConstructList;
 import software.amazon.awssdk.core.util.DefaultSdkAutoConstructMap;
 import software.amazon.awssdk.core.util.SdkAutoConstructList;
 import software.amazon.awssdk.core.util.SdkAutoConstructMap;
+import software.amazon.awssdk.schema.PreludeSchemas;
 import software.amazon.awssdk.schema.Schema;
 import software.amazon.awssdk.schema.SchemaUtils;
 import software.amazon.awssdk.schema.SerializableStruct;
 import software.amazon.awssdk.schema.ShapeBuilder;
+import software.amazon.awssdk.schema.ShapeId;
 import software.amazon.awssdk.schema.serde.ShapeDeserializer;
 import software.amazon.awssdk.schema.serde.ShapeSerializer;
 import software.amazon.awssdk.schema.serde.ToStringSerializer;
+import software.amazon.awssdk.schema.traits.HttpHeaderTrait;
+import software.amazon.awssdk.schema.traits.HttpLabelTrait;
+import software.amazon.awssdk.schema.traits.HttpQueryTrait;
+import software.amazon.awssdk.schema.traits.JsonNameTrait;
+import software.amazon.awssdk.schema.traits.RequiredTrait;
 import software.amazon.awssdk.utils.builder.CopyableBuilder;
 import software.amazon.awssdk.utils.builder.ToCopyableBuilder;
 
@@ -38,7 +45,19 @@ public final class GetThingRequest extends DemoRequest implements ToCopyableBuil
   /**
    * The schema of this shape.
    */
-  public static final Schema SCHEMA = DemoSchemas.GET_THING_REQUEST;
+  public static final Schema SCHEMA = Schema.structureBuilder(ShapeId.fromParts("demo", "GetThingRequest"))
+    .putMember("Id", PreludeSchemas.STRING, HttpLabelTrait.INSTANCE, RequiredTrait.INSTANCE)
+    .putMember("Token", PreludeSchemas.STRING, new HttpHeaderTrait("x-token"))
+    .putMember("Version", PreludeSchemas.INTEGER, new HttpQueryTrait("v"))
+    .putMember("Tags", DemoSchemas.TAG_MAP)
+    .putMember("Names", DemoSchemas.NAME_LIST)
+    .putMember("Color", DemoSchemas.COLOR)
+    .putMember("When", PreludeSchemas.TIMESTAMP, new JsonNameTrait("when"))
+    .putMember("Data", PreludeSchemas.BLOB)
+    .putMember("Nested", DemoSchemaHolders.Scc0.THING)
+    .builderSupplier(GetThingRequest::newShapeBuilder)
+    .shapeClass(GetThingRequest.class)
+    .build();
 
   private static final Schema M_ID = SCHEMA.member("Id");
 

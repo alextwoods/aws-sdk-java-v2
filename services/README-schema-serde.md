@@ -23,6 +23,24 @@ Every other service is listed in the `fleet-services` Maven profile in `services
 which is off by default. The `aws-sdk-java` aggregator only depends on those services (and on
 `s3-transfer-manager`, which needs `s3`) when the same profile is active.
 
+## Schema layout and operation shape
+
+Schema-path services are generated with the shape-local schema layout and lazy operation
+accessors (HL-D, the cold-start fix): each model class holds its own `SCHEMA` and the lists and
+maps anchored on it, `<Svc>SchemaHolders` holds recursive components and structures without a
+class, `<Svc>Schemas*` holds only the leaf schemas, and `<Svc>Operations` builds each
+`ApiOperation` on the first call of its accessor, such as `SqsOperations.sendMessage()`.
+
+The previous output, partition classes with one `ApiOperation` constant per operation (P-A), is
+a codegen-time rollback. The two switches are independent:
+
+```bash
+mvn ... -Daws.codegen.schemaLayout=partitions -Daws.codegen.operationsShape=constants
+```
+
+All four combinations generate, but only P-A and HL-D have been measured. Types-only generation
+(`s3-event-notifications`) always uses the partitions layout.
+
 ## Non-prototype services cannot regenerate here until phase 6
 
 Schema codegen makes the IntermediateModel Smithy-only and removes the legacy marshaller

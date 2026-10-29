@@ -228,11 +228,11 @@ class SchemaSerdeSharedShapeTest {
             assertThat(written).containsExactly("Name=hi");
 
             Class<?> operations = loader.loadClass(PACKAGE + ".SharedOperations");
-            ApiOperation<?, ?> echo = (ApiOperation<?, ?>) operations.getField("ECHO").get(null);
+            ApiOperation<?, ?> echo = (ApiOperation<?, ?>) operations.getMethod("echo").invoke(null);
             assertThat(echo.inputSchema()).isSameAs(requestSchema);
             assertThat(echo.outputSchema()).isSameAs(responseSchema);
             assertThat(echo.outputBuilder().build()).isInstanceOf(responseClass);
-            ApiOperation<?, ?> disable = (ApiOperation<?, ?>) operations.getField("DISABLE").get(null);
+            ApiOperation<?, ?> disable = (ApiOperation<?, ?>) operations.getMethod("disable").invoke(null);
             assertThat(disable.inputBuilder().build()).isInstanceOf(loader.loadClass(PACKAGE + ".DisableRequest"));
         }
     }

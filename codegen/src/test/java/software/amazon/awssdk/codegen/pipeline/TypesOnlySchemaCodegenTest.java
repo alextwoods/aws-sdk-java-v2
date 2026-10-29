@@ -28,6 +28,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import software.amazon.awssdk.codegen.poet.schema.SchemaLayout;
 import software.amazon.smithy.model.shapes.ShapeId;
 
 class TypesOnlySchemaCodegenTest {
@@ -53,6 +54,28 @@ class TypesOnlySchemaCodegenTest {
         assertThat(schemas).contains("\"Event\"", "\"Detail\"").doesNotContain("Unrelated");
         Path serviceFile = dir.resolve("resources/META-INF/services/software.amazon.awssdk.schema.SchemaIndex");
         assertThat(Files.readAllLines(serviceFile)).containsExactly("example.internal.EventsSchemaIndex");
+    }
+
+    @Test
+    void generate_usesThePartitionsLayout_whateverTheLayoutProperty() throws IOException {
+        Path model = write("events.smithy", MODEL);
+        String previous = System.getProperty(SchemaLayout.PROPERTY);
+        System.setProperty(SchemaLayout.PROPERTY, SchemaLayout.SHAPE_LOCAL.propertyValue());
+        try {
+            builder(model).build().generate();
+        } finally {
+            if (previous == null) {
+                System.clearProperty(SchemaLayout.PROPERTY);
+            } else {
+                System.setProperty(SchemaLayout.PROPERTY, previous);
+            }
+        }
+
+        // No model classes host schemas in types-only mode, so there is no SchemaHolders class and no Shapes class.
+        Path packageDir = dir.resolve("sources/example/internal");
+        assertThat(list(packageDir)).containsExactly("EventsSchemaIndex.java", "EventsSchemas.java");
+        String schemas = new String(Files.readAllBytes(packageDir.resolve("EventsSchemas.java")), StandardCharsets.UTF_8);
+        assertThat(schemas).contains("\"Event\"", "\"Detail\"").doesNotContain("class Shapes");
     }
 
     @Test

@@ -8,12 +8,16 @@ import software.amazon.awssdk.annotations.NotThreadSafe;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.SdkPojo;
+import software.amazon.awssdk.schema.PreludeSchemas;
 import software.amazon.awssdk.schema.Schema;
 import software.amazon.awssdk.schema.SchemaUtils;
 import software.amazon.awssdk.schema.SerializableStruct;
 import software.amazon.awssdk.schema.ShapeBuilder;
+import software.amazon.awssdk.schema.ShapeId;
 import software.amazon.awssdk.schema.serde.ShapeDeserializer;
 import software.amazon.awssdk.schema.serde.ShapeSerializer;
+import software.amazon.awssdk.schema.traits.ErrorTrait;
+import software.amazon.awssdk.schema.traits.HttpErrorTrait;
 import software.amazon.awssdk.utils.builder.CopyableBuilder;
 import software.amazon.awssdk.utils.builder.ToCopyableBuilder;
 
@@ -24,7 +28,12 @@ public final class ThingNotFoundException extends DemoException implements ToCop
   /**
    * The schema of this shape.
    */
-  public static final Schema SCHEMA = DemoSchemas.THING_NOT_FOUND;
+  public static final Schema SCHEMA = Schema.structureBuilder(ShapeId.fromParts("demo", "ThingNotFound"), new ErrorTrait("client"), new HttpErrorTrait(404))
+    .putMember("message", PreludeSchemas.STRING)
+    .putMember("Reason", PreludeSchemas.STRING)
+    .builderSupplier(ThingNotFoundException::newShapeBuilder)
+    .shapeClass(ThingNotFoundException.class)
+    .build();
 
   private static final Schema M_MESSAGE = SCHEMA.member("message");
 

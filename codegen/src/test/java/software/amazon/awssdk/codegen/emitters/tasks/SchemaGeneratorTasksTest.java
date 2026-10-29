@@ -73,7 +73,7 @@ class SchemaGeneratorTasksTest {
         assertThat(modelDir.resolve("DemoSchemaIndex.java")).exists();
         assertThat(new String(Files.readAllBytes(modelDir.resolve("DemoOperations.java")), StandardCharsets.UTF_8))
             .contains("public static final ErrorRegistry ERROR_REGISTRY",
-                      "public static final ApiOperation<OpRequest, OpResponse> OP");
+                      "public static ApiOperation<OpRequest, OpResponse> op()");
         assertThat(modelDir.resolve("DemoSharedSerde.java")).exists();
         assertThat(new String(Files.readAllBytes(modelDir.resolve("DemoTypeRegistry.java")), StandardCharsets.UTF_8))
             .contains("public static final TypeRegistry INSTANCE = TypeRegistry.empty();");

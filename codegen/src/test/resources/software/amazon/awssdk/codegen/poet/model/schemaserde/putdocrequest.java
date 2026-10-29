@@ -19,10 +19,12 @@ import software.amazon.awssdk.core.util.DefaultSdkAutoConstructList;
 import software.amazon.awssdk.core.util.DefaultSdkAutoConstructMap;
 import software.amazon.awssdk.core.util.SdkAutoConstructList;
 import software.amazon.awssdk.core.util.SdkAutoConstructMap;
+import software.amazon.awssdk.schema.PreludeSchemas;
 import software.amazon.awssdk.schema.Schema;
 import software.amazon.awssdk.schema.SchemaUtils;
 import software.amazon.awssdk.schema.SerializableStruct;
 import software.amazon.awssdk.schema.ShapeBuilder;
+import software.amazon.awssdk.schema.ShapeId;
 import software.amazon.awssdk.schema.serde.ShapeDeserializer;
 import software.amazon.awssdk.schema.serde.ShapeSerializer;
 import software.amazon.awssdk.utils.ToString;
@@ -36,7 +38,13 @@ public final class PutDocRequest extends DocsRequest implements ToCopyableBuilde
   /**
    * The schema of this shape.
    */
-  public static final Schema SCHEMA = DocsSchemas.PUT_DOC_REQUEST;
+  public static final Schema SCHEMA = Schema.structureBuilder(ShapeId.fromParts("docs", "PutDocRequest"))
+    .putMember("Doc", PreludeSchemas.DOCUMENT)
+    .putMember("Docs", DocsSchemas.DOCUMENT_LIST)
+    .putMember("DocMap", DocsSchemas.DOCUMENT_MAP)
+    .builderSupplier(PutDocRequest::newShapeBuilder)
+    .shapeClass(PutDocRequest.class)
+    .build();
 
   private static final Schema M_DOC = SCHEMA.member("Doc");
 

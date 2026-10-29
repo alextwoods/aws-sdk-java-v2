@@ -77,7 +77,7 @@ class AccountNewPathTest {
 
         assertThat(response.alternateContact().name()).isEqualTo("n");
         assertThat(response.alternateContact().alternateContactType()).isEqualTo(AlternateContactType.BILLING);
-        recorder.assertRanOnTheNewPipeline(async, AccountOperations.GET_ALTERNATE_CONTACT);
+        recorder.assertRanOnTheNewPipeline(async, AccountOperations.getAlternateContact());
         SdkHttpRequest sent = recorder.sent.get(0);
         assertThat(sent.method()).isEqualTo(SdkHttpMethod.POST);
         assertThat(sent.encodedPath()).isEqualTo("/getAlternateContact");
@@ -144,7 +144,7 @@ class AccountNewPathTest {
         assertThat(error.awsErrorDetails().errorCode()).isEqualTo("ResourceNotFoundException");
         assertThat(error.errorType()).isEqualTo(errorType);
         assertThat(error.statusCode()).isEqualTo(404);
-        recorder.assertRanOnTheNewPipeline(async, AccountOperations.GET_ALTERNATE_CONTACT);
+        recorder.assertRanOnTheNewPipeline(async, AccountOperations.getAlternateContact());
     }
 
     private static <R> R call(boolean async, Recorder recorder, URI endpoint, HttpExecuteResponse response,

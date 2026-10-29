@@ -66,6 +66,12 @@ import software.amazon.smithy.model.traits.UnitTypeTrait;
  * class passes the class to {@code createEnum}. A member that targets {@code smithy.api#Unit} (a union member) targets
  * {@code Unit.SCHEMA} of the generated {@code Unit} class when that class has schema serde members, else
  * {@code PreludeSchemas.UNIT}.
+ *
+ * <p>That is the {@link SchemaLayout#PARTITIONS} layout. Under the default {@link SchemaLayout#SHAPE_LOCAL} layout,
+ * {@link SchemaOwners} gives each field an owner: a structure's schema is its model class's {@code SCHEMA}, built there
+ * with the same initializer, containers are package-private fields of their anchor's owner, recursive components and
+ * class-less structures are in {@code <Svc>SchemaHolders}, and only the remaining (leaf) fields are in the partitions,
+ * where an enum's class is supplied on first use by a nested {@code Shapes} class ({@link ShapesClassSpec}).
  */
 @SdkInternalApi
 public final class SchemasGenerator {

@@ -59,33 +59,33 @@ import software.amazon.awssdk.services.rpccbordataplane.model.RpcCborDataPlaneOp
 final class SerdeBenchmarkProtocols {
     static final SerdeBenchmarkProtocols JSON_RPC_10 = new SerdeBenchmarkProtocols(
         JsonRpc10DataPlaneOperations.SERVICE, JsonRpc10DataPlaneException::builder, AwsJson1Protocol::new,
-        Arrays.asList(JsonRpc10DataPlaneOperations.GET_ITEM, JsonRpc10DataPlaneOperations.GET_METRIC_DATA,
-                      JsonRpc10DataPlaneOperations.HEALTHCHECK, JsonRpc10DataPlaneOperations.PUT_ITEM,
-                      JsonRpc10DataPlaneOperations.PUT_METRIC_DATA));
+        Arrays.asList(JsonRpc10DataPlaneOperations.getItem(), JsonRpc10DataPlaneOperations.getMetricData(),
+                      JsonRpc10DataPlaneOperations.healthcheck(), JsonRpc10DataPlaneOperations.putItem(),
+                      JsonRpc10DataPlaneOperations.putMetricData()));
 
     static final SerdeBenchmarkProtocols REST_JSON = new SerdeBenchmarkProtocols(
         RestJsonDataPlaneOperations.SERVICE, RestJsonDataPlaneException::builder, RestJsonClientProtocol::new,
-        Arrays.asList(RestJsonDataPlaneOperations.COPY_OBJECT, RestJsonDataPlaneOperations.GET_METRIC_DATA,
-                      RestJsonDataPlaneOperations.GET_OBJECT, RestJsonDataPlaneOperations.HEALTHCHECK,
-                      RestJsonDataPlaneOperations.PUT_METRIC_DATA, RestJsonDataPlaneOperations.PUT_OBJECT));
+        Arrays.asList(RestJsonDataPlaneOperations.copyObject(), RestJsonDataPlaneOperations.getMetricData(),
+                      RestJsonDataPlaneOperations.getObject(), RestJsonDataPlaneOperations.healthcheck(),
+                      RestJsonDataPlaneOperations.putMetricData(), RestJsonDataPlaneOperations.putObject()));
 
     static final SerdeBenchmarkProtocols REST_XML = new SerdeBenchmarkProtocols(
         RestXmlDataPlaneOperations.SERVICE, RestXmlDataPlaneException::builder, RestXmlClientProtocol::new,
-        Arrays.asList(RestXmlDataPlaneOperations.COPY_OBJECT, RestXmlDataPlaneOperations.GET_METRIC_DATA,
-                      RestXmlDataPlaneOperations.GET_OBJECT, RestXmlDataPlaneOperations.HEALTHCHECK,
-                      RestXmlDataPlaneOperations.PUT_METRIC_DATA, RestXmlDataPlaneOperations.PUT_OBJECT));
+        Arrays.asList(RestXmlDataPlaneOperations.copyObject(), RestXmlDataPlaneOperations.getMetricData(),
+                      RestXmlDataPlaneOperations.getObject(), RestXmlDataPlaneOperations.healthcheck(),
+                      RestXmlDataPlaneOperations.putMetricData(), RestXmlDataPlaneOperations.putObject()));
 
     static final SerdeBenchmarkProtocols QUERY = new SerdeBenchmarkProtocols(
         QueryDataPlaneOperations.SERVICE, QueryDataPlaneException::builder, AwsQueryClientProtocol::new,
-        Arrays.asList(QueryDataPlaneOperations.GET_ITEM, QueryDataPlaneOperations.GET_METRIC_DATA,
-                      QueryDataPlaneOperations.HEALTHCHECK, QueryDataPlaneOperations.PUT_ITEM,
-                      QueryDataPlaneOperations.PUT_METRIC_DATA));
+        Arrays.asList(QueryDataPlaneOperations.getItem(), QueryDataPlaneOperations.getMetricData(),
+                      QueryDataPlaneOperations.healthcheck(), QueryDataPlaneOperations.putItem(),
+                      QueryDataPlaneOperations.putMetricData()));
 
     static final SerdeBenchmarkProtocols RPC_V2_CBOR = new SerdeBenchmarkProtocols(
         RpcCborDataPlaneOperations.SERVICE, RpcCborDataPlaneException::builder, RpcV2CborProtocol::new,
-        Arrays.asList(RpcCborDataPlaneOperations.GET_ITEM, RpcCborDataPlaneOperations.GET_METRIC_DATA,
-                      RpcCborDataPlaneOperations.HEALTHCHECK, RpcCborDataPlaneOperations.PUT_ITEM,
-                      RpcCborDataPlaneOperations.PUT_METRIC_DATA));
+        Arrays.asList(RpcCborDataPlaneOperations.getItem(), RpcCborDataPlaneOperations.getMetricData(),
+                      RpcCborDataPlaneOperations.healthcheck(), RpcCborDataPlaneOperations.putItem(),
+                      RpcCborDataPlaneOperations.putMetricData()));
 
     private final ApiService service;
     private final Supplier<? extends SdkServiceException.Builder> baseExceptionBuilder;

@@ -86,7 +86,7 @@ class SnsNewPathTest {
 
         assertThat(response.topicArn()).isEqualTo(TOPIC_ARN);
         assertThat(response.responseMetadata().requestId()).isEqualTo("req-1");
-        recorder.assertRanOnTheNewPipeline(async, SnsOperations.CREATE_TOPIC);
+        recorder.assertRanOnTheNewPipeline(async, SnsOperations.createTopic());
         SdkHttpRequest sent = recorder.sent.get(0);
         assertThat(sent.method()).isEqualTo(SdkHttpMethod.POST);
         assertThat(sent.encodedPath()).isEqualTo("/");
@@ -165,7 +165,7 @@ class SnsNewPathTest {
 
         assertThat(response.attributes()).containsEntry("DisplayName", "d").containsEntry("Owner", "123456789012")
                                          .hasSize(2);
-        recorder.assertRanOnTheNewPipeline(async, SnsOperations.GET_TOPIC_ATTRIBUTES);
+        recorder.assertRanOnTheNewPipeline(async, SnsOperations.getTopicAttributes());
     }
 
     /**
@@ -211,7 +211,7 @@ class SnsNewPathTest {
         assertThat(error.awsErrorDetails().errorCode()).isEqualTo("NotFound");
         assertThat(error.requestId()).isEqualTo("req-5");
         assertThat(error.statusCode()).isEqualTo(404);
-        recorder.assertRanOnTheNewPipeline(async, SnsOperations.GET_TOPIC_ATTRIBUTES);
+        recorder.assertRanOnTheNewPipeline(async, SnsOperations.getTopicAttributes());
     }
 
     private static <R> R call(boolean async, Recorder recorder, URI endpoint, HttpExecuteResponse response,

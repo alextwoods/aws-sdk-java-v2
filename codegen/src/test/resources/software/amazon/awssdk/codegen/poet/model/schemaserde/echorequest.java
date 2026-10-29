@@ -39,8 +39,8 @@ public final class EchoRequest extends SharedRequest implements ToCopyableBuilde
    */
   public static final Schema SCHEMA = Schema.structureBuilder(ShapeId.fromParts("shared", "EchoInputOutput"))
     .putMember("Name", PreludeSchemas.STRING, RequiredTrait.INSTANCE)
-    .putMember("Thing", SharedSchemas.THING)
-    .putMember("Things", SharedSchemas.THING_LIST)
+    .putMember("Thing", Thing.SCHEMA)
+    .putMember("Things", Thing.THING_LIST)
     .builderSupplier(EchoRequest::newShapeBuilder)
     .shapeClass(EchoRequest.class)
     .build();

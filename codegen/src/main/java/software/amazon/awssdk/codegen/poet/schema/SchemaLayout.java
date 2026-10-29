@@ -19,9 +19,11 @@ import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.codegen.schema.SchemaCodegenException;
 
 /**
- * Where a service's schema fields live, and so how they reference the generated classes: {@link #PARTITIONS}, the
- * layout of design A.17 and the default, or {@link #SHAPE_LOCAL}, selected with the {@code aws.codegen.schemaLayout}
- * system property, which only {@link SchemaCodegen#builderFor} reads.
+ * Where a service's schema fields live, and so how they reference the generated classes. The default is
+ * {@link #SHAPE_LOCAL} (the cold-start fix); {@link #PARTITIONS}, the layout of design A.17, is the rollback, selected
+ * with the {@code aws.codegen.schemaLayout} system property, which only {@link SchemaCodegen#builderFor} reads.
+ * Types-only generation ({@link SchemaCodegen.Builder#typesOnly}) always uses {@link #PARTITIONS}, because it has no
+ * model classes to host schemas.
  */
 @SdkInternalApi
 public enum SchemaLayout {
@@ -50,7 +52,7 @@ public enum SchemaLayout {
     }
 
     /**
-     * @return the layout named by {@link #PROPERTY} (trimmed, case-insensitive), or {@link #PARTITIONS} when it is
+     * @return the layout named by {@link #PROPERTY} (trimmed, case-insensitive), or {@link #SHAPE_LOCAL} when it is
      *     absent or empty
      * @throws SchemaCodegenException if the property names no layout
      */
@@ -58,7 +60,7 @@ public enum SchemaLayout {
         // CHECKSTYLE:OFF - a codegen-time rollback switch read once by SchemaCodegen.builderFor, not an SDK setting.
         String value = System.getProperty(PROPERTY);
         // CHECKSTYLE:ON
-        return CodegenOptions.parse(PROPERTY, value, values(), PARTITIONS, SchemaLayout::propertyValue);
+        return CodegenOptions.parse(PROPERTY, value, values(), SHAPE_LOCAL, SchemaLayout::propertyValue);
     }
 
     /**

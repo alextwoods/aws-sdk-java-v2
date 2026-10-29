@@ -226,7 +226,7 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
 
             CompletableFuture<GetThingResponse> executeFuture = clientHandler
                     .execute(new ClientExecutionParams<GetThingRequest, GetThingResponse>()
-                            .withOperation(DemoOperations.GET_THING).withProtocolMetadata(protocolMetadata)
+                            .withOperation(DemoOperations.getThing()).withProtocolMetadata(protocolMetadata)
                             .hostPrefixExpression(resolvedHostExpression).withRequestConfiguration(clientConfiguration)
                             .withInput(getThingRequest).withMetricCollector(apiCallMetricCollector)
                             .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
@@ -276,7 +276,7 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
 
             CompletableFuture<ListThingsResponse> executeFuture = clientHandler
                     .execute(new ClientExecutionParams<ListThingsRequest, ListThingsResponse>()
-                            .withOperation(DemoOperations.LIST_THINGS).withProtocolMetadata(protocolMetadata)
+                            .withOperation(DemoOperations.listThings()).withProtocolMetadata(protocolMetadata)
                             .withRequestConfiguration(clientConfiguration).withInput(listThingsRequest)
                             .withMetricCollector(apiCallMetricCollector)
                             .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
@@ -326,7 +326,7 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
 
             CompletableFuture<PutThingResponse> executeFuture = clientHandler
                     .execute(new ClientExecutionParams<PutThingRequest, PutThingResponse>()
-                            .withOperation(DemoOperations.PUT_THING)
+                            .withOperation(DemoOperations.putThing())
                             .withProtocolMetadata(protocolMetadata)
                             .withRequestConfiguration(clientConfiguration)
                             .withInput(putThingRequest)

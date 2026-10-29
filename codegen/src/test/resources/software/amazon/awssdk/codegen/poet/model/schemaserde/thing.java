@@ -34,7 +34,7 @@ public final class Thing implements SdkPojo, Serializable, ToCopyableBuilder<Thi
   /**
    * The schema of this shape.
    */
-  public static final Schema SCHEMA = DemoSchemas.THING;
+  public static final Schema SCHEMA = DemoSchemaHolders.Scc0.THING;
 
   private static final Schema M_NAME = SCHEMA.member("Name");
 

@@ -163,7 +163,7 @@ final class DemoSharedSerde {
   static final class ThingListSerde implements BiConsumer<List<Thing>, ShapeSerializer>, ShapeDeserializer.ListMemberConsumer<List<Thing>> {
     static final ThingListSerde INSTANCE = new ThingListSerde();
 
-    static final Schema MEMBER = DemoSchemas.THING_LIST.listMember();
+    static final Schema MEMBER = DemoSchemaHolders.Scc0.THING_LIST.listMember();
 
     private ThingListSerde() {
     }

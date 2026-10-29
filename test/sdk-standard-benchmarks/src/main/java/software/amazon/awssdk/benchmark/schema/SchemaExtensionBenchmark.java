@@ -44,7 +44,7 @@ import software.amazon.awssdk.services.schemabenchjson10.model.SchemaBenchJson10
 @Fork(2)
 public class SchemaExtensionBenchmark {
     private final Schema schema = Item.SCHEMA;
-    private final ApiOperation<?, ?> operation = SchemaBenchJson10Operations.PUT_PAYLOAD;
+    private final ApiOperation<?, ?> operation = SchemaBenchJson10Operations.putPayload();
 
     /**
      * Computes and caches the extensions, so the benchmarks measure only the cached lookup.

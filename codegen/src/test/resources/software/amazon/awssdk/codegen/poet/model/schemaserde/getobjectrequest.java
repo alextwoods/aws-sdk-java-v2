@@ -13,13 +13,18 @@ import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
 import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.SdkPojo;
 import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
+import software.amazon.awssdk.schema.PreludeSchemas;
 import software.amazon.awssdk.schema.Schema;
 import software.amazon.awssdk.schema.SchemaUtils;
 import software.amazon.awssdk.schema.SerializableStruct;
 import software.amazon.awssdk.schema.ShapeBuilder;
+import software.amazon.awssdk.schema.ShapeId;
 import software.amazon.awssdk.schema.serde.ShapeDeserializer;
 import software.amazon.awssdk.schema.serde.ShapeSerializer;
 import software.amazon.awssdk.schema.serde.ToStringSerializer;
+import software.amazon.awssdk.schema.traits.HttpLabelTrait;
+import software.amazon.awssdk.schema.traits.HttpQueryTrait;
+import software.amazon.awssdk.schema.traits.RequiredTrait;
 import software.amazon.awssdk.utils.builder.CopyableBuilder;
 import software.amazon.awssdk.utils.builder.ToCopyableBuilder;
 
@@ -31,7 +36,11 @@ public final class GetObjectRequest extends GreedyRequest implements
     /**
      * The schema of this shape.
      */
-    public static final Schema SCHEMA = GreedySchemas.GET_OBJECT_REQUEST;
+    public static final Schema SCHEMA = Schema.structureBuilder(ShapeId.fromParts("greedy", "GetObjectRequest"))
+            .putMember("Bucket", PreludeSchemas.STRING, HttpLabelTrait.INSTANCE, RequiredTrait.INSTANCE)
+            .putMember("Key", PreludeSchemas.STRING, HttpLabelTrait.INSTANCE, RequiredTrait.INSTANCE)
+            .putMember("Version", PreludeSchemas.STRING, new HttpQueryTrait("v"))
+            .builderSupplier(GetObjectRequest::newShapeBuilder).shapeClass(GetObjectRequest.class).build();
 
     private static final Schema M_BUCKET = SCHEMA.member("Bucket");
 

@@ -165,11 +165,11 @@ class OperationsShapeTest {
     }
 
     @Test
-    void constants_isTheBuilderDefault() {
+    void accessors_isTheBuilderDefault() {
         SchemaCodegen codegen = builder().build();
-        assertThat(codegen.operations().shape()).isEqualTo(OperationsShape.CONSTANTS);
+        assertThat(codegen.operations().shape()).isEqualTo(OperationsShape.ACCESSORS);
         assertThat(source(codegen, "OpsOperations"))
-            .isEqualTo(source(builder().operationsShape(OperationsShape.CONSTANTS).build(), "OpsOperations"));
+            .isEqualTo(source(builder().operationsShape(OperationsShape.ACCESSORS).build(), "OpsOperations"));
     }
 
     @Test
@@ -195,9 +195,9 @@ class OperationsShapeTest {
         String previous = System.getProperty(OperationsShape.PROPERTY);
         try {
             System.clearProperty(OperationsShape.PROPERTY);
-            assertThat(OperationsShape.configured()).isEqualTo(OperationsShape.CONSTANTS);
+            assertThat(OperationsShape.configured()).isEqualTo(OperationsShape.ACCESSORS);
             System.setProperty(OperationsShape.PROPERTY, "");
-            assertThat(OperationsShape.configured()).isEqualTo(OperationsShape.CONSTANTS);
+            assertThat(OperationsShape.configured()).isEqualTo(OperationsShape.ACCESSORS);
             System.setProperty(OperationsShape.PROPERTY, " Accessors ");
             assertThat(OperationsShape.configured()).isEqualTo(OperationsShape.ACCESSORS);
             System.setProperty(OperationsShape.PROPERTY, "constants");

@@ -15,10 +15,12 @@ import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.SdkPojo;
 import software.amazon.awssdk.core.util.SdkAutoConstructList;
 import software.amazon.awssdk.core.util.SdkAutoConstructMap;
+import software.amazon.awssdk.schema.PreludeSchemas;
 import software.amazon.awssdk.schema.Schema;
 import software.amazon.awssdk.schema.SchemaUtils;
 import software.amazon.awssdk.schema.SerializableStruct;
 import software.amazon.awssdk.schema.ShapeBuilder;
+import software.amazon.awssdk.schema.ShapeId;
 import software.amazon.awssdk.schema.serde.ShapeDeserializer;
 import software.amazon.awssdk.schema.serde.ShapeSerializer;
 import software.amazon.awssdk.schema.serde.ToStringSerializer;
@@ -32,7 +34,9 @@ public final class Choice implements SdkPojo, Serializable, ToCopyableBuilder<Ch
     /**
      * The schema of this shape.
      */
-    public static final Schema SCHEMA = DemoSchemas.CHOICE;
+    public static final Schema SCHEMA = Schema.unionBuilder(ShapeId.fromParts("demo", "Choice"))
+            .putMember("Text", PreludeSchemas.STRING).putMember("Number", PreludeSchemas.INTEGER)
+            .putMember("Nothing", Unit.SCHEMA).builderSupplier(Choice::newShapeBuilder).shapeClass(Choice.class).build();
 
     private static final Schema M_TEXT = SCHEMA.member("Text");
 

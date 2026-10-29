@@ -78,7 +78,7 @@ import software.amazon.awssdk.services.cloudwatch.model.ResourceNotFoundExceptio
  * Requirements 23.6, 30.3, 33.2, 37.2): every interceptor hook is reached from {@code SyncApiCallPipeline} or
  * {@code AsyncApiCallPipeline} and never from the legacy {@code RequestPipelineBuilder} stage graph or the legacy
  * {@code AmazonSyncHttpClient}/{@code AmazonAsyncHttpClient}, the {@code ApiOperation} the hooks see is the
- * {@link CloudWatchOperations} constant of the operation, and the request is rpcv2Cbor.
+ * one the operation's {@link CloudWatchOperations} accessor returns, and the request is rpcv2Cbor.
  */
 class CloudWatchNewPathTest {
     private static final long TIMEOUT_SECONDS = 10;
@@ -118,7 +118,7 @@ class CloudWatchNewPathTest {
         assertThat(response.dashboardName()).isEqualTo("my-dashboard");
         assertThat(response.dashboardBody()).isEqualTo("{}");
         assertThat(response.sdkHttpResponse().statusCode()).isEqualTo(200);
-        recorder.assertRanOnTheNewPipeline(mode, CloudWatchOperations.GET_DASHBOARD);
+        recorder.assertRanOnTheNewPipeline(mode, CloudWatchOperations.getDashboard());
         assertThat(recorder.hooks()).containsExactly("beforeExecution", "beforeMarshalling", "afterMarshalling",
                                                      "beforeTransmission", "afterTransmission", "beforeUnmarshalling",
                                                      "afterUnmarshalling", "afterExecution");
@@ -142,7 +142,7 @@ class CloudWatchNewPathTest {
         assertThat(error.statusCode()).isEqualTo(404);
         assertThat(error.requestId()).isEqualTo("request-404");
         assertThat(error.awsErrorDetails().errorCode()).isEqualTo("DashboardNotFoundError");
-        recorder.assertRanOnTheNewPipeline(mode, CloudWatchOperations.GET_DASHBOARD);
+        recorder.assertRanOnTheNewPipeline(mode, CloudWatchOperations.getDashboard());
         assertThat(recorder.hooks()).endsWith("beforeTransmission", "afterTransmission", "beforeUnmarshalling",
                                               "onExecutionFailure");
     }
@@ -159,7 +159,7 @@ class CloudWatchNewPathTest {
                                     c -> c.getDashboard(r -> r.dashboardName("x")));
 
         assertThat(failure).isInstanceOf(ResourceNotFoundException.class).hasMessageContaining("gone");
-        recorder.assertRanOnTheNewPipeline(mode, CloudWatchOperations.GET_DASHBOARD);
+        recorder.assertRanOnTheNewPipeline(mode, CloudWatchOperations.getDashboard());
     }
 
     @ParameterizedTest
@@ -175,7 +175,7 @@ class CloudWatchNewPathTest {
         assertThat(failure.getClass()).isEqualTo(CloudWatchException.class);
         assertThat(((CloudWatchException) failure).statusCode()).isEqualTo(400);
         assertThat(((CloudWatchException) failure).awsErrorDetails().errorCode()).isEqualTo("NoSuchErrorShape");
-        recorder.assertRanOnTheNewPipeline(mode, CloudWatchOperations.GET_DASHBOARD);
+        recorder.assertRanOnTheNewPipeline(mode, CloudWatchOperations.getDashboard());
     }
 
     @ParameterizedTest
@@ -198,7 +198,7 @@ class CloudWatchNewPathTest {
             .containsExactly("CPUUtilization", "NetworkIn");
         assertThat(pages.get(0).nextToken()).isEqualTo("page-2");
         assertThat(http.requestCount()).isEqualTo(2);
-        recorder.assertRanOnTheNewPipeline(mode, CloudWatchOperations.LIST_METRICS);
+        recorder.assertRanOnTheNewPipeline(mode, CloudWatchOperations.listMetrics());
         assertThat(recorder.sentPaths()).containsExactly(SERVICE_PATH + "ListMetrics", SERVICE_PATH + "ListMetrics");
     }
 
@@ -216,7 +216,7 @@ class CloudWatchNewPathTest {
                                               c -> c.putMetricData(request));
 
         assertThat(response.sdkHttpResponse().statusCode()).isEqualTo(200);
-        recorder.assertRanOnTheNewPipeline(mode, CloudWatchOperations.PUT_METRIC_DATA);
+        recorder.assertRanOnTheNewPipeline(mode, CloudWatchOperations.putMetricData());
         assertThat(recorder.requestCompressionSet()).isTrue();
         assertThat(recorder.sentPaths()).containsExactly(SERVICE_PATH + "PutMetricData");
     }

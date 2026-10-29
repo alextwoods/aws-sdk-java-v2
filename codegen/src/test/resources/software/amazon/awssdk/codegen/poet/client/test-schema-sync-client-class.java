@@ -190,7 +190,7 @@ final class DefaultDemoClient implements DemoClient {
             String resolvedHostExpression = "data.";
 
             return clientHandler.execute(new ClientExecutionParams<GetThingRequest, GetThingResponse>()
-                    .withOperation(DemoOperations.GET_THING).withProtocolMetadata(protocolMetadata)
+                    .withOperation(DemoOperations.getThing()).withProtocolMetadata(protocolMetadata)
                     .hostPrefixExpression(resolvedHostExpression).withRequestConfiguration(clientConfiguration)
                     .withInput(getThingRequest).withMetricCollector(apiCallMetricCollector)
                     .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions).withEndpointResolver(this::resolveEndpoint));
@@ -229,7 +229,7 @@ final class DefaultDemoClient implements DemoClient {
             apiCallMetricCollector.reportMetric(CoreMetric.OPERATION_NAME, "ListThings");
 
             return clientHandler.execute(new ClientExecutionParams<ListThingsRequest, ListThingsResponse>()
-                    .withOperation(DemoOperations.LIST_THINGS).withProtocolMetadata(protocolMetadata)
+                    .withOperation(DemoOperations.listThings()).withProtocolMetadata(protocolMetadata)
                     .withRequestConfiguration(clientConfiguration).withInput(listThingsRequest)
                     .withMetricCollector(apiCallMetricCollector).withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
                     .withEndpointResolver(this::resolveEndpoint));
@@ -268,7 +268,7 @@ final class DefaultDemoClient implements DemoClient {
             apiCallMetricCollector.reportMetric(CoreMetric.OPERATION_NAME, "PutThing");
 
             return clientHandler.execute(new ClientExecutionParams<PutThingRequest, PutThingResponse>()
-                    .withOperation(DemoOperations.PUT_THING)
+                    .withOperation(DemoOperations.putThing())
                     .withProtocolMetadata(protocolMetadata)
                     .withRequestConfiguration(clientConfiguration)
                     .withInput(putThingRequest)

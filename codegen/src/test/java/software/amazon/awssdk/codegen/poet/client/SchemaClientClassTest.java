@@ -36,7 +36,7 @@ import software.amazon.awssdk.utils.IoUtils;
 import software.amazon.smithy.model.Model;
 
 /**
- * Generated client methods of schema-enabled services call {@code withOperation(<Svc>Operations.OP)} with no
+ * Generated client methods of schema-enabled services call {@code withOperation(<Svc>Operations.op())} with no
  * marshaller, response handler or exception metadata mapping (task 3.32, Requirements 23.6, 30.3, 37.2). The fixture
  * service, {@code schema-routing.smithy}, defaults to rpcv2Cbor like CloudWatch and has routed operations (with a host
  * prefix, request compression, a required checksum, pagination) and two that stay on the legacy path (an event
@@ -122,7 +122,7 @@ class SchemaClientClassTest {
             .isEqualTo("software.amazon.awssdk.services.demo.model.DemoOperations");
         assertThat(routing.routes(model.getOperation("GetThing"))).isTrue();
         assertThat(routing.operationReference(model.getOperation("ListThings")).toString())
-            .isEqualTo("software.amazon.awssdk.services.demo.model.DemoOperations.LIST_THINGS");
+            .isEqualTo("software.amazon.awssdk.services.demo.model.DemoOperations.listThings()");
         assertThat(routing.renamesOperation(model.getOperation("GetThing"))).isFalse();
 
         assertThat(routing.legacyReason(model.getOperation("WatchThings"))).contains("event streams");
@@ -157,7 +157,7 @@ class SchemaClientClassTest {
         String async = PoetUtils.buildJavaFile(new AsyncClientClass(params(model))).toString();
 
         for (String client : new String[] {sync, async}) {
-            assertThat(client).contains(".withOperation(DemoOperations.GET_THING)")
+            assertThat(client).contains(".withOperation(DemoOperations.getThing())")
                               .doesNotContain("protocolFactory", "createErrorResponseHandler", "Marshaller",
                                               "HttpResponseHandler", "ExceptionMetadata", "JsonOperationMetadata");
         }
@@ -210,7 +210,8 @@ class SchemaClientClassTest {
         String async = PoetUtils.buildJavaFile(new AsyncClientClass(params(model))).toString();
 
         for (String client : new String[] {sync, async}) {
-            assertThat(client).contains(".withOperation(StreamsOperations.PUT_BLOB)", ".withOperation(StreamsOperations.GET_BLOB)")
+            assertThat(client).contains(".withOperation(StreamsOperations.putBlob())",
+                                        ".withOperation(StreamsOperations.getBlob())")
                               .doesNotContain("StreamingRequestMarshaller", "Marshaller(", "protocolFactory");
         }
         assertThat(sync).contains(".withRequestBody(requestBody)", ".withResponseTransformer(responseTransformer), "

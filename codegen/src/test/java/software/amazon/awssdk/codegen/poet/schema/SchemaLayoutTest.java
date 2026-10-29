@@ -333,9 +333,9 @@ class SchemaLayoutTest {
     @Test
     void configured_readsTheSystemProperties() {
         withProperty(SchemaLayout.PROPERTY, null, () -> assertThat(SchemaLayout.configured())
-            .isEqualTo(SchemaLayout.PARTITIONS));
+            .isEqualTo(SchemaLayout.SHAPE_LOCAL));
         withProperty(SchemaLayout.PROPERTY, " ", () -> assertThat(SchemaLayout.configured())
-            .isEqualTo(SchemaLayout.PARTITIONS));
+            .isEqualTo(SchemaLayout.SHAPE_LOCAL));
         withProperty(SchemaLayout.PROPERTY, " SHAPELOCAL ", () -> assertThat(SchemaLayout.configured())
             .isEqualTo(SchemaLayout.SHAPE_LOCAL));
         withProperty(SchemaLayout.PROPERTY, "partitions", () -> assertThat(SchemaLayout.configured())
@@ -393,10 +393,14 @@ class SchemaLayoutTest {
         }
     }
 
-    // Default output
+    // Default and rollback output
 
+    /**
+     * The rollback ({@code partitions} and {@code constants}) still generates the operations class of design A.18,
+     * {@code OpsOperationsConstants.java}, which is the default output before the cold-start fix.
+     */
     @Test
-    void explicitDefaults_generateTheGoldenOperationsClass() {
+    void rollback_generatesTheGoldenConstantsOperationsClass() {
         Model smithy = Model.assembler()
                             .discoverModels(Model.class.getClassLoader())
                             .addUnparsedModel("operations.smithy", resource("operations.smithy"))
@@ -421,18 +425,40 @@ class SchemaLayoutTest {
                                       .filter(s -> s.className().equals(codegen.operations().className()))
                                       .findFirst()
                                       .orElseThrow(AssertionError::new);
-        MatcherAssert.assertThat(operations, generatesTo("OpsOperations.java"));
+        MatcherAssert.assertThat(operations, generatesTo("OpsOperationsConstants.java"));
     }
 
     @Test
-    void explicitDefaults_generateExactlyTheUnconfiguredOutput() {
+    void unconfigured_generatesExactlyTheShapeLocalLayoutAndAccessors() {
         SchemaCodegen unconfigured = SchemaCodegen.builderFor(model, INITIALIZERS).build();
         SchemaCodegen explicit = SchemaCodegen.builderFor(model, INITIALIZERS)
-                                              .schemaLayout(SchemaLayout.PARTITIONS)
-                                              .operationsShape(OperationsShape.CONSTANTS)
+                                              .schemaLayout(SchemaLayout.SHAPE_LOCAL)
+                                              .operationsShape(OperationsShape.ACCESSORS)
                                               .build();
-        assertThat(sources(explicit)).isEqualTo(sources(unconfigured));
-        assertThat(sources(explicit)).doesNotContain("Shapes(").doesNotContain("ShapeClassSupplier");
+        assertThat(sources(unconfigured)).isEqualTo(sources(explicit))
+                                         .contains("LayoutSchemaHolders")
+                                         .contains("ShapeClassSupplier")
+                                         .contains("public static ApiOperation<GetTreeRequest, GetTreeResponse> "
+                                                   + "getTree()");
+    }
+
+    @Test
+    void rollbackProperties_generateThePartitionsLayoutAndConstants() {
+        Runnable check = () -> {
+            SchemaCodegen rollback = SchemaCodegen.builderFor(model, INITIALIZERS).build();
+            SchemaCodegen explicit = SchemaCodegen.builderFor(model, INITIALIZERS)
+                                                  .schemaLayout(SchemaLayout.PARTITIONS)
+                                                  .operationsShape(OperationsShape.CONSTANTS)
+                                                  .build();
+            assertThat(sources(rollback)).isEqualTo(sources(explicit))
+                                         .doesNotContain("SchemaHolders")
+                                         .doesNotContain("Shapes(")
+                                         .doesNotContain("ShapeClassSupplier")
+                                         .contains("public static final ApiOperation<GetTreeRequest, GetTreeResponse> "
+                                                   + "GET_TREE");
+        };
+        withProperty(SchemaLayout.PROPERTY, "partitions",
+                     () -> withProperty(OperationsShape.PROPERTY, "constants", check));
     }
 
     // Helpers

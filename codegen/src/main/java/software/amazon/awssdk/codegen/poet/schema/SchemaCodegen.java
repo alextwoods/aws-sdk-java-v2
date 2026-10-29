@@ -49,12 +49,16 @@ import software.amazon.smithy.model.shapes.ShapeId;
  * The Schema_Generator (design A.17): generates a service's schema classes from its Smithy model.
  *
  * <ul>
- *     <li>{@code <Svc>Schemas}, {@code <Svc>Schemas1}, … in the model package ({@link SchemasGenerator})</li>
+ *     <li>{@code <Svc>Schemas}, {@code <Svc>Schemas1}, … in the model package ({@link SchemasGenerator}); under the
+ *     default {@link SchemaLayout#SHAPE_LOCAL} layout these hold only the leaf schemas, the model classes hold their
+ *     own {@code SCHEMA} and the containers anchored on them, and {@code <Svc>SchemaHolders} the rest
+ *     ({@link SchemaOwners})</li>
  *     <li>{@code <Svc>SchemaIndex} in the model package, and its {@code META-INF/services} entry
  *     ({@link SchemaIndexGenerator})</li>
  *     <li>{@code <Svc>ServiceSchemas} in the client's {@code internal} package ({@link ServiceSchemasGenerator})</li>
- *     <li>{@code <Svc>Operations}, with every operation's {@code ApiOperation} and the Error_Registry, in the model
- *     package ({@link OperationsClassSpec}, design A.18)</li>
+ *     <li>{@code <Svc>Operations}, with every operation's {@code ApiOperation} (by default a lazy accessor per
+ *     operation, {@link OperationsShape}) and the Error_Registry, in the model package ({@link OperationsClassSpec},
+ *     design A.18)</li>
  *     <li>{@code <Svc>TypeRegistry}, the Primary_Type_Registry, in the model package ({@link TypeRegistrySpec})</li>
  * </ul>
  *
@@ -65,7 +69,7 @@ import software.amazon.smithy.model.shapes.ShapeId;
  * {@code <Svc>SharedSerde} ({@link SharedSerdeSpec}); the model class generators read {@link #serde()}.
  *
  * <p>In types-only mode ({@link Builder#typesOnly}) only the partition classes and the schema index are generated, for
- * the closure of the service plus {@link Builder#rootShapes};
+ * the closure of the service plus {@link Builder#rootShapes}, in the {@link SchemaLayout#PARTITIONS} layout;
  * {@link software.amazon.awssdk.codegen.pipeline.TypesOnlySchemaCodegen} writes them.
  */
 @SdkInternalApi
@@ -97,15 +101,14 @@ public final class SchemaCodegen {
         if (typesOnly) {
             checkTypesOnlyInputs(builder);
         }
-        checkLayoutOptions(builder);
+        SchemaLayout layout = layout(builder);
         SchemaTraits traits = new SchemaTraits(policy, initializers, TraitRenderContext.defaultContext());
         this.serde = builder.intermediateModel == null
                      ? SchemaSerdeModel.none()
                      : SchemaSerdeModel.create(builder.intermediateModel, modelPackage, serviceName);
 
         this.schemas = new SchemasGenerator(model, service, builder.rootShapes, traits, modelPackage, serviceName,
-                                            builder.reservedNames, builder.partitionBudget, serde,
-                                            builder.schemaLayout);
+                                            builder.reservedNames, builder.partitionBudget, serde, layout);
         if (serde.isEnabled()) {
             serde.attach(schemas);
         }
@@ -327,16 +330,21 @@ public final class SchemaCodegen {
     }
 
     /**
-     * Rejects a types-only generator with a layout other than {@link SchemaLayout#PARTITIONS}: it has no model classes
-     * to host schemas.
+     * The builder's layout, or when unset {@link SchemaLayout#PARTITIONS} in types-only mode and
+     * {@link SchemaLayout#SHAPE_LOCAL} otherwise. A types-only generator takes only {@link SchemaLayout#PARTITIONS}: it
+     * has no model classes to host schemas.
      */
-    private static void checkLayoutOptions(Builder builder) {
+    private static SchemaLayout layout(Builder builder) {
+        if (builder.schemaLayout == null) {
+            return builder.typesOnly ? SchemaLayout.PARTITIONS : SchemaLayout.SHAPE_LOCAL;
+        }
         if (builder.typesOnly && builder.schemaLayout != SchemaLayout.PARTITIONS) {
             throw new SchemaCodegenException("A types-only SchemaCodegen generates no model classes to host schemas, "
                                              + "so it takes only " + SchemaLayout.PROPERTY + "="
                                              + SchemaLayout.PARTITIONS.propertyValue() + "; got "
                                              + SchemaLayout.PROPERTY + "=" + builder.schemaLayout.propertyValue());
         }
+        return builder.schemaLayout;
     }
 
     /**
@@ -378,14 +386,15 @@ public final class SchemaCodegen {
         private Set<ShapeId> serviceShapes = Collections.emptySet();
         private Set<ShapeId> rootShapes = Collections.emptySet();
         private boolean typesOnly;
-        private OperationsShape operationsShape = OperationsShape.CONSTANTS;
-        private SchemaLayout schemaLayout = SchemaLayout.PARTITIONS;
+        private OperationsShape operationsShape = OperationsShape.ACCESSORS;
+        private SchemaLayout schemaLayout;
 
         private Builder() {
         }
 
         /**
-         * @param schemaLayout where the schema fields live; the default is {@link SchemaLayout#PARTITIONS}
+         * @param schemaLayout where the schema fields live; when unset, {@link SchemaLayout#SHAPE_LOCAL}, or
+         *     {@link SchemaLayout#PARTITIONS} in {@linkplain #typesOnly types-only} mode, which takes no other layout
          */
         public Builder schemaLayout(SchemaLayout schemaLayout) {
             this.schemaLayout = Objects.requireNonNull(schemaLayout, "schemaLayout");
@@ -394,7 +403,7 @@ public final class SchemaCodegen {
 
         /**
          * @param operationsShape how {@code <Svc>Operations} holds the operations; the default is
-         *     {@link OperationsShape#CONSTANTS}
+         *     {@link OperationsShape#ACCESSORS}
          */
         public Builder operationsShape(OperationsShape operationsShape) {
             this.operationsShape = Objects.requireNonNull(operationsShape, "operationsShape");
