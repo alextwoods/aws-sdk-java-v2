@@ -38,6 +38,7 @@ Each item has an ID (`FU-n`), a status (`Open`, `Needs decision`, `Needs benchma
 - **Next step:** Decide which opportunities to apply on the branch (FU-1 is row 1; rows 3 and 6 are next largest) and re-run `test/size-report`. The design doc's size goal wording should match whatever is decided.
 - **Update (`perf/size-levers`):** row 3 (`InnerDeserializer` folded into `BuilderImpl`) is applied: −1,016,109 B compressed on the 7 services (−8.1% to −10.1% each; previous committed `size-report.md` vs the regenerated one); `size-report.md` is regenerated with row 3 as *Applied*. Requirement 36.3 still fails for every service (+3.6% Secrets Manager to +7.5% SQS vs Baseline_Build). Row 1 is still an opportunity (FU-1). Steady-state cost measured on the metal host, with `StructMemberConsumer` listed first in the builder's `implements` clause: `SchemaUnmarshallBenchmark` +2.0% (LARGE) and +3.5% (SMALL) geomean, per-case `serde/*Unmarshall*` +1.3% geomean (`porting-deviations.md` "Size lever 1"). The user accepted this cost as a known trade-off (2026-10-28); FU-33 tracks recovering it.
 - **Update (size levers round 2):** row 1 (FU-1) is measured, not applied: the report shows it as *Not applied* and leaves it out of the sums. With the remaining open rows, "JAR change with all opportunities" is −263,253 to −254,377 B for DynamoDB down to −14,067 to −12,707 B for Account, and every service still meets Requirement 36.3 at both estimates.
+- **Update (`perf/adopt-hl-d`):** the shape-local layout with lazy operation accessors (HL-D) is the default and grows every service again: +17,283 B (Account, +3.41%) to +112,452 B (Route 53, +4.98%) compressed against the previous report, +419,392 B (+4.00%) on the 7 services (`.agents/tasks/adopt-hl-d/evidence/size.md`). The user chose the cold-start gain over the size (FU-27). `size-report.md` is regenerated, and now counts `<Prefix>SchemaHolders` as Schemas and each model class's own schema with the class.
 
 ### FU-3 Performance goal vs. the gate the branch measures
 - **Status:** Needs decision
@@ -195,6 +196,7 @@ Found in session `final-e2e-20261027-162106` on the m6g.metal host (feature buil
 - **Context:** `ClientColdStartBenchmark` (10 JVMs per arm): first GetItem 409.6 ms (`v2-sync`) and 418.4 ms (`v2-async`) against stock's 259.7 and 257.3 ms (+58%, +63%), and racecar's 170 ms. `build()` is 5–7% faster than stock. The feature build at `c52372cac12` is the same (423 ms), so the racecar and port rounds did not cause it. The smoke startup profiles show `DynamoDbSchemas.<clinit>` and `DynamoDbOperations.<clinit>` allocating about 13 MB and 4.7 MB once per JVM. Requirement 34.7 has no threshold, so `perf-report.md` does not flag it.
 - **Evidence:** `e2e-metal-report.md` section 5; `perf-report.md` "Client construction and first call".
 - **Next step:** Profile the first call (CPU and allocation, startup bucket) and see how much of the schema initialization can be made lazy per operation or shared; this is related to OD-8 (eager vs lazy operation schemas).
+- **Update (`perf/adopt-hl-d`):** Addressed by `perf/adopt-hl-d` (HL-D): each class builds only its own schema closure and each operation is built on first use. Laptop class counts in `.agents/tasks/adopt-hl-d/evidence/classload.md` (first DynamoDB request 1,655 → 807 classes, first CloudWatch request 1,295 → 781); metal re-measure pending. The EC2 investigation measured `first_response` 1,834.0 → 816.7 ms thread CPU on JDK 21 (`.agents/tasks/ec2-cold-start/report.md` section 1). Remaining first-request work: FU-34 to FU-37.
 
 ### FU-28 batch-get allocates about 157 KB/op more than racecar
 - **Status:** Open (not profiled)
@@ -259,12 +261,34 @@ Found in session `final-e2e-20261027-162106` on the m6g.metal host (feature buil
 - **Evidence:** async-profiler cpu on the metal host, `SchemaUnmarshallBenchmark` LARGE, one fork per arm, each sample share scaled by the run's score. `itable stub` time at the `readStruct` `accept` site, base / lever 1 with the interface last / with it first: CBOR 34.6 / 55.3 / 50.6 µs, JSON 1.1 43.2 / 55.8 / 52.6 µs. The reorder removed about a fifth of the extra stub time. The rest of the cost is less inlining in the moved `accept` methods (JSON 1.1 builder `accept` self time 22.5 → 31.9 µs). Record: `.agents/tasks/size-levers/report.md` section 3.4, raw profiles under `metal/schema3-20261028-180023/profile/`.
 - **Next step:** let builders of plain structures (not requests, responses or exceptions, which already have a superclass) extend an internal `@SdkProtectedApi` base class in `schema` that implements `StructMemberConsumer`, so the interface comes before `Builder`'s superinterfaces. A scratch build exists (`exp/size-levers-l1-super`, `ada547c689f`, never merged; laptop-only measurement, inconclusive). Gate it on japicmp, the equivalence and protocol tests, then a metal A/B of `SchemaUnmarshallBenchmark` and the `serde/*Unmarshall*` classes with a profile, and keep it only if the stub time at the `accept` site falls toward the base. Request and response builders keep the cost; measure how much of `SchemaUnmarshallBenchmark` they account for before going further.
 
+## Cold-start fix (from `perf/adopt-hl-d`)
+The default is HL-D: shape-local schemas with lazily resolved enum classes and lazy operation accessors (`.agents/tasks/ec2-cold-start/report.md` sections 1, 8 and 10; `porting-deviations.md` "Shape-local schemas and lazy operation accessors"). These are the investigation's follow-ups. FU-34 was the next free number on `perf/adopt-hl-d`; the merge with `size-levers-round2` may need to renumber them.
+### FU-34 Lazy member targets (C3)
+- **Status:** Open (trigger fired)
+- **Context:** Under HL, initializing a request class builds its whole schema closure. The investigation's trigger for lazy member targets was a request class whose closure costs more than 3% of HL-D's `first_response` (24.5 ms on EC2); EC2's `RunInstancesRequest` costs 35.6 ms under HL (pre-rebase host probe). C3 would make each member's target a deferred supplier, resolved and cached on the first `memberTarget()`. Its cost is in the design: `MemberSchemaBuilder` needs the target's type and traits when the member is built, so codegen would copy the target's traits into each of about 15,000 members (duplicate trait objects, no member/target trait identity), and `memberTarget()`, which `assertMemberTargetIs` calls for every nested member read, gains a third receiver class and a branch.
+- **Evidence:** `.agents/tasks/ec2-cold-start/report.md` sections 1 and 5 (C3 trigger), `measurements/fix/summary/probe-ec2.md`; `.agents/tasks/ec2-cold-start/design.md` row C3.
+- **Next step:** prototype C3 on top of HL-D for EC2 only, measure `RunInstancesRequest` init and `first_response` on the metal host, and the steady-state cost of the extra `memberTarget()` receiver in the serde JMH; keep it only if the closure cost falls clearly and steady state stays within noise.
+### FU-35 Smaller leaf partitions (A9)
+- **Status:** Open
+- **Context:** Under HL the leaf partition `Ec2Schemas` is still built whole on first use: 53.7 ms on JDK 21 with `--preinit`, a figure that includes the schema runtime's first use (84 to 92 classes). At 20 fields per leaf partition, EC2's first request would build 200 leaf fields instead of the 876 that HL-A's first leaf partition builds (`holder_sim.py --hl`). HL-D's `op1_request` is still 18.8 ms above BASE on JDK 21.
+- **Evidence:** `.agents/tasks/ec2-cold-start/report.md` sections 1 and 5 (A9), `measurements/fix/summary/probe-leaf.md`, `measurements/fix/summary/partition-sim.md`.
+- **Next step:** add a leaf-partition field cap to `SchemaFieldOrder` (as a budget in fields, next to the bytecode budget), regenerate EC2 at 20 and 50 fields, and measure `op1_request`, `first_response` and the JAR on the metal host.
+### FU-36 Profile enum initialization (A5)
+- **Status:** Open
+- **Context:** Under the H layout (enum classes owning their schemas, not kept), the first EC2 response initialized 29 enum classes, and at the investigation's laptop unit costs they explain only about 6 ms of H's 61 ms `op1_call` gap, so one enum initialization costs about 2 ms on the laptop, more than the units suggest. HL resolves an enum class on the first `shapeClass()` call, so the same cost can still land on a first request that reads enum values.
+- **Evidence:** `.agents/tasks/ec2-cold-start/report.md` section 5 (A5), `measurements/fix/classload/checks.md`.
+- **Next step:** profile H-A's `op1_call`, or HL-D's first `shapeClass()` resolutions on an enum-heavy EC2 response, and decide whether enum class initialization needs its own fix.
+### FU-37 JDK 8 and 11 runs (A12)
+- **Status:** Needs benchmark
+- **Context:** The cold-start arms were measured on JDK 21 and 25 only. Lambda linkage is slower on JDK 8 and 11, which should favor HL-D further (fewer lambda proxies on the first request), but it is not measured.
+- **Evidence:** `.agents/tasks/ec2-cold-start/report.md` section 11 (A12).
+- **Next step:** run the EC2 `first_response` comparison of P-A, HL-D and BASE on JDK 8 and 11 on the metal host.
 ## Still open from the spec (`design.md` §D.15)
 
 Not re-checked against the branch; listed so they aren't lost.
 
 - **OD-6** Runtime bytecode codegen (`RuntimeCodegenMode`): deferred until phase 5 benchmarks.
-- **OD-8** Eager vs. lazy operation schemas in `<Svc>Operations`: lazy today; switch to eager if `ClientColdStartBenchmark` shows no difference.
+- **OD-8** Eager vs. lazy operation schemas in `<Svc>Operations`: **Closed (`perf/adopt-hl-d`).** Operations are built on first use by lazy accessors (design D) with eager input and output schemas, because the request class is already initialized when the accessor runs (`.agents/tasks/ec2-operation-shape/report.md` section 9). The lazy suppliers remain only in the `constants` rollback (`-Daws.codegen.operationsShape=constants`).
 - **OD-17** `AsyncClientTransport` shape: revisit when a non-HTTP async transport is needed.
 - **OD-18** Primary type registry contents (usually empty for AWS models).
 - **OD-19** Gap-report items with no standard trait (`wrapper`, `deprecatedName`, ...): resolve fleet-wide later.

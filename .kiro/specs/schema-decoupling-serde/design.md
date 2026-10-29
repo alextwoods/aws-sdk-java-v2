@@ -547,7 +547,8 @@ Generated code uses classic `switch` statements on `memberIndex()` (Java 8). Mem
 public final class GetQueueUrlRequest extends SqsRequest
         implements SerializableStruct, ToCopyableBuilder<GetQueueUrlRequest.Builder, GetQueueUrlRequest> {
 
-    public static final Schema SCHEMA = SqsSchemas.GET_QUEUE_URL_REQUEST;          // Requirement 6.3
+    public static final Schema SCHEMA = Schema.structureBuilder(/* ... A.17 */).build();  // Requirement 6.3
+    // (changed by adopt-hl-d: was SqsSchemas.GET_QUEUE_URL_REQUEST, which the partitions rollback layout keeps)
     private static final Schema M_QUEUE_NAME = SCHEMA.member("QueueName");
     private static final Schema M_QUEUE_OWNER_AWS_ACCOUNT_ID = SCHEMA.member("QueueOwnerAWSAccountId");
 
@@ -1249,16 +1250,45 @@ The generators are ports of smithy-java's `SchemaFieldOrder`, `SchemasGenerator`
   Prelude targets reference `PreludeSchemas`. Each non-prelude shape gets one Root_Schema.
 - **Ordering and partitioning (Requirement 10.7).**
   - Shapes are ordered by `TopologicalIndex`: non-recursive shapes in dependency order, then recursive shapes.
-  - Fields are emitted into `<Svc>Schemas`, `<Svc>Schemas1`, … (package-private, in the model package). A greedy split keeps each class's static initializer under a 48 KB bytecode budget, measured from the emitted size estimate. smithy-java's 50,000-character threshold is replaced by a bytecode estimate, because JavaPoet output differs from smithy-java's.
-  - A partition references only earlier partitions, and a recursive strongly connected component is never split. Any partition can therefore be the first one initialized without deadlock, and every Schema reachable from it is non-null.
+  - Each field gets one owner class: a structure's or union's model class (as its `SCHEMA`), `<Svc>SchemaHolders.Scc<n>` for a recursive strongly connected component, `<Svc>SchemaHolders.H<n>` for a structure without a class, the anchor's owner for a list or map, and otherwise a leaf partition `<Svc>Schemas`, `<Svc>Schemas1`, … (package-private, in the model package). A greedy split keeps each leaf partition's static initializer under a 48 KB bytecode budget, measured from the emitted size estimate; an owner that would exceed it moves the field to its own `H<n>`. smithy-java's 50,000-character threshold is replaced by a bytecode estimate, because JavaPoet output differs from smithy-java's. *(Changed by adopt-hl-d: was "Fields are emitted into `<Svc>Schemas`, `<Svc>Schemas1`, …" with every field in a partition; that is now the `partitions` rollback layout.)*
+  - Codegen checks that the owner graph is acyclic and that leaf fields reference only leaf fields, and a recursive strongly connected component is never split. Any owner can therefore be the first one initialized without deadlock, and every Schema reachable from it is non-null. *(Changed by adopt-hl-d: was "A partition references only earlier partitions"; that still holds for the `partitions` rollback.)*
 - **Recursion (Requirement 10.5).** A `SchemaBuilder X_BUILDER` is emitted only for shapes in a recursive strongly connected component. A `putMember(name, X_BUILDER)` is emitted only for an edge that closes a cycle back to a shape already on the construction path. The `static { ... }` completion block and `X = X_BUILDER.build().resolve()` follow smithy-java's pattern.
 - **Member traits (Requirement 10.4).** Member traits and target traits are emitted separately. Merging happens at runtime in `MemberSchema`.
 - **Original IDs (Requirement 10.6).** ShapeIds come from `OriginalShapeIdTrait` when it is present. That keeps wire names for synthesized `XxxRequest`/`XxxResponse` shapes correct, for example the XML root element name.
 - **Determinism (Requirement 10.9).** Iteration uses model declaration order and sorted ShapeIds only, never hash order.
-- **Schema index (Requirements 10.3, 10.10).** `<Svc>SchemaIndex extends SchemaIndex` holds a `HashMap<ShapeId, Schema>` filled by per-partition `_initN()` methods. `getSchema(id)` returns `null` for unknown IDs; the port deviates from smithy-java's combined index, which throws. The index is registered in `META-INF/services/software.amazon.awssdk.schema.SchemaIndex`.
-- **Operation and service schemas (Requirement 10.2).** These are generated in `<Svc>ServiceSchemas` (`@SdkInternalApi`, public, in `.internal`): one `Schema.createOperation(...)` per operation and `SERVICE = Schema.createService(...)` with the protocol, auth and `awsQueryCompatible` traits.
+- **Schema index (Requirements 10.3, 10.10).** `<Svc>SchemaIndex extends SchemaIndex` holds a `HashMap<ShapeId, Schema>` filled by `_initN()` methods of 1,000 fields each, which read every owner's fields *(changed by adopt-hl-d: was one `_initN()` per partition, which the `partitions` rollback keeps)*. `getSchema(id)` returns `null` for unknown IDs; the port deviates from smithy-java's combined index, which throws. The index is registered in `META-INF/services/software.amazon.awssdk.schema.SchemaIndex`.
+- **Operation and service schemas (Requirement 10.2).** `SERVICE = Schema.createService(...)`, with the protocol, auth and `awsQueryCompatible` traits, is generated in `<Svc>ServiceSchemas` (`@SdkInternalApi`, public, in `.internal`). Each operation's `Schema.createOperation(...)` is created by its `<Svc>Operations` accessor (A.18). *(Changed by adopt-hl-d: `<Svc>ServiceSchemas` also held one `Schema.createOperation(...)` per operation; the `constants` rollback keeps that.)*
 
-Generated example (SQS, abbreviated):
+Generated example (SQS, abbreviated), shape-local layout: the model class builds its own schema, and the leaf partition
+holds the rest, with the enum class supplied on first use *(added by adopt-hl-d)*:
+
+```java
+public final class GetQueueUrlRequest extends SqsRequest implements /* ... */ SerializableStruct {
+    public static final Schema SCHEMA = Schema.structureBuilder(ShapeId.fromParts("com.amazonaws.sqs", "GetQueueUrlRequest"))
+            .putMember("QueueName", PreludeSchemas.STRING, RequiredTrait.INSTANCE)
+            .putMember("QueueOwnerAWSAccountId", PreludeSchemas.STRING)
+            .builderSupplier(GetQueueUrlRequest::newShapeBuilder)
+            .shapeClass(GetQueueUrlRequest.class)
+            .build();
+    // ... member constants, fields and methods
+}
+
+final class SqsSchemas {
+    private static final String NS = "com.amazonaws.sqs";
+
+    static final Schema QUEUE_ATTRIBUTE_NAME = Schema.createEnumWithClassSupplier(
+            ShapeId.fromParts(NS, "QueueAttributeName"), setOf("All", "Policy", "VisibilityTimeout" /* ... */),
+            new Shapes(0));                                     // Shapes.shapeClass() returns QueueAttributeName.class
+
+    static final Schema ATTRIBUTE_NAME_LIST = Schema.listBuilder(ShapeId.fromParts(NS, "AttributeNameList"))
+            .putMember("member", QUEUE_ATTRIBUTE_NAME, new XmlNameTrait("AttributeName"))
+            .build();
+    // ... static final class Shapes implements Supplier<ShapeBuilder<?>>, ShapeClassSupplier
+}
+```
+
+The `partitions` rollback layout (`-Daws.codegen.schemaLayout=partitions`) keeps every field in the partitions
+*(changed by adopt-hl-d: this was the only form)*:
 
 ```java
 final class SqsSchemas {
@@ -1322,14 +1352,15 @@ public interface ApiService { Schema schema(); default String name(); }
 public final class SimpleApiOperation<I extends SerializableStruct, O extends SerializableStruct>
         implements ApiOperation<I, O> {                    // SDK addition: data-driven, one shared class
     public static <I extends SerializableStruct, O extends SerializableStruct> Builder<I, O> builder();
-    // Builder: schema(Schema), inputSchema(Supplier<Schema>), outputSchema(Supplier<Schema>), errorIds(ShapeId...),
+    // Builder: schema(Schema), inputSchema(Supplier<Schema>), outputSchema(Supplier<Schema>),
+    //          inputSchema(Schema), outputSchema(Schema) (added by adopt-hl-d, for the accessors), errorIds(ShapeId...),
     //          errorRegistry(TypeRegistry), effectiveAuthSchemes(ShapeId...), service(ApiService), build()
     // inputBuilder()/outputBuilder() delegate to inputSchema().shapeBuilder()/outputSchema().shapeBuilder()
     // errorSchemas() resolves errorIds through the registry's schema suppliers, once
 }
 ```
 
-**Deviation:** smithy-java generates one class per operation. The SDK generates one `<Svc>Operations` class whose static fields are `SimpleApiOperation` instances. That saves about one class per operation (D.5). The default member lookups are cached in `OperationMembersExtension` instead of looping on every call.
+**Deviation:** smithy-java generates one class per operation. The SDK generates one `<Svc>Operations` class whose static accessor methods build and cache `SimpleApiOperation` instances *(changed by adopt-hl-d: was "whose static fields are `SimpleApiOperation` instances", now the `constants` rollback)*. That saves about one class per operation (D.5). The default member lookups are cached in `OperationMembersExtension` instead of looping on every call.
 
 #### Generated `<Svc>Operations` (shared by sync and async clients)
 
@@ -1346,22 +1377,40 @@ public final class SqsOperations {
             // ... one entry per error shape in the service closure
             .build();
 
-    public static final ApiOperation<GetQueueUrlRequest, GetQueueUrlResponse> GET_QUEUE_URL =
-            SimpleApiOperation.<GetQueueUrlRequest, GetQueueUrlResponse>builder()
-                    .schema(SqsServiceSchemas.GET_QUEUE_URL)
-                    .inputSchema(() -> GetQueueUrlRequest.SCHEMA)        // lazy: POJO classes initialize on first call
-                    .outputSchema(() -> GetQueueUrlResponse.SCHEMA)
-                    .errorIds(QUEUE_DOES_NOT_EXIST /* , ... declared errors; schemas resolved via ERROR_REGISTRY */)
-                    .errorRegistry(ERROR_REGISTRY)
-                    .effectiveAuthSchemes(SIGV4)
-                    .service(SERVICE)
-                    .build();
-    // ... one field per operation
+    private static volatile ApiOperation<GetQueueUrlRequest, GetQueueUrlResponse> GET_QUEUE_URL;
+
+    public static ApiOperation<GetQueueUrlRequest, GetQueueUrlResponse> getQueueUrl() {   // built on first use
+        ApiOperation<GetQueueUrlRequest, GetQueueUrlResponse> op = GET_QUEUE_URL;
+        if (op == null) {
+            synchronized (SqsOperations.class) {
+                op = GET_QUEUE_URL;
+                if (op == null) {
+                    op = SimpleApiOperation.<GetQueueUrlRequest, GetQueueUrlResponse>builder()
+                            .schema(Schema.createOperation(ShapeId.fromParts("com.amazonaws.sqs", "GetQueueUrl")))
+                            .inputSchema(GetQueueUrlRequest.SCHEMA)      // eager: the client already initialized it
+                            .outputSchema(GetQueueUrlResponse.SCHEMA)
+                            .errorIds(QUEUE_DOES_NOT_EXIST /* , ... declared errors; schemas resolved via ERROR_REGISTRY */)
+                            .errorRegistry(ERROR_REGISTRY)
+                            .effectiveAuthSchemes(SIGV4)
+                            .service(SERVICE)
+                            .build();
+                    GET_QUEUE_URL = op;
+                }
+            }
+        }
+        return op;
+    }
+    // ... one accessor per operation
 }
 ```
 
-- Accessing `XxxException.SCHEMA` initializes the exception class. That is why the registry holds a `Supplier<Schema>` and the error IDs are local `ShapeId` constants: the `SqsOperations` class can initialize without loading any POJO or exception class (Requirement 22.7). Each supplier is a non-capturing lambda, so the JVM creates its instance once.
-- `SimpleApiOperation` memoizes each supplied schema in a field written once (same publish-once rule as A.5). The trade-off is two small synthetic lambda methods per operation in exchange for cold-start laziness (D.3; **OD-8**).
+*(Changed by adopt-hl-d: the example was one `public static final ApiOperation GET_QUEUE_URL` field per operation, with
+`.schema(SqsServiceSchemas.GET_QUEUE_URL)` and lazy `() -> GetQueueUrlRequest.SCHEMA` suppliers. That is now the
+`constants` rollback shape, `-Daws.codegen.operationsShape=constants`. The shared statics are package-private in the
+accessor shape.)*
+
+- Accessing `XxxException.SCHEMA` initializes the exception class. That is why the registry holds a `Supplier<Schema>` and the error IDs are local `ShapeId` constants: the `SqsOperations` class can initialize without loading any POJO or exception class (Requirement 22.7). Each supplier is a non-capturing lambda, so the JVM creates its instance once. Initializing `SqsOperations` builds no operation; an accessor builds only its own.
+- An accessor sets the input and output schemas directly: by the time the client calls it, the request class is initialized, and the response class is needed for the response. `<Svc>ServiceSchemas` then holds only `SERVICE`, and each accessor creates its operation schema. **OD-8** is closed by this (D.15). *(Changed by adopt-hl-d: was "`SimpleApiOperation` memoizes each supplied schema in a field written once ... The trade-off is two small synthetic lambda methods per operation in exchange for cold-start laziness (D.3; OD-8)"; the memoized suppliers remain for the `constants` rollback.)*
 
 #### Generated client methods (Requirement 23.6)
 
@@ -1370,7 +1419,7 @@ The per-operation `JsonOperationMetadata`, response handler, exception-mapper `s
 ```java
 @Override
 public GetQueueUrlResponse getQueueUrl(GetQueueUrlRequest request) throws QueueDoesNotExistException, ... {
-    return invoke(SqsOperations.GET_QUEUE_URL, request);
+    return invoke(SqsOperations.getQueueUrl(), request);   // changed by adopt-hl-d: was SqsOperations.GET_QUEUE_URL
 }
 
 private <I extends SqsRequest & SerializableStruct, O extends SqsResponse & SerializableStruct>
@@ -1747,7 +1796,7 @@ Each failure in `callAsync` returns a failed future instead of throwing (Require
 
 _Requirements: 30.1–30.8, 31.1–31.6, 37.3_
 
-- `getOperation(name)` returns the cached `DynamicOperation`. Its `schema()`, `inputSchema()`, `outputSchema()`, `errorSchemas()` and `effectiveAuthSchemes()` IDs equal the generated `<Svc>Operations` field for the same operation (Requirement 30.1, Property 40). An unknown name throws `IllegalArgumentException` (Requirement 30.6).
+- `getOperation(name)` returns the cached `DynamicOperation`. Its `schema()`, `inputSchema()`, `outputSchema()`, `errorSchemas()` and `effectiveAuthSchemes()` IDs equal the generated `<Svc>Operations` accessor's operation for the same operation *(changed by adopt-hl-d: was "field")* (Requirement 30.1, Property 40). An unknown name throws `IllegalArgumentException` (Requirement 30.6).
 - **One pipeline.** The dynamic client runs through the same handler and Request_Pipeline as generated clients: `AwsSyncClientHandler`/`AwsAsyncClientHandler` with `ClientExecutionParams.withOperation(dynamicOperation)`. Interceptors receive identical hook sequences (Requirement 30.2), and `SdkExecutionAttribute.API_OPERATION` holds the same instance the protocol uses (Requirement 30.3).
 - **Schema-only runtime features (Requirements 30.4, 30.7).** These read only `ApiOperation` schemas and traits:
   - idempotency tokens, through `IdempotencyTokenTrait` and an `InterceptingSerializer` that writes a token for an unset member
@@ -1935,7 +1984,7 @@ For batch operations with ≥ 100 KB bodies, the E2E harness reports `MARSHALLIN
 | Unknown-member handling | Skip, then `unknownMember` callback | Forward compatibility | Union unknown variant needs a per-union consumer override | Generated |
 | Trait lookups | `Trait[]` indexed by `TraitKey.id` | 0 B/op, O(1) | Arrays sized to the max key id: tens of slots | Acceptable; the same as smithy-java |
 | Schema extensions | Plain-read fast path, lock on first publish | Identity guarantee (Requirement 5.4) | One monitor acquisition per (schema, key) | Steady state is lock-free |
-| Cold start | Lazy operation schemas (A.18); lazy registries; Schemas partitions; `fromParts` IDs; no `SdkField` init | Fewer classes and less init at `build()` | Schema construction at first call, about 1–3 µs per shape (estimate; DynamoDB ≈ 700 shapes ≈ 1–2 ms) | Measured by `ClientColdStartBenchmark`. Partition-level lazy holders if needed |
+| Cold start | Operations built on first use by lazy accessors (A.18); lazy registries; shape-local schemas, each class building only its closure (A.17); `fromParts` IDs; no `SdkField` init *(changed by adopt-hl-d: was "Lazy operation schemas (A.18); lazy registries; Schemas partitions")* | Fewer classes and less init at `build()` and on the first request | Schema construction at first call, about 1–3 µs per shape (estimate; DynamoDB ≈ 700 shapes ≈ 1–2 ms) | Measured by `ClientColdStartBenchmark`. Partition-level lazy holders if needed |
 | Boxed members | Kept (public API uses boxed types) | Compatibility | Boxing on write for primitives already boxed in the POJO | None needed; no new boxing is added |
 | Collections | Deserializer builds unmodifiable lists, assigned directly | Removes the copier allocation per list (re-implemented here; racecar E4 is the evidence) | Bypasses the setter's copy | Lists come from SDK code, never user code |
 | Response metadata | Set on the builder before `build()` | Removes the per-response `toBuilder().build()`, re-implemented here (racecar E4 measured 14,849 → 80 B/op) | none | — |
@@ -2009,7 +2058,7 @@ _Requirements: 36.1–36.8, 23.6_
 
 **Added per service:**
 
-- `<Svc>Schemas*` (one static field per shape, plus member traits)
+- `<Svc>Schemas*` (one static field per leaf shape), `<Svc>SchemaHolders` (recursive components and class-less structures), and in each model class its `SCHEMA` initializer and the containers anchored on it, plus member traits *(changed by adopt-hl-d: was "`<Svc>Schemas*` (one static field per shape, plus member traits)", the `partitions` rollback)*
 - per-member `Schema` constants in POJOs
 - `serializeMembers`, `getMemberValue`, `setMemberValue` and the builder's `accept` per structure (changed on `perf/size-levers`: was an `InnerDeserializer` class)
 - `<Svc>SharedSerde`, `<Svc>Operations`, `<Svc>ServiceSchemas`, `<Svc>SchemaIndex` and the registries
@@ -2020,7 +2069,7 @@ _Requirements: 36.1–36.8, 23.6_
 - total uncompressed class bytes
 - `.class` count, including nested, anonymous and synthetic classes
 - bytes per package
-- the change broken into the seven categories (Requirement 36.2): Schemas = `*Schemas*`, `*SchemaIndex`, `*ServiceSchemas`; Type_Registries = `*TypeRegistry`, plus registry fields counted by bytecode attribution in `*Operations`; Generated_Model_Class classes; client classes; removed marshallers; removed exception-mapping code (measured from the Baseline_Build client classes' mapper methods by bytecode attribution); other
+- the change broken into the seven categories (Requirement 36.2): Schemas = `*Schemas*`, `*SchemaIndex`, `*ServiceSchemas`, `*SchemaHolders` (a model class's own schema counts with the class) *(changed by adopt-hl-d: `*SchemaHolders` added)*; Type_Registries = `*TypeRegistry`, plus registry fields counted by bytecode attribution in `*Operations`; Generated_Model_Class classes; client classes; removed marshallers; removed exception-mapping code (measured from the Baseline_Build client classes' mapper methods by bytecode attribution); other
 
 It also records module JAR sizes for `schema`, the codecs, `http-binding` and the protocol modules (0 B in the baseline) separately (Requirement 36.6). A service whose JAR grows is marked failing, with the categories that grew (Requirement 36.8).
 
@@ -2518,7 +2567,7 @@ _Requirements: 42 (design completeness); each item names the requirements it aff
 | OD-5 | JSON implementation | Hand-written port. Keep `JsonSerdeProvider` as the SPI so a shaded-Jackson provider can be added later | 8.4, 34 |
 | OD-6 | `RuntimeCodegenMode` | Defer. Revisit after phase 5 benchmarks with a Java 8 `ClassLoader`-based definer | 34.8 |
 | OD-7 | Services outside the prototype on this branch | Deleting the C2J IntermediateModel fields removes the legacy marshaller generators, so non-prototype services cannot regenerate on the feature branch. Recommendation: restrict the `services` reactor to the Prototype_Service_Set (plus `protocol-tests` replacements) until phase 6. Alternative: keep a frozen `codegen-legacy` artifact | 17.7, 33 |
-| OD-8 | Eager vs lazy operation schemas in `<Svc>Operations` | Lazy `Supplier<Schema>` (two lambdas per operation) to keep client build and first call cheap. Switch to eager if `ClientColdStartBenchmark` shows no difference, because eager is smaller | 34.7, 36 |
+| OD-8 | Eager vs lazy operation schemas in `<Svc>Operations` | **Closed by adopt-hl-d:** operations are built on first use by lazy accessors (A.18, design D of the EC2 operation-shape investigation) with eager input and output schemas, because the request class is already initialized when the client calls the accessor. The lazy suppliers remain only in the `constants` rollback. *(Was: "Lazy `Supplier<Schema>` (two lambdas per operation) to keep client build and first call cheap. Switch to eager if `ClientColdStartBenchmark` shows no difference, because eager is smaller".)* | 34.7, 36 |
 | OD-9 | Where `client-mock-plugin` lives and whether it is published | Publish it as `software.amazon.awssdk:client-mock-plugin`, intended for `test` scope, from a new `test-utils` aggregator. `test/` modules are unpublished today | 35.10 |
 | OD-10 | `endpointBdd` evaluation in the Dynamic_Client | Use `smithy-rules-engine` BDD support if the pinned Smithy version has a Java 8-compatible evaluator. Otherwise support only `endpointRuleSet` and fail clearly for BDD-only models | 27.5 |
 | OD-11 | `new-document-type-test-model.json` and `new-document-type-test-cases.json` are not in the workspace | Copy them from the SEP repository into `core/codecs/json-codec/src/test/resources` in phase 7 | 20.5 |
@@ -2685,7 +2734,7 @@ Unless stated otherwise, "generated instances" means jqwik-generated values of e
 
 ### Property 12: Partition initialization independence
 
-*For any* generated `<Svc>Schemas<N>` partition class, initializing that class first in a fresh class loader completes without error. Every schema reachable from it is non-null.
+*For any* generated schema-holding class (a `<Svc>Schemas<N>` leaf partition, a `<Svc>SchemaHolders` holder, or a model class with its `SCHEMA`), initializing that class first in a fresh class loader completes without error. Every schema reachable from it is non-null. *(Changed by adopt-hl-d: was "generated `<Svc>Schemas<N>` partition class".)*
 
 **Validates: Requirements 10.7**
 
@@ -2918,7 +2967,7 @@ Error codes with `:` suffixes resolve as if the suffix were absent.
 
 ### Property 40: Dynamic and generated operation metadata
 
-*For any* operation in the prototype models, the Dynamic_Client's `getOperation(name)` and the generated `<Svc>Operations` field have equal operation, input, output and error ShapeIds and equal ordered effective auth scheme IDs.
+*For any* operation in the prototype models, the Dynamic_Client's `getOperation(name)` and the operation of the generated `<Svc>Operations` accessor *(changed by adopt-hl-d: was "field")* have equal operation, input, output and error ShapeIds and equal ordered effective auth scheme IDs.
 
 **Validates: Requirements 30.1**
 
