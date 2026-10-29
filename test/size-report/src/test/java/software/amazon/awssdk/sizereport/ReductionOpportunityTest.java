@@ -116,6 +116,18 @@ class ReductionOpportunityTest {
     }
 
     @Test
+    void status_rowOneIsMeasuredNotAppliedRowThreeIsAppliedTheOthersAreOpen() {
+        assertThat(ReductionOpportunity.GENERIC_COLLECTION_SERDE.status())
+            .isEqualTo(ReductionOpportunity.Status.NOT_APPLIED);
+        assertThat(ReductionOpportunity.GENERIC_COLLECTION_SERDE.applied()).isFalse();
+        assertThat(ReductionOpportunity.INNER_DESERIALIZER_IN_BUILDER.status())
+            .isEqualTo(ReductionOpportunity.Status.APPLIED);
+        assertThat(Arrays.stream(ReductionOpportunity.values())
+                         .filter(o -> o.status() == ReductionOpportunity.Status.OPEN))
+            .hasSize(ReductionOpportunity.values().length - 2);
+    }
+
+    @Test
     void estimate_paginatorRange_takesTwentyToFortyPercent() {
         ReductionOpportunity.Measurement measurement = new ReductionOpportunity.Measurement();
         measurement.addClass(2_000, 1_000);

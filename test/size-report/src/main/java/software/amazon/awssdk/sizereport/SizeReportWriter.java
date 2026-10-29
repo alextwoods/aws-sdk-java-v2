@@ -449,6 +449,11 @@ final class SizeReportWriter {
                 }
                 long low = opportunity.estimate().low(m);
                 long high = opportunity.estimate().high(m);
+                if (opportunity.status() == ReductionOpportunity.Status.NOT_APPLIED) {
+                    row.append(' ').append(m.classes() == 0 ? "—" : "Not applied (" + range(-low, -high) + ")")
+                       .append(" |");
+                    continue;
+                }
                 totals.get(s.artifactId())[0] += low;
                 totals.get(s.artifactId())[1] += high;
                 row.append(' ').append(m.classes() == 0 ? "—" : range(-low, -high)).append(" |");
@@ -478,7 +483,7 @@ final class SizeReportWriter {
              + "paginator classes go away) to the measured paginator bytes; every other row removes the selected "
              + "code entirely, so its estimate is the measured compressed size. The estimates leave out the "
              + "one-time cost of any shared runtime code an opportunity needs (for example a generic collection "
-             + "serde in `schema`), which is not part of the service JARs.");
+             + "serde in `sdk-core`), which is not part of the service JARs.");
         line();
 
         line("### Measured code");
@@ -517,24 +522,50 @@ final class SizeReportWriter {
     }
 
     /**
-     * The sentence of the opportunities intro that says which rows the feature build applies.
+     * The sentences of the opportunities intro that say which rows the feature build applies and which were measured
+     * and not applied.
      */
     private static String appliedRows() {
-        List<String> applied = new ArrayList<>();
+        List<String> applied = rows(ReductionOpportunity.Status.APPLIED);
+        List<String> notApplied = rows(ReductionOpportunity.Status.NOT_APPLIED);
+        StringBuilder text = new StringBuilder();
+        if (applied.isEmpty()) {
+            text.append("None of them is applied in this build. ");
+        } else if (applied.size() == 1) {
+            text.append("Row ").append(applied.get(0)).append(" is applied in this build: its effect is part of the "
+                                                               + "Summary, it shows *Applied*, and it is left out of "
+                                                               + "the sums below. ");
+        } else {
+            text.append("Rows ").append(String.join(" and ", applied)).append(" are applied in this build: their "
+                                                                               + "effect is part of the Summary, they "
+                                                                               + "show *Applied*, and they are left "
+                                                                               + "out of the sums below. ");
+        }
+        if (notApplied.size() == 1) {
+            text.append("Row ").append(notApplied.get(0)).append(" was measured and not applied (the reason is in "
+                                                                  + "its description): it shows *Not applied* with "
+                                                                  + "its measured estimate, and it is left out of the "
+                                                                  + "sums below. ");
+        } else if (!notApplied.isEmpty()) {
+            text.append("Rows ").append(String.join(" and ", notApplied)).append(" were measured and not applied "
+                                                                                  + "(the reasons are in their "
+                                                                                  + "descriptions): they show *Not "
+                                                                                  + "applied* with their measured "
+                                                                                  + "estimates, and they are left out "
+                                                                                  + "of the sums below. ");
+        }
+        return text.append(applied.isEmpty() && notApplied.isEmpty() ? "" : "The other rows are open.").toString()
+                   .trim();
+    }
+
+    private static List<String> rows(ReductionOpportunity.Status status) {
+        List<String> rows = new ArrayList<>();
         for (ReductionOpportunity opportunity : ReductionOpportunity.values()) {
-            if (opportunity.applied()) {
-                applied.add(String.valueOf(row(opportunity)));
+            if (opportunity.status() == status) {
+                rows.add(String.valueOf(row(opportunity)));
             }
         }
-        if (applied.isEmpty()) {
-            return "None of them is applied in this build.";
-        }
-        if (applied.size() == 1) {
-            return "Row " + applied.get(0) + " is applied in this build: its effect is part of the Summary, it shows "
-                   + "*Applied*, and it is left out of the sums below. The other rows are not applied.";
-        }
-        return "Rows " + String.join(" and ", applied) + " are applied in this build: their effect is part of the "
-               + "Summary, they show *Applied*, and they are left out of the sums below. The other rows are not applied.";
+        return rows;
     }
 
     /**

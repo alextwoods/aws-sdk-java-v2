@@ -34,6 +34,8 @@ import java.util.Map;
 import java.util.jar.Attributes;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -131,11 +133,32 @@ class SizeReportTest {
 
         assertThat(report)
             .contains("Row 3 is applied in this build")
+            .contains("Row 1 was measured and not applied (the reason is in its description): it shows *Not applied* "
+                      + "with its measured estimate, and it is left out of the sums below. The other rows are open.")
             .containsPattern("\\| 3 \\| Let `BuilderImpl` implement [^\n]* \\| Generated_Model_Class classes "
                              + "\\| Applied \\|\n")
             .containsPattern("\\| 1 \\| Generic list and map serde [^\n]* \\| Other \\| — \\|\n")
             .contains("| 3 | Applied |\n")
             .contains("| 1 | — |\n");
+    }
+
+    @Test
+    void generate_notAppliedOpportunity_showsItsMeasuredEstimateAndLeavesItOutOfTheSums() throws IOException {
+        Map<String, byte[]> feature = new LinkedHashMap<>();
+        feature.put(CLIENT, SyntheticClasses.client(false));
+        feature.put(OPERATIONS, SyntheticClasses.operations(true));
+        String serde = SERVICE + "/model/FooSharedSerde$ThingListSerde";
+        feature.put(serde, SyntheticClasses.plain(serde, 20));
+        writeJar(featureDir.resolve("foo.jar"), feature);
+
+        String report = report().generate();
+
+        Matcher row = Pattern.compile("\\| 1 \\| Generic list and map serde [^\n]* \\| Other \\| Not applied "
+                                      + "\\((-[0-9,]+)\\) \\|\n")
+                             .matcher(report);
+        assertThat(row.find()).isTrue();
+        assertThat(report).containsPattern("\\| 1 \\| [0-9,]+ \\(1\\) \\|\n")
+                          .contains("| | **All opportunities** | | **0** |");
     }
 
     @Test

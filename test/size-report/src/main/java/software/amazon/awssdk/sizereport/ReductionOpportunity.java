@@ -34,15 +34,20 @@ import software.amazon.awssdk.annotations.SdkInternalApi;
  * measured exactly: their class-file bytes and the bytes their entries take in the JAR (compressed data plus local
  * and central headers). Members are carved out with {@link MemberCarver}; their compressed bytes are estimated as the
  * carved class-file bytes times the compression ratio of the class's own JAR entry. The opportunities select
- * disjoint code, so their estimates can be added. An {@linkplain #applied() applied} opportunity keeps its selection,
- * which finds nothing in a feature build that applies it.
+ * disjoint code, so their estimates can be added. An {@linkplain Status#APPLIED applied} opportunity keeps its
+ * selection, which finds nothing in a feature build that applies it. A {@linkplain Status#NOT_APPLIED measured, not
+ * applied} one was implemented and measured, and then decided against; it still measures the code it selects, with the
+ * reason in its description.
  */
 @SdkInternalApi
 enum ReductionOpportunity {
     GENERIC_COLLECTION_SERDE(
-        "Generic list and map serde in `schema` instead of a `<Prefix>SharedSerde$<Shape>Serde` class per collection "
-        + "shape (a list or map serde parameterized by its member Schema and element reader/writer)",
-        SizeCategory.OTHER, Estimate.FULL) {
+        "Generic list and map serde instead of a `<Prefix>SharedSerde$<Shape>Serde` class per collection shape (a list "
+        + "or map serde parameterized by its member Schema and element reader/writer). Measured, not applied: both a "
+        + "generic serde for every collection and a hybrid that kept per-shape classes for collections of structures "
+        + "were slower on list-heavy cases (awsQuery `PutMetricDataRequest_L` +43% to +52%), because one shared "
+        + "element loop per value kind gets a worse JIT profile than one generated loop per shape (FU-1, racecar E2.3)",
+        SizeCategory.OTHER, Estimate.FULL, Status.NOT_APPLIED) {
         @Override
         boolean selectsClass(ClassAttributor.Location location, ClassNode node) {
             return location.nested() && location.outer().equals(location.prefix() + "SharedSerde");
@@ -60,7 +65,7 @@ enum ReductionOpportunity {
     INNER_DESERIALIZER_IN_BUILDER(
         "Let `BuilderImpl` implement `StructMemberConsumer` itself instead of a nested `InnerDeserializer` class per "
         + "structure (the class overhead goes; the `accept` methods, bridge included, move into the builder)",
-        SizeCategory.GENERATED_MODEL_CLASS, Estimate.FULL, true) {
+        SizeCategory.GENERATED_MODEL_CLASS, Estimate.FULL, Status.APPLIED) {
         @Override
         boolean selectsClass(ClassAttributor.Location location, ClassNode node) {
             return "model".equals(location.sub()) && node.name.endsWith("$BuilderImpl$InnerDeserializer");
@@ -170,17 +175,17 @@ enum ReductionOpportunity {
     private final String description;
     private final SizeCategory category;
     private final Estimate estimate;
-    private final boolean applied;
+    private final Status status;
 
     ReductionOpportunity(String description, SizeCategory category, Estimate estimate) {
-        this(description, category, estimate, false);
+        this(description, category, estimate, Status.OPEN);
     }
 
-    ReductionOpportunity(String description, SizeCategory category, Estimate estimate, boolean applied) {
+    ReductionOpportunity(String description, SizeCategory category, Estimate estimate, Status status) {
         this.description = description;
         this.category = category;
         this.estimate = estimate;
-        this.applied = applied;
+        this.status = status;
     }
 
     String description() {
@@ -199,11 +204,19 @@ enum ReductionOpportunity {
     }
 
     /**
-     * Whether the feature build applies the opportunity (size lever 1 applies row 3), so it should select no code: its effect
-     * is part of the measured JAR sizes.
+     * Whether the opportunity is open, applied (size lever 1 applies row 3) or measured and not applied (row 1, size
+     * lever 2).
+     */
+    Status status() {
+        return status;
+    }
+
+    /**
+     * Whether the feature build applies the opportunity, so it should select no code: its effect is part of the
+     * measured JAR sizes.
      */
     boolean applied() {
-        return applied;
+        return status == Status.APPLIED;
     }
 
     /**
@@ -332,6 +345,21 @@ enum ReductionOpportunity {
 
     private static boolean isSchemaShape(ClassNode node) {
         return node.interfaces.contains(SERIALIZABLE_STRUCT) || node.interfaces.contains(SHAPE_BUILDER);
+    }
+
+    /**
+     * Whether an opportunity is still possible.
+     */
+    enum Status {
+        /** Not applied yet: the row measures the code it would remove, and counts in the sums. */
+        OPEN,
+        /**
+         * Implemented, measured and decided against (the reason is in the description): the row still measures the code
+         * it selects, but is left out of the sums.
+         */
+        NOT_APPLIED,
+        /** Applied: the effect is part of the measured JAR sizes, and the row must select no code. */
+        APPLIED
     }
 
     /**

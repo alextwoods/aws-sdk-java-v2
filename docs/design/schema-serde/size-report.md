@@ -666,13 +666,13 @@ The higher-level libraries of the Library_Integration_Analysis (design D.7) that
 
 ## Size-reduction opportunities (Requirement 36.5)
 
-Further reductions found during the prototype, measured on the feature build JARs. Row 3 is applied in this build: its effect is part of the Summary, it shows *Applied*, and it is left out of the sums below. The other rows are not applied. Each row selects the code it would remove (see Method); the rows select disjoint code, so their estimates add up. A dash (—) means the service has no such code.
+Further reductions found during the prototype, measured on the feature build JARs. Row 3 is applied in this build: its effect is part of the Summary, it shows *Applied*, and it is left out of the sums below. Row 1 was measured and not applied (the reason is in its description): it shows *Not applied* with its measured estimate, and it is left out of the sums below. The other rows are open. Each row selects the code it would remove (see Method); the rows select disjoint code, so their estimates add up. A dash (—) means the service has no such code.
 
 ### Estimated change in compressed JAR bytes
 
 | # | Opportunity | Category | SQS | Secrets Manager | Account | Route 53 | SNS | CloudWatch | DynamoDB |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | Generic list and map serde in `schema` instead of a `<Prefix>SharedSerde$<Shape>Serde` class per collection shape (a list or map serde parameterized by its member Schema and element reader/writer) | Other | -46,546 | -32,155 | -5,306 | -56,500 | -39,599 | -109,982 | -162,205 |
+| 1 | Generic list and map serde instead of a `<Prefix>SharedSerde$<Shape>Serde` class per collection shape (a list or map serde parameterized by its member Schema and element reader/writer). Measured, not applied: both a generic serde for every collection and a hybrid that kept per-shape classes for collections of structures were slower on list-heavy cases (awsQuery `PutMetricDataRequest_L` +43% to +52%), because one shared element loop per value kind gets a worse JIT profile than one generated loop per shape (FU-1, racecar E2.3) | Other | Not applied (-46,546) | Not applied (-32,155) | Not applied (-5,306) | Not applied (-56,500) | Not applied (-39,599) | Not applied (-109,982) | Not applied (-162,205) |
 | 2 | Build the `<Prefix>SchemaIndex` map at first use by walking the operation and error Schemas, instead of one generated `put` per shape | Schemas | -3,383 | -3,963 | -2,630 | -8,875 | -4,515 | -7,781 | -10,290 |
 | 3 | Let `BuilderImpl` implement `StructMemberConsumer` itself instead of a nested `InnerDeserializer` class per structure (the class overhead goes; the `accept` methods, bridge included, move into the builder) | Generated_Model_Class classes | Applied | Applied | Applied | Applied | Applied | Applied | Applied |
 | 4 | Declare `BuilderImpl.deserialize` and `deserializeMember` with the `ShapeBuilder<T>` return type, so javac emits no covariant bridge methods for them | Generated_Model_Class classes | -8,279 | -6,855 | -4,683 | -23,091 | -12,742 | -16,639 | -23,720 |
@@ -683,12 +683,12 @@ Further reductions found during the prototype, measured on the feature build JAR
 | 9 | Replace the generated `*Copier` classes of collection shapes with a schema-driven copier | Other | -31,852 | -23,012 | -4,796 | -45,114 | -26,876 | -78,471 | -123,576 |
 | 10 | Generic schema-driven paginator for `@paginated` operations; the per-operation `*Iterable`/`*Publisher` classes keep only their public signatures | Client classes | -5,500 to -2,750 | -7,338 to -3,669 | -2,719 to -1,359 | -19,670 to -9,835 | -22,360 to -11,180 | -27,256 to -13,628 | -17,752 to -8,876 |
 | 11 | Move the operations still on the legacy path to the schema path: the marshallers, unmarshallers and exception-mapping code the feature build keeps | Removed marshallers and unmarshallers | — | — | — | — | — | — | -9,247 |
-| | **All opportunities** | | **-144,060 to -141,310** | **-118,898 to -115,229** | **-52,385 to -51,025** | **-311,408 to -301,573** | **-178,895 to -167,715** | **-356,739 to -343,111** | **-542,820 to -533,944** |
+| | **All opportunities** | | **-97,514 to -94,764** | **-86,743 to -83,074** | **-47,079 to -45,719** | **-254,908 to -245,073** | **-139,296 to -128,116** | **-246,757 to -233,129** | **-380,615 to -371,739** |
 | | JAR change today (Summary) | | +64,675 (+7.5%) | +27,055 (+3.6%) | +33,012 (+7.0%) | +88,944 (+4.1%) | +70,122 (+6.3%) | +96,093 (+5.6%) | +117,362 (+4.0%) |
-| | **JAR change with all opportunities** | | **-79,385 to -76,635** | **-91,843 to -88,174** | **-19,373 to -18,013** | **-222,464 to -212,629** | **-108,773 to -97,593** | **-260,646 to -247,018** | **-425,458 to -416,582** |
+| | **JAR change with all opportunities** | | **-32,839 to -30,089** | **-59,688 to -56,019** | **-14,067 to -12,707** | **-165,964 to -156,129** | **-69,174 to -57,994** | **-150,664 to -137,036** | **-263,253 to -254,377** |
 | | Requirement 36.3 with all opportunities | | Meets | Meets | Meets | Meets | Meets | Meets | Meets |
 
-Row 10 applies the design's estimate (20–40% of the paginator classes go away) to the measured paginator bytes; every other row removes the selected code entirely, so its estimate is the measured compressed size. The estimates leave out the one-time cost of any shared runtime code an opportunity needs (for example a generic collection serde in `schema`), which is not part of the service JARs.
+Row 10 applies the design's estimate (20–40% of the paginator classes go away) to the measured paginator bytes; every other row removes the selected code entirely, so its estimate is the measured compressed size. The estimates leave out the one-time cost of any shared runtime code an opportunity needs (for example a generic collection serde in `sdk-core`), which is not part of the service JARs.
 
 ### Measured code
 
