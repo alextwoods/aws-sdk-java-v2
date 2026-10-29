@@ -600,7 +600,8 @@ final class SizeReportWriter {
              + "first matching rule assigns each class to exactly one category:");
         line("  1. Removed marshallers and unmarshallers: `sub` is `transform`, or `S` ends with `Marshaller` or "
              + "`Unmarshaller`.");
-        line("  2. Schemas: `S` is `<Prefix>Schemas*`, `<Prefix>ServiceSchemas*` or `<Prefix>SchemaIndex`.");
+        line("  2. Schemas: `S` is `<Prefix>Schemas*`, `<Prefix>ServiceSchemas*`, `<Prefix>SchemaIndex` or "
+             + "`<Prefix>SchemaHolders`.");
         line("  3. Type_Registries: `S` is `<Prefix>*TypeRegistry` or `<Prefix>*ErrorRegistry`.");
         line("  4. Client classes: classes in the service package itself, in `paginators`, `waiters` or "
              + "`batchmanager`, and `<Prefix>Operations`.");
@@ -608,6 +609,9 @@ final class SizeReportWriter {
              + "(structures, unions, exceptions, builders, enums and their nested classes).");
         line("  6. Other: everything else, including endpoints, auth, `internal`, `jmespath`, `*Copier` and "
              + "`<Prefix>SharedSerde`.");
+        line("  Under the shape-local layout (the default since `perf/adopt-hl-d`), a model class's `SCHEMA` and the "
+             + "container schemas hosted in it count with that class (Generated_Model_Class classes); "
+             + "`<Prefix>Schemas*` holds only leaf schemas.");
         line("- **Bytecode attribution.** Two categories are measured inside classes with ASM. A carve removes "
              + "members from a class and writes the class again with a fresh constant pool; its bytes are the "
              + "difference, so they include the `method_info`/`field_info` structures and the constant-pool "

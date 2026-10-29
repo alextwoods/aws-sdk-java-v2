@@ -49,8 +49,8 @@ import software.amazon.awssdk.annotations.SdkInternalApi;
  * <ol>
  *     <li>Removed marshallers and unmarshallers: {@code sub} is {@code transform}, or {@code S} ends with
  *     {@code Marshaller} or {@code Unmarshaller}.</li>
- *     <li>Schemas: {@code S} is {@code <Prefix>Schemas*}, {@code <Prefix>ServiceSchemas*} or
- *     {@code <Prefix>SchemaIndex}.</li>
+ *     <li>Schemas: {@code S} is {@code <Prefix>Schemas*}, {@code <Prefix>ServiceSchemas*},
+ *     {@code <Prefix>SchemaIndex} or {@code <Prefix>SchemaHolders}.</li>
  *     <li>Type_Registries: {@code S} is {@code <Prefix>*TypeRegistry} or {@code <Prefix>*ErrorRegistry}.</li>
  *     <li>Client classes: the class is in the service package itself (clients, client builders, service client
  *     configuration), {@code sub} is {@code paginators}, {@code waiters} or {@code batchmanager}, or {@code S} is
@@ -61,6 +61,9 @@ import software.amazon.awssdk.annotations.SdkInternalApi;
  *     <li>Other: everything else (endpoints, auth, {@code internal}, {@code jmespath}, {@code *Copier},
  *     {@code <Prefix>SharedSerde}), and classes outside every service package.</li>
  * </ol>
+ * Under the shape-local schema layout (the default since {@code perf/adopt-hl-d}), a model class's {@code SCHEMA} and
+ * the container schemas hosted in it count with that class (Generated_Model_Class classes); {@code <Prefix>Schemas*}
+ * holds only leaf schemas.
  *
  * <p>Two categories are measured inside classes by bytecode attribution ({@link MemberCarver}):
  * <ul>
@@ -232,7 +235,8 @@ final class ClassAttributor {
         }
         if (outer.startsWith(prefix)) {
             String rest = outer.substring(prefix.length());
-            if (rest.startsWith("Schemas") || rest.startsWith("ServiceSchemas") || "SchemaIndex".equals(rest)) {
+            if (rest.startsWith("Schemas") || rest.startsWith("ServiceSchemas") || "SchemaIndex".equals(rest)
+                || "SchemaHolders".equals(rest)) {
                 return SizeCategory.SCHEMAS;
             }
             if (rest.endsWith("TypeRegistry") || rest.endsWith("ErrorRegistry")) {
