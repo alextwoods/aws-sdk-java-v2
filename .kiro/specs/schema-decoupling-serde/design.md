@@ -922,6 +922,17 @@ _Requirements: 12.1–12.7_
   ```
 
   This direct reference avoids `ServiceLoader` cost at client build. Changing the default protocol changes only this line plus the protocol-driven trait entries in Schemas (Requirement 10.8). The protocol trait instance is read from the generated service Schema: `SERVICE_SCHEMA.getTrait(TraitKey.get(Rpcv2CborTrait.class))`.
+- **Selecting a protocol by constant (Requirements 12.8–12.10, added 2026-10-29).** A user switches protocols without building a `ClientProtocol` or a `ProtocolSettings`, because the generated code already knows the settings. Today, `protocol(ClientProtocol)` makes the user repeat what the generated `protocolSettings()` already contains: the service Schema, the service version and the base exception builder. Getting the service Schema means reaching into generated internals, and `CloudWatchProtocolOverrideTest` has to rebuild them by hand. Proposed shape (open decision OD-21, settled in task 15.1):
+
+  ```java
+  CloudWatchClient.builder().protocol(AwsProtocol.AWS_JSON_1_0).build();
+  ```
+
+  - **The constant.** `AwsProtocol` is a public `aws-core` type whose constants are the Supported_Protocols. Each carries its protocol trait ShapeId (`aws.protocols#awsJson1_0`, and so on).
+  - **The builder.** It resolves the factory through `ClientProtocolFactories.forId(...)`, or a direct reference where codegen knows the module. It creates the protocol with the same generated `protocolSettings()` and service-schema trait as the default, and stores the result in `CLIENT_PROTOCOL`, so the pipeline is unchanged.
+  - **Checks at build.** `build()` checks the selected protocol against the protocol traits the service Schema carries (Requirement 12.9), and rejects a builder that sets both a constant and an instance (Requirement 12.10).
+  - **Alternative.** A per-service generated enum (`CloudWatchProtocol.AWS_JSON_1_0`) that lists only the protocols the service declares. That's more discoverable and catches mistakes at compile time, but it adds one class per service and one more name per service in the public API.
+  - **Overload constraint.** A `protocol(AwsProtocol)` overload next to `protocol(ClientProtocol<?, ?>)` makes an existing `protocol(null)` call ambiguous, which is source-incompatible (Requirement 16). OD-21 picks between a distinct method name (for example `protocolId(AwsProtocol)`) and a single method that accepts both forms.
 - **Overrides with any modeled protocol.** Because Requirement 9.1(b) includes every protocol definition trait applied to the service, the service Schema carries every protocol trait the service declares. An override can therefore use any of them, and also a protocol the model does not carry (Requirement 12.2). For an unmodeled protocol, the factory receives a trait instance built from defaults.
 - **Codegen failure.** A service with none of the supported protocol traits fails generation with `"Service <id> declares no supported protocol; found: [<trait ids>]"` (Requirement 12.4).
 - **Build-time mismatch check.** `build()` validates that `protocol.messageExchange()` equals `transport.messageExchange()`. Otherwise it throws `IllegalStateException` naming both request/response type pairs (Requirements 12.5, 13.3).
@@ -2520,6 +2531,7 @@ _Requirements: 42 (design completeness); each item names the requirements it aff
 | OD-18 | Primary_Type_Registry content | As specified (service `shapes` property); usually empty for AWS models. Consider also registering every structure lazily as an opt-in customization for document-heavy services | 22.6 |
 | OD-19 | Gap-report items with no standard trait (`wrapper`, nonstandard `resultWrapper`, `deprecatedName`, `alternateBeanPropertyName`, `authorizers`) | Keep them as markers. They affect only customization-driven or legacy naming. Resolve fleet-wide in phase 6 | 17.10 |
 | OD-20 | Whether the new pipeline path replaces the legacy pipeline for all clients | Yes, in phase 6 when the fleet moves to schema-based serde; until then both paths coexist | 37 |
+| OD-21 | How a user selects a protocol by constant on a client builder (A.11) | Proposed: a shared `aws-core` `AwsProtocol` constant, and a method name or shape that keeps `protocol(null)` compiling; the alternative is a per-service generated enum. Decided in task 15.1 | 12.8–12.10, 16 |
 
 If a gap between the requirements and this design is found during review, it should go back to requirements clarification, especially for OD-1 and OD-7.
 

@@ -829,6 +829,29 @@ Phase 1 generates Schemas only; generated model classes are otherwise unchanged.
   - Exit criteria: DC-1…DC-30 pass; Properties 40, 42–45, 47 and 49 pass; existing suites of the touched modules pass
   - Ensure all tests pass, ask the user if questions arise.
 
+- [ ] 15. Phase 9: Client configuration ergonomics
+  - [ ] 15.1 Decide the protocol-selection API (OD-21)
+    - Choose between a shared `aws-core` constant type (`AwsProtocol`) and a per-service generated enum (`<Svc>Protocol`). Choose the method name or shape that keeps an existing `protocol(null)` call compiling (design A.11, "Selecting a protocol by constant"). Then record the decision in design.md (A.11 and D.15) and in porting-deviations.md.
+    - Measure the size cost of the per-service enum on the 7 services before deciding.
+    - _Requirements: 12.8, 12.9, 12.10, 16.1, 16.3_
+  - [ ] 15.2 Generate protocol selection by constant in the client builders
+    - The builder creates the Client_Protocol from the selected constant with the generated `protocolSettings()` and the service-schema trait, exactly as it creates the default, and stores it in `SdkClientOption.CLIENT_PROTOCOL`.
+    - `build()` rejects a protocol the service doesn't declare, naming the declared protocols, and rejects a builder that sets both a constant and a `ClientProtocol` instance.
+    - The existing `protocol(ClientProtocol)` override keeps working unchanged, including `protocol(null)`.
+    - Javadoc on the new public API shows the one-line use.
+    - _Requirements: 12.8, 12.9, 12.10, 12.1, 12.2, 16.3_
+  - [ ] 15.3 Test protocol selection by constant
+    - Rewrite the CloudWatch protocol-swap tests (`CloudWatchProtocolOverrideTest`; Requirements 12.6 and 12.7) to select `rpcv2Cbor`, `awsJson1_0` and `awsQuery` by constant, with no `ProtocolSettings` in the test. Keep one test of the `ClientProtocol` instance path.
+    - Add build-failure tests for an undeclared protocol and for both settings set, plus source-compat fixtures for `protocol(null)` and `protocol(ClientProtocol)`.
+    - Gates: japicmp shows additions only; `schema-serde-source-compat`, the 7 services' tests and the protocol tests pass.
+    - _Requirements: 12.6, 12.7, 12.8, 12.9, 12.10, 16.1_
+
+- [ ] 16. Checkpoint: Phase 9 exit tests
+  - Build once: `mvn clean install -pl :cloudwatch,:schema-serde-source-compat -P quick --am`
+  - Run tests: `mvn clean install -pl :codegen`, `mvn clean install -pl :aws-core`, then the seven prototype service modules, `:schema-serde-source-compat` and `:smithy-protocol-tests`
+  - Exit criteria: a CloudWatch client switches among its three protocols with one constant each; undeclared and conflicting selections fail at build with the required messages; the public API diff is additions only
+  - Ensure all tests pass, ask the user if questions arise.
+
 ## Notes
 
 - Tasks marked with `*` are optional property-based tests (jqwik 1.8.5) and can be skipped for a faster MVP. Properties 14, 15, 26, 49 and 50 appear more than once, scoped per codec, protocol, service set or client kind.
@@ -898,7 +921,10 @@ Phase 1 generates Schemas only; generated model classes are otherwise unchanged.
     { "id": 49, "tasks": ["13.8", "13.9"] },
     { "id": 50, "tasks": ["13.10"] },
     { "id": 51, "tasks": ["13.11", "13.12", "13.13", "13.14"] },
-    { "id": 52, "tasks": ["13.15", "13.16"] }
+    { "id": 52, "tasks": ["13.15", "13.16"] },
+    { "id": 53, "tasks": ["15.1"] },
+    { "id": 54, "tasks": ["15.2"] },
+    { "id": 55, "tasks": ["15.3"] }
   ]
 }
 ```
