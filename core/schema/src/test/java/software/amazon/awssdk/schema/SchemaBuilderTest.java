@@ -391,8 +391,9 @@ class SchemaBuilderTest {
     }
 
     /**
-     * Shaped like the generated {@code Shapes} class of a schema partition under {@code schemaClassRefs=lazy}: one
-     * instance per shape, a switch over the index for the builder and for the class.
+     * Shaped like the nested {@code Shapes} class of a leaf schema partition under the shape-local layout: one
+     * instance per shape, a switch over the index for the class. The generated builder switch only throws, because no
+     * structure is a leaf; this one also builds, so structure schemas can use it.
      */
     private static final class ShapesLike implements Supplier<ShapeBuilder<?>>, ShapeClassSupplier {
         private final int index;
