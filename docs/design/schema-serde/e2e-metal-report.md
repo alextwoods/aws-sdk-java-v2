@@ -510,3 +510,68 @@ same way. Δ is fix against base, on the means of the 3 repetitions.
   because one base repetition ran fast.
 - No cell regressed.
 - Data: `.agents/tasks/fix-async-body-copy/e2e-metal/fabc-metal-20261028/` (not committed).
+
+## Addendum: shape-local schemas and lazy operation accessors (HL-D, section 5 cold start)
+
+HL-D became the default schema-path codegen on `perf/adopt-hl-d`, merged into `feature/pov/schema-decoupling`
+(`a6588306ab1` to `fdfc12cfaca`). Each model class now builds its own `SCHEMA`, recursive and class-less shapes live
+in `<Svc>SchemaHolders`, enum classes are resolved on first use, and `<Svc>Operations` creates each operation in a
+static accessor on its first call. P-A, the previous output, is the codegen-time rollback
+(`-Daws.codegen.schemaLayout=partitions -Daws.codegen.operationsShape=constants`; see
+[`porting-deviations.md`](porting-deviations.md)).
+
+Metal check on the same host type and JDK as this report (Neoverse-N1, JDK 25.0.4.1), session
+`hld-metal-20261029-203848`. `before` is SDK `a6588306ab1` (P-A). `after` is SDK `7c037b3ef5a`, the reviewed HL-D
+tree before review round 1 and the rebase. The jars built at the merged head `fdfc12cfaca` match the `after` jars:
+the E2E harness jar differs only in its provenance file. The serde JMH jar differs only in its Maven
+`pom.properties`, the key order of 5 intermediate model JSON files (equal as JSON), and the bundled
+`OperationsClassSpec` classes. That codegen class changes no generated output for these models. Both E2E jars come
+from harness commit `fed6d903057`.
+
+**Cold start** (DynamoDB `ClientColdStartBenchmark`, 10 fresh JVMs per arm and client, the settings of section 5).
+Each cell is mean ± the 99.9% half-width of the mean (Student t, 9 degrees of freedom), with the sample count. Cold
+start has no null run; the change column gives Welch's 99.9% interval of the difference of the means.
+
+| client | arm | build() ms | first call ms | samples |
+|---|---|---:|---:|---:|
+| v2-sync | `before` (P-A) | 477.7 ± 13.2 | 413.0 ± 34.2 | 10 |
+| v2-sync | `after` (HL-D) | 480.0 ± 7.3 | 215.9 ± 23.7 | 10 |
+| v2-async | `before` (P-A) | 415.8 ± 9.8 | 412.0 ± 34.3 | 10 |
+| v2-async | `after` (HL-D) | 419.4 ± 9.1 | 216.7 ± 30.5 | 10 |
+
+| client | metric | after − before | change |
+|---|---|---:|---:|
+| v2-sync | build() | +2.3 ± 13.1 ms | +0.5% (no change) |
+| v2-sync | first call | −197.2 ± 34.9 ms | −47.7% |
+| v2-async | build() | +3.6 ± 11.0 ms | +0.9% (no change) |
+| v2-async | first call | −195.3 ± 37.7 ms | −47.4% |
+
+- The first DynamoDB call is 197 ms (sync) and 195 ms (async) faster, and `build()` does not change. The `before`
+  first call (412–413 ms) matches section 5's `feature-final` (410–418 ms), so this session reproduces the gap that
+  section 5 reports. In section 5's session, stock V2 took 257–260 ms and racecar 170 ms. Those numbers come from a
+  different session, so the comparison is approximate: HL-D's first call (216–217 ms) is now below stock and about
+  46 ms above racecar.
+- On the laptop (JDK 21), the first DynamoDB request loads 807 classes instead of 1,655, and the first CloudWatch
+  request loads 781 instead of 1,295.
+
+**Serde unmarshalling** (the 5 `serde/*UnmarshallBenchmark` classes, all 28 cases, `serde-ab.sh --reps 3 --order
+alternate --pin 32-47`, `-f 2 -wi 5 -w 2s -i 5 -r 2s`, the JVM options of section 3; run `20261029-204126`). Floors
+come from the null run `20261023-011610`. That null run covers only the smallest and largest case per class, so 18
+of the 28 rows take the largest floor of their class.
+
+| class | ns/op geomean after/before | B/op geomean | rows outside the floor |
+|---|---:|---:|---|
+| JsonRpc10 | 0.995 | 1.000 | ns/op: `GetItemOutput_Baseline` 1.078 slower; `GetItemOutput_S` 0.955 and `GetItemOutputBinary_L` 0.976 faster |
+| Query | 1.000 | 0.999 | none |
+| RestJson | 0.987 | 1.052 | B/op: `GetObject_S`, `GetObject_M`, `GetObject_L`, `CopyObjectOutput_M`, each +416 B/op |
+| RestXml | 0.992 | 0.996 | none |
+| RpcV2Cbor | 0.998 | 1.001 | ns/op: `GetItemOutput_Baseline` 1.049 slower |
+| **all 28** | 0.994 | 1.009 | |
+
+- Steady-state unmarshalling time does not change: the overall geomean is 0.994. The 4 ns/op rows outside the floor
+  go both ways, from 4.5% faster to 7.8% slower, and 3 of them are under 2.1 µs/op.
+- RestJson `GetObject` and `CopyObjectOutput_M` allocate 416 B/op more under HL-D (3,408 to 3,824 B/op on
+  `GetObject_S`), in every fork of every repetition. The same operations over RestXml do not change. The cause is
+  not known yet. The generated response class now builds its `SCHEMA` itself instead of reading it from the
+  partition, and finding the cause needs an allocation profile of both arms.
+- Data: `.agents/tasks/adopt-hl-d/evidence/metal/` (not committed).
