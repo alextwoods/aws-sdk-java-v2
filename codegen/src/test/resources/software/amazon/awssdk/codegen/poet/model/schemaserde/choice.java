@@ -39,11 +39,20 @@ public final class Choice implements SdkPojo, Serializable, ToCopyableBuilder<Ch
             .putMember("Text", PreludeSchemas.STRING).putMember("Number", PreludeSchemas.INTEGER)
             .putMember("Nothing", Unit.SCHEMA).builderSupplier(Choice::newShapeBuilder).shapeClass(Choice.class).build();
 
-    static final Schema M_TEXT = SCHEMA.member("Text");
+    /**
+     * Member {@code Text}.
+     */
+    static final Schema M0 = SCHEMA.member("Text");
 
-    static final Schema M_NUMBER = SCHEMA.member("Number");
+    /**
+     * Member {@code Number}.
+     */
+    static final Schema M1 = SCHEMA.member("Number");
 
-    static final Schema M_NOTHING = SCHEMA.member("Nothing");
+    /**
+     * Member {@code Nothing}.
+     */
+    static final Schema M2 = SCHEMA.member("Nothing");
 
     private static final long serialVersionUID = 1L;
 
@@ -235,13 +244,13 @@ public final class Choice implements SdkPojo, Serializable, ToCopyableBuilder<Ch
     @Override
     public void serializeMembers(ShapeSerializer serializer) {
         if (this.text != null) {
-            serializer.writeString(M_TEXT, this.text);
+            serializer.writeString(M0, this.text);
         }
         if (this.number != null) {
-            serializer.writeInteger(M_NUMBER, this.number);
+            serializer.writeInteger(M1, this.number);
         }
         if (this.nothing != null) {
-            serializer.writeStruct(M_NOTHING, this.nothing);
+            serializer.writeStruct(M2, this.nothing);
         }
     }
 

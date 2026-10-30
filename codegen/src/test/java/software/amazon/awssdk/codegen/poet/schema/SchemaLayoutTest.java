@@ -124,17 +124,17 @@ class SchemaLayoutTest {
                                              .build();
         assertThat(variant.schemas().owners().renames()).isEqualTo(2);
         String box = source(ModelPackageCompiler.modelClass(collision, variant, "Box"));
-        assertThat(box).contains("static final Schema M_ITEMS_SCHEMA_2 = Schema.listBuilder(")
-                       .contains("static final Schema M_ITEMS_SCHEMA = Schema.listBuilder(")
+        assertThat(box).contains("static final Schema M0_SCHEMA_2 = Schema.listBuilder(")
+                       .contains("static final Schema M0_SCHEMA = Schema.listBuilder(")
                        .contains("static final Schema SCHEMA_SCHEMA = Schema.listBuilder(")
-                       .contains("static final Schema M_ITEMS = SCHEMA.member(\"Items\");");
+                       .contains("static final Schema M0 = SCHEMA.member(\"Items\");");
         String request = source(ModelPackageCompiler.modelClass(collision, variant, "PutBoxRequest"));
-        assertThat(request).contains(".putMember(\"Items\", Box.M_ITEMS_SCHEMA_2)")
-                           .contains(".putMember(\"Copies\", Box.M_ITEMS_SCHEMA)")
+        assertThat(request).contains(".putMember(\"Items\", Box.M0_SCHEMA_2)")
+                           .contains(".putMember(\"Copies\", Box.M0_SCHEMA)")
                            .contains(".putMember(\"All\", Box.SCHEMA_SCHEMA)");
         Set<String> comparedIds = assertSameSchemaGraph(collision, reference, variant);
         String ns = "collision.test#";
-        assertThat(comparedIds).contains(ns + "MItems", ns + "MItemsSchema", ns + "Schema", ns + "GreedySdkFields");
+        assertThat(comparedIds).contains(ns + "m0", ns + "m0Schema", ns + "Schema", ns + "GreedySdkFields");
     }
 
     // Isolation
@@ -245,7 +245,7 @@ class SchemaLayoutTest {
                         .contains("static final Schema LEAF_LIST = Schema.listBuilder(")
                         .contains(".putMember(\"member\", SCHEMA)")
                         .contains(".putMember(\"member\", LEAF_LIST)");
-        assertThat(leaf.indexOf("LEAF_LIST =")).isLessThan(leaf.indexOf("M_WEIGHT ="))
+        assertThat(leaf.indexOf("LEAF_LIST =")).isLessThan(leaf.indexOf("M0 = SCHEMA.member(\"Weight\")"))
                                                .isGreaterThan(leaf.indexOf("SCHEMA ="));
         String color = source(ModelPackageCompiler.modelClass(model, codegen, "Color"));
         assertThat(color).contains("SCHEMA = LayoutSchemas.COLOR;");

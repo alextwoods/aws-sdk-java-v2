@@ -37,15 +37,30 @@ public final class Thing implements SdkPojo, Serializable, ToCopyableBuilder<Thi
    */
   public static final Schema SCHEMA = DemoSchemaHolders.Scc0.THING;
 
-  static final Schema M_NAME = SCHEMA.member("Name");
+  /**
+   * Member {@code Name}.
+   */
+  static final Schema M0 = SCHEMA.member("Name");
 
-  static final Schema M_SECRET = SCHEMA.member("Secret");
+  /**
+   * Member {@code Secret}.
+   */
+  static final Schema M1 = SCHEMA.member("Secret");
 
-  static final Schema M_COUNT = SCHEMA.member("Count");
+  /**
+   * Member {@code Count}.
+   */
+  static final Schema M2 = SCHEMA.member("Count");
 
-  static final Schema M_ENABLED = SCHEMA.member("Enabled");
+  /**
+   * Member {@code Enabled}.
+   */
+  static final Schema M3 = SCHEMA.member("Enabled");
 
-  static final Schema M_CHILDREN = SCHEMA.member("Children");
+  /**
+   * Member {@code Children}.
+   */
+  static final Schema M4 = SCHEMA.member("Children");
 
   private static final long serialVersionUID = 1L;
 
@@ -201,19 +216,19 @@ public final class Thing implements SdkPojo, Serializable, ToCopyableBuilder<Thi
   @Override
   public void serializeMembers(ShapeSerializer serializer) {
     if (this.name != null) {
-      serializer.writeString(M_NAME, this.name);
+      serializer.writeString(M0, this.name);
     }
     if (this.secret != null) {
-      serializer.writeString(M_SECRET, this.secret);
+      serializer.writeString(M1, this.secret);
     }
     if (this.count != null) {
-      serializer.writeLong(M_COUNT, this.count);
+      serializer.writeLong(M2, this.count);
     }
     if (this.enabled != null) {
-      serializer.writeBoolean(M_ENABLED, this.enabled);
+      serializer.writeBoolean(M3, this.enabled);
     }
     if (this.children != null && !(this.children instanceof SdkAutoConstructList)) {
-      serializer.writeList(M_CHILDREN, this.children, this.children.size(), DemoSharedSerde.ThingListSerde.INSTANCE);
+      serializer.writeList(M4, this.children, this.children.size(), DemoSharedSerde.ThingListSerde.INSTANCE);
     }
   }
 

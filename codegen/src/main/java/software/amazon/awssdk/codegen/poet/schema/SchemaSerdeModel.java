@@ -264,12 +264,14 @@ public final class SchemaSerdeModel {
                 }
             } else if (member.getHttp().getIsStreaming()) {
                 // A streaming blob: in the schema, but not held by the class; the client method takes or returns it.
-                members.add(new MemberBinding(name, index++, member, unique(constantName(name), constants), true));
+                members.add(new MemberBinding(name, index, member, unique(constantName(index), constants), true));
+                index++;
                 continue;
             } else if (!isSupportedMember(member, customization)) {
                 return null;
             }
-            members.add(new MemberBinding(name, index++, member, unique(constantName(name), constants), false));
+            members.add(new MemberBinding(name, index, member, unique(constantName(index), constants), false));
+            index++;
         }
         if (!imMembers.isEmpty()) {
             return null;
@@ -343,8 +345,14 @@ public final class SchemaSerdeModel {
         }
     }
 
-    static String constantName(String memberName) {
-        return "M_" + SchemaFieldOrder.toSchemaName(memberName);
+    /**
+     * The member schema constant of the member at {@code memberIndex}: {@code M<index>}. Short names keep the field
+     * names out of the constant pools of the class and its builder, which both reference every member constant (port
+     * of smithy-java f830b31d3, PR #1430, which names them {@code $<index>}). The initializer
+     * {@code SCHEMA.member("<name>")} still names the member.
+     */
+    static String constantName(int memberIndex) {
+        return "M" + memberIndex;
     }
 
     private static String unique(String name, Set<String> used) {

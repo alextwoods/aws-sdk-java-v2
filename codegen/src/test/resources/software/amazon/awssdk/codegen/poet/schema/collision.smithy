@@ -31,18 +31,19 @@ operation PutRequests {
 }
 
 structure PutBoxInput {
-    Items: MItems
-    Copies: MItemsSchema
+    Items: m0
+    Copies: m0Schema
     All: Schema
 }
 
-/// M_ITEMS, the member schema constant of Box's member Items.
-list MItems {
+/// M0, the member schema constant of Box's member 0 (Items). The lower-case shape name gives the natural field name M0
+/// (a shape named M0 would be qualified with its namespace, because its field name would equal its shape name).
+list m0 {
     member: Box
 }
 
-/// M_ITEMS_SCHEMA, the first rename candidate of M_ITEMS, which therefore becomes M_ITEMS_SCHEMA_2.
-list MItemsSchema {
+/// M0_SCHEMA, the first rename candidate of M0, which therefore becomes M0_SCHEMA_2.
+list m0Schema {
     member: Box
 }
 

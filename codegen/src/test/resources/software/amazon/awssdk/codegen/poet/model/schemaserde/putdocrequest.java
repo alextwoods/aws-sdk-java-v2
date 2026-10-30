@@ -47,11 +47,20 @@ public final class PutDocRequest extends DocsRequest implements ToCopyableBuilde
     .shapeClass(PutDocRequest.class)
     .build();
 
-  static final Schema M_DOC = SCHEMA.member("Doc");
+  /**
+   * Member {@code Doc}.
+   */
+  static final Schema M0 = SCHEMA.member("Doc");
 
-  static final Schema M_DOCS = SCHEMA.member("Docs");
+  /**
+   * Member {@code Docs}.
+   */
+  static final Schema M1 = SCHEMA.member("Docs");
 
-  static final Schema M_DOC_MAP = SCHEMA.member("DocMap");
+  /**
+   * Member {@code DocMap}.
+   */
+  static final Schema M2 = SCHEMA.member("DocMap");
 
   final Document doc;
 
@@ -194,13 +203,13 @@ public final class PutDocRequest extends DocsRequest implements ToCopyableBuilde
   @Override
   public void serializeMembers(ShapeSerializer serializer) {
     if (this.doc != null) {
-      serializer.writeDocument(M_DOC, SchemaSerdeSupport.wrapLegacy(this.doc));
+      serializer.writeDocument(M0, SchemaSerdeSupport.wrapLegacy(this.doc));
     }
     if (this.docs != null && !(this.docs instanceof SdkAutoConstructList)) {
-      serializer.writeList(M_DOCS, this.docs, this.docs.size(), DocsSharedSerde.DocumentListSerde.INSTANCE);
+      serializer.writeList(M1, this.docs, this.docs.size(), DocsSharedSerde.DocumentListSerde.INSTANCE);
     }
     if (this.docMap != null && !(this.docMap instanceof SdkAutoConstructMap)) {
-      serializer.writeMap(M_DOC_MAP, this.docMap, this.docMap.size(), DocsSharedSerde.DocumentMapSerde.INSTANCE);
+      serializer.writeMap(M2, this.docMap, this.docMap.size(), DocsSharedSerde.DocumentMapSerde.INSTANCE);
     }
   }
 

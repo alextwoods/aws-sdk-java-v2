@@ -42,11 +42,20 @@ public final class GetObjectRequest extends GreedyRequest implements
             .putMember("Version", PreludeSchemas.STRING, new HttpQueryTrait("v"))
             .builderSupplier(GetObjectRequest::newShapeBuilder).shapeClass(GetObjectRequest.class).build();
 
-    static final Schema M_BUCKET = SCHEMA.member("Bucket");
+    /**
+     * Member {@code Bucket}.
+     */
+    static final Schema M0 = SCHEMA.member("Bucket");
 
-    static final Schema M_KEY = SCHEMA.member("Key");
+    /**
+     * Member {@code Key}.
+     */
+    static final Schema M1 = SCHEMA.member("Key");
 
-    static final Schema M_VERSION = SCHEMA.member("Version");
+    /**
+     * Member {@code Version}.
+     */
+    static final Schema M2 = SCHEMA.member("Version");
 
     /**
      * The request {@code sdkFields()} settings, with the members bound to a greedy URI label.
@@ -178,13 +187,13 @@ public final class GetObjectRequest extends GreedyRequest implements
     @Override
     public void serializeMembers(ShapeSerializer serializer) {
         if (this.bucket != null) {
-            serializer.writeString(M_BUCKET, this.bucket);
+            serializer.writeString(M0, this.bucket);
         }
         if (this.key != null) {
-            serializer.writeString(M_KEY, this.key);
+            serializer.writeString(M1, this.key);
         }
         if (this.version != null) {
-            serializer.writeString(M_VERSION, this.version);
+            serializer.writeString(M2, this.version);
         }
     }
 

@@ -60,23 +60,50 @@ public final class GetThingRequest extends DemoRequest implements ToCopyableBuil
     .shapeClass(GetThingRequest.class)
     .build();
 
-  static final Schema M_ID = SCHEMA.member("Id");
+  /**
+   * Member {@code Id}.
+   */
+  static final Schema M0 = SCHEMA.member("Id");
 
-  static final Schema M_TOKEN = SCHEMA.member("Token");
+  /**
+   * Member {@code Token}.
+   */
+  static final Schema M1 = SCHEMA.member("Token");
 
-  static final Schema M_VERSION = SCHEMA.member("Version");
+  /**
+   * Member {@code Version}.
+   */
+  static final Schema M2 = SCHEMA.member("Version");
 
-  static final Schema M_TAGS = SCHEMA.member("Tags");
+  /**
+   * Member {@code Tags}.
+   */
+  static final Schema M3 = SCHEMA.member("Tags");
 
-  static final Schema M_NAMES = SCHEMA.member("Names");
+  /**
+   * Member {@code Names}.
+   */
+  static final Schema M4 = SCHEMA.member("Names");
 
-  static final Schema M_COLOR = SCHEMA.member("Color");
+  /**
+   * Member {@code Color}.
+   */
+  static final Schema M5 = SCHEMA.member("Color");
 
-  static final Schema M_WHEN = SCHEMA.member("When");
+  /**
+   * Member {@code When}.
+   */
+  static final Schema M6 = SCHEMA.member("When");
 
-  static final Schema M_DATA = SCHEMA.member("Data");
+  /**
+   * Member {@code Data}.
+   */
+  static final Schema M7 = SCHEMA.member("Data");
 
-  static final Schema M_NESTED = SCHEMA.member("Nested");
+  /**
+   * Member {@code Nested}.
+   */
+  static final Schema M8 = SCHEMA.member("Nested");
 
   final String id;
 
@@ -313,31 +340,31 @@ public final class GetThingRequest extends DemoRequest implements ToCopyableBuil
   @Override
   public void serializeMembers(ShapeSerializer serializer) {
     if (this.id != null) {
-      serializer.writeString(M_ID, this.id);
+      serializer.writeString(M0, this.id);
     }
     if (this.token != null) {
-      serializer.writeString(M_TOKEN, this.token);
+      serializer.writeString(M1, this.token);
     }
     if (this.version != null) {
-      serializer.writeInteger(M_VERSION, this.version);
+      serializer.writeInteger(M2, this.version);
     }
     if (this.tags != null && !(this.tags instanceof SdkAutoConstructMap)) {
-      serializer.writeMap(M_TAGS, this.tags, this.tags.size(), DemoSharedSerde.TagMapSerde.INSTANCE);
+      serializer.writeMap(M3, this.tags, this.tags.size(), DemoSharedSerde.TagMapSerde.INSTANCE);
     }
     if (this.names != null && !(this.names instanceof SdkAutoConstructList)) {
-      serializer.writeList(M_NAMES, this.names, this.names.size(), DemoSharedSerde.NameListSerde.INSTANCE);
+      serializer.writeList(M4, this.names, this.names.size(), DemoSharedSerde.NameListSerde.INSTANCE);
     }
     if (this.color != null) {
-      serializer.writeString(M_COLOR, this.color);
+      serializer.writeString(M5, this.color);
     }
     if (this.when != null) {
-      serializer.writeTimestamp(M_WHEN, this.when);
+      serializer.writeTimestamp(M6, this.when);
     }
     if (this.data != null) {
-      serializer.writeBlob(M_DATA, this.data.asByteArrayUnsafe());
+      serializer.writeBlob(M7, this.data.asByteArrayUnsafe());
     }
     if (this.nested != null) {
-      serializer.writeStruct(M_NESTED, this.nested);
+      serializer.writeStruct(M8, this.nested);
     }
   }
 

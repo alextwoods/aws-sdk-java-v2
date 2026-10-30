@@ -121,7 +121,8 @@ final class SchemaSerdeClassSpec {
     /**
      * The {@code SCHEMA} constant, the schema fields the class hosts under the shape-local schema layout, and the member
      * schema constants. The member constants (and {@code GREEDY_SDK_FIELDS}) are package-private, so that the builder
-     * reads them without synthetic {@code access$NNN} accessors.
+     * reads them without synthetic {@code access$NNN} accessors. Member constants are named by member index
+     * ({@code M<index>}); their Javadoc names the member.
      */
     List<FieldSpec> staticFields() {
         List<FieldSpec> fields = new ArrayList<>();
@@ -132,6 +133,7 @@ final class SchemaSerdeClassSpec {
         fields.addAll(serde.hostedFields(className));
         for (MemberBinding member : entry.members()) {
             fields.add(FieldSpec.builder(SchemaRuntimeType.SCHEMA, member.constantName(), STATIC, FINAL)
+                                .addJavadoc("Member {@code $L}.\n", member.memberName())
                                 .initializer("$N.member($S)", SCHEMA_FIELD, member.memberName())
                                 .build());
         }

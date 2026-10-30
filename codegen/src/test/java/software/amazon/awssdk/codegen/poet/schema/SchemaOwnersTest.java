@@ -46,8 +46,8 @@ class SchemaOwnersTest {
                                                 + "@service(sdkId: \"Clash\")\n@rpcv2Cbor\n"
                                                 + "service ClashService { version: \"2024-01-01\", operations: [Put] }\n"
                                                 + "operation Put { input: PutInput }\n";
-    private static final String CLASH_SHAPES = "structure PutInput { Boxes: MItems, All: Schema }\n"
-                                               + "list MItems { member: Box }\n"
+    private static final String CLASH_SHAPES = "structure PutInput { Boxes: m0, All: Schema }\n"
+                                               + "list m0 { member: Box }\n"
                                                + "list Schema { member: Box }\n"
                                                + "structure Box { Items: String }\n";
     private static final TraitInitializers INITIALIZERS = TraitInitializers.load(SchemaOwnersTest.class.getClassLoader());
@@ -170,17 +170,18 @@ class SchemaOwnersTest {
 
     @Test
     void hostedFieldNamedLikeAFieldOfItsClass_isRenamedWithASchemaSuffix() {
-        // MItems and Schema are hosted in Box, which already declares M_ITEMS (for its member Items) and SCHEMA.
+        // m0 (natural field name M0) and Schema are hosted in Box, which already declares M0 (for its member 0, Items)
+        // and SCHEMA.
         IntermediateModel clash = SchemaLayoutTest.intermediateModel(CLASH_SERVICE + CLASH_SHAPES);
         SchemaCodegen codegen = generate(clash, SchemaLayout.SHAPE_LOCAL);
-        assertThat(hostedName(codegen, "clash", "MItems")).isEqualTo("M_ITEMS_SCHEMA");
+        assertThat(hostedName(codegen, "clash", "m0")).isEqualTo("M0_SCHEMA");
         assertThat(hostedName(codegen, "clash", "Schema")).isEqualTo("SCHEMA_SCHEMA");
         assertThat(hostedName(codegen, "clash", "Box")).isEqualTo("SCHEMA");
-        assertThat(owner(codegen, "clash", "MItems")).isSameAs(owner(codegen, "clash", "Box"));
+        assertThat(owner(codegen, "clash", "m0")).isSameAs(owner(codegen, "clash", "Box"));
         assertThat(codegen.schemas().owners().renames()).isEqualTo(2);
 
         SchemaCodegen partitions = generate(clash, SchemaLayout.PARTITIONS);
-        assertThat(partitions.order().field(ShapeId.fromParts("clash", "MItems")).fieldName()).isEqualTo("M_ITEMS");
+        assertThat(partitions.order().field(ShapeId.fromParts("clash", "m0")).fieldName()).isEqualTo("M0");
     }
 
     @Test
@@ -188,8 +189,8 @@ class SchemaOwnersTest {
         IntermediateModel collision = SchemaLayoutTest.intermediateModel(SchemaLayoutTest.resource("collision.smithy"));
         SchemaCodegen codegen = generate(collision, SchemaLayout.SHAPE_LOCAL);
         String ns = "collision.test";
-        assertThat(hostedName(codegen, ns, "MItemsSchema")).isEqualTo("M_ITEMS_SCHEMA");
-        assertThat(hostedName(codegen, ns, "MItems")).isEqualTo("M_ITEMS_SCHEMA_2");
+        assertThat(hostedName(codegen, ns, "m0Schema")).isEqualTo("M0_SCHEMA");
+        assertThat(hostedName(codegen, ns, "m0")).isEqualTo("M0_SCHEMA_2");
         assertThat(hostedName(codegen, ns, "Schema")).isEqualTo("SCHEMA_SCHEMA");
         // Hosted by GetObjectInput's model class; only the GetObjectRequest copy declares GREEDY_SDK_FIELDS.
         assertThat(owner(codegen, ns, "GreedySdkFields").className().simpleName()).isEqualTo("GetObjectInput");
@@ -208,10 +209,9 @@ class SchemaOwnersTest {
                        + "union Choice { Text: String }\n";
         SchemaCodegen codegen = generate(SchemaLayoutTest.intermediateModel(model), SchemaLayout.SHAPE_LOCAL);
         assertThat(codegen.serde().modelClassFieldNames(ShapeId.fromParts("greedy", "GetObjectInput")))
-            .containsExactlyInAnyOrder("SCHEMA", "M_KEY", "M_PICK", "serialVersionUID", "GREEDY_SDK_FIELDS", "key",
-                                       "pick");
+            .containsExactlyInAnyOrder("SCHEMA", "M0", "M1", "serialVersionUID", "GREEDY_SDK_FIELDS", "key", "pick");
         assertThat(codegen.serde().modelClassFieldNames(ShapeId.fromParts("greedy", "Choice")))
-            .containsExactlyInAnyOrder("SCHEMA", "M_TEXT", "serialVersionUID", "text", "type");
+            .containsExactlyInAnyOrder("SCHEMA", "M0", "serialVersionUID", "text", "type");
     }
 
     @Test
@@ -221,7 +221,7 @@ class SchemaOwnersTest {
         Map<ShapeId, String> reverse = ownerNames(generate(SchemaLayoutTest.intermediateModel(
             Arrays.asList(CLASH_PREFIX + CLASH_SHAPES, CLASH_SERVICE)), SchemaLayout.SHAPE_LOCAL));
         assertThat(reverse).isEqualTo(forward);
-        assertThat(forward).containsEntry(ShapeId.fromParts("clash", "MItems"), "Box.M_ITEMS_SCHEMA")
+        assertThat(forward).containsEntry(ShapeId.fromParts("clash", "m0"), "Box.M0_SCHEMA")
                            .containsEntry(ShapeId.fromParts("clash", "Schema"), "Box.SCHEMA_SCHEMA");
     }
 

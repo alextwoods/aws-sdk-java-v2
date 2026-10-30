@@ -36,9 +36,15 @@ public final class ThingNotFoundException extends DemoException implements ToCop
     .shapeClass(ThingNotFoundException.class)
     .build();
 
-  static final Schema M_MESSAGE = SCHEMA.member("message");
+  /**
+   * Member {@code message}.
+   */
+  static final Schema M0 = SCHEMA.member("message");
 
-  static final Schema M_REASON = SCHEMA.member("Reason");
+  /**
+   * Member {@code Reason}.
+   */
+  static final Schema M1 = SCHEMA.member("Reason");
 
   private static final long serialVersionUID = 1L;
 
@@ -88,10 +94,10 @@ public final class ThingNotFoundException extends DemoException implements ToCop
   @Override
   public void serializeMembers(ShapeSerializer serializer) {
     if (rawMessage() != null) {
-      serializer.writeString(M_MESSAGE, rawMessage());
+      serializer.writeString(M0, rawMessage());
     }
     if (this.reason != null) {
-      serializer.writeString(M_REASON, this.reason);
+      serializer.writeString(M1, this.reason);
     }
   }
 

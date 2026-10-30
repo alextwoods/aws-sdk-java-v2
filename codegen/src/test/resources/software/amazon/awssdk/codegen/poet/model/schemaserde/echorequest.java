@@ -46,11 +46,20 @@ public final class EchoRequest extends SharedRequest implements ToCopyableBuilde
     .shapeClass(EchoRequest.class)
     .build();
 
-  static final Schema M_NAME = SCHEMA.member("Name");
+  /**
+   * Member {@code Name}.
+   */
+  static final Schema M0 = SCHEMA.member("Name");
 
-  static final Schema M_THING = SCHEMA.member("Thing");
+  /**
+   * Member {@code Thing}.
+   */
+  static final Schema M1 = SCHEMA.member("Thing");
 
-  static final Schema M_THINGS = SCHEMA.member("Things");
+  /**
+   * Member {@code Things}.
+   */
+  static final Schema M2 = SCHEMA.member("Things");
 
   final String name;
 
@@ -180,13 +189,13 @@ public final class EchoRequest extends SharedRequest implements ToCopyableBuilde
   @Override
   public void serializeMembers(ShapeSerializer serializer) {
     if (this.name != null) {
-      serializer.writeString(M_NAME, this.name);
+      serializer.writeString(M0, this.name);
     }
     if (this.thing != null) {
-      serializer.writeStruct(M_THING, this.thing);
+      serializer.writeStruct(M1, this.thing);
     }
     if (this.things != null && !(this.things instanceof SdkAutoConstructList)) {
-      serializer.writeList(M_THINGS, this.things, this.things.size(), SharedSharedSerde.ThingListSerde.INSTANCE);
+      serializer.writeList(M2, this.things, this.things.size(), SharedSharedSerde.ThingListSerde.INSTANCE);
     }
   }
 
