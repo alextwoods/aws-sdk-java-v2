@@ -24,11 +24,11 @@ import software.amazon.awssdk.utils.Validate;
 /**
  * Finds the {@link SdkClientConfiguration.Builder} behind the service configuration builder a plugin receives.
  *
- * <p>{@link SdkServiceClientConfiguration.Builder} has no setter for the client transport. Every generated
+ * <p>{@link SdkServiceClientConfiguration.Builder} has no setter for the HTTP clients. Every generated
  * {@code <Service>ServiceClientConfigurationBuilder}, and the dynamic client's
  * {@code DynamicServiceClientConfigurationBuilder}, wraps the client's {@link SdkClientConfiguration.Builder} in a
- * private field, so the mock plugin reads that field, found by its type, to set {@code SdkClientOption.CLIENT_TRANSPORT}
- * and {@code ASYNC_CLIENT_TRANSPORT}.
+ * private field, so the mock plugin reads that field, found by its type, to set {@code SdkClientOption.SYNC_HTTP_CLIENT}
+ * and {@code ASYNC_HTTP_CLIENT}.
  */
 @SdkInternalApi
 public final class ClientConfigurationAccess {

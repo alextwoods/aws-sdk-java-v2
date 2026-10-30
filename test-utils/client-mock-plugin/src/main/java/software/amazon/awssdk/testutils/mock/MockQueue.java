@@ -149,7 +149,7 @@ public final class MockQueue {
     }
 
     /**
-     * Enqueues an exception that the transport throws as it is, without a response.
+     * Enqueues an exception that the call throws as it is, instead of sending the request.
      *
      * @param failure the exception, for example an {@code SdkClientException} wrapping an {@code IOException}
      * @return this queue

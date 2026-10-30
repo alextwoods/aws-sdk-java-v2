@@ -24,7 +24,7 @@ import software.amazon.awssdk.utils.Validate;
 
 /**
  * A mocked result to return from a {@link MockPlugin}: an {@link Output} serialized into a response, a raw
- * {@link Response}, or an {@link Error} thrown by the transport.
+ * {@link Response}, or an {@link Error} thrown instead of sending the request.
  *
  * <p>Port of smithy-java {@code MockedResult}. The sealed interface of records is a class with a private constructor
  * and three final nested classes, created with {@link #output(SerializableStruct)}, {@link #response(SdkHttpFullResponse)}
@@ -71,7 +71,7 @@ public abstract class MockedResult {
     }
 
     /**
-     * Returns a result that makes the transport throw an exception instead of returning a response.
+     * Returns a result that makes the call throw an exception instead of sending the request.
      *
      * @param error the exception
      * @return the result
@@ -168,7 +168,7 @@ public abstract class MockedResult {
     }
 
     /**
-     * An exception thrown by the transport instead of a response, without serializing it.
+     * An exception thrown instead of sending the request, without serializing it.
      *
      * <p>To serialize a modeled exception and have the client's protocol deserialize and throw it, use an
      * {@link Output}.

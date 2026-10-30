@@ -49,7 +49,7 @@ public final class MockedRequest {
     }
 
     /**
-     * Returns the HTTP request the client's protocol serialized and the pipeline sent to the transport.
+     * Returns the HTTP request the client's protocol serialized and the pipeline signed, as it would be sent.
      *
      * @return the request
      */

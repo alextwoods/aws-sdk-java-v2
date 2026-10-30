@@ -15,31 +15,36 @@
 
 package software.amazon.awssdk.testutils.mock;
 
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import software.amazon.awssdk.annotations.SdkPublicApi;
 import software.amazon.awssdk.annotations.ThreadSafe;
 import software.amazon.awssdk.core.SdkPlugin;
 import software.amazon.awssdk.core.SdkRequest;
 import software.amazon.awssdk.core.SdkServiceClientConfiguration;
+import software.amazon.awssdk.core.async.SdkPublisher;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
-import software.amazon.awssdk.core.client.protocol.AsyncClientTransport;
-import software.amazon.awssdk.core.client.protocol.AsyncResponseHandoff;
 import software.amazon.awssdk.core.client.protocol.ClientProtocol;
-import software.amazon.awssdk.core.client.protocol.ClientTransport;
-import software.amazon.awssdk.core.client.protocol.HttpMessageExchange;
-import software.amazon.awssdk.core.client.protocol.MessageExchange;
 import software.amazon.awssdk.core.interceptor.Context;
-import software.amazon.awssdk.core.interceptor.ExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.ExecutionInterceptor;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
+import software.amazon.awssdk.http.ExecutableHttpRequest;
+import software.amazon.awssdk.http.HttpExecuteRequest;
+import software.amazon.awssdk.http.HttpExecuteResponse;
+import software.amazon.awssdk.http.SdkHttpClient;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
+import software.amazon.awssdk.http.SdkHttpRequest;
+import software.amazon.awssdk.http.async.AsyncExecuteRequest;
+import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
 import software.amazon.awssdk.schema.ApiOperation;
 import software.amazon.awssdk.schema.Schema;
 import software.amazon.awssdk.schema.SerializableStruct;
@@ -47,18 +52,22 @@ import software.amazon.awssdk.schema.ShapeId;
 import software.amazon.awssdk.schema.TraitKey;
 import software.amazon.awssdk.testutils.mock.internal.ClientConfigurationAccess;
 import software.amazon.awssdk.utils.CompletableFutureUtils;
+import software.amazon.awssdk.utils.FunctionalUtils;
+import software.amazon.awssdk.utils.IoUtils;
 import software.amazon.awssdk.utils.Validate;
 
 /**
- * Mocks a generated client or a dynamic client by replacing its transport: calls return queued results instead of
- * sending requests.
+ * Mocks a generated client or a dynamic client: calls return queued results instead of sending requests.
  *
- * <p>The plugin installs a mock transport as the client's {@code SdkClientOption.CLIENT_TRANSPORT} (synchronous
- * clients) and {@code ASYNC_CLIENT_TRANSPORT} (asynchronous clients). The rest of the request pipeline runs unchanged:
- * the client's protocol serializes and the pipeline signs each request, and the protocol deserializes each mocked
- * response. The client's HTTP client is never called, so no network request is sent.
+ * <p>The plugin replaces the client's HTTP clients ({@code SdkClientOption.SYNC_HTTP_CLIENT} and
+ * {@code ASYNC_HTTP_CLIENT}) with placeholders that never open a connection, and adds an execution interceptor after
+ * the client's other interceptors. The request pipeline runs unchanged: the client's protocol serializes and the
+ * pipeline signs each request, the interceptor picks the mocked result at {@code beforeTransmission}, the placeholder
+ * HTTP client returns it as the attempt's response, and the protocol deserializes it. The other interceptors see the
+ * mocked response as they would see a real one. The HTTP client configured on the client builder is never called, so no
+ * network request is sent.
  *
- * <p>For each attempt the transport asks the matchers, in the order they were added, for a {@link MockedResult}; a
+ * <p>For each attempt the interceptor asks the matchers, in the order they were added, for a {@link MockedResult}; a
  * {@link MockQueue} added with {@link Builder#addQueue} is a matcher that polls the queue. The first non-null result is
  * used:
  * <ul>
@@ -67,7 +76,8 @@ import software.amazon.awssdk.utils.Validate;
  *     or one of its errors; otherwise the call fails with an {@link IllegalStateException} naming the expected and the
  *     queued shape IDs, and the result is still consumed;</li>
  *     <li>a raw response ({@link MockedResult.Response}) is returned unchanged;</li>
- *     <li>an {@link MockedResult.Error} is thrown by the transport.</li>
+ *     <li>an {@link MockedResult.Error} is thrown from {@code beforeTransmission}, before the request would be
+ *     sent.</li>
  * </ul>
  * When no matcher returns a result, for example because the queues are empty, the call fails with an
  * {@link IllegalStateException} whose message starts with {@code "Mock queue exhausted"}.
@@ -84,10 +94,10 @@ import software.amazon.awssdk.utils.Validate;
  * }</pre>
  *
  * <p>The plugin works only with clients generated with schema-based serialization and with the dynamic client: the
- * transport reads the call's {@link SdkExecutionAttribute#API_OPERATION} and
+ * interceptor reads the call's {@link SdkExecutionAttribute#API_OPERATION} and
  * {@link SdkExecutionAttribute#CLIENT_PROTOCOL}. A dynamic client runs its plugins once for its synchronous and once
- * for its asynchronous configuration; both transports serve calls from the same matchers and queues, so synchronous
- * and asynchronous calls consume one queue in call order. Dynamic outputs are documents: enqueue them with
+ * for its asynchronous configuration; both serve calls from the same matchers and queues, so synchronous and
+ * asynchronous calls consume one queue in call order. Dynamic outputs are documents: enqueue them with
  * {@link MockQueue#enqueueDocument}, and a queued modeled error, such as a {@code DocumentException}, with
  * {@link MockQueue#enqueueError}:
  * <pre>{@code
@@ -98,16 +108,21 @@ import software.amazon.awssdk.utils.Validate;
  * client.call("GetThing", input); // returns the queued document
  * }</pre>
  *
- * <p>Port of smithy-java {@code MockPlugin}. It does not wrap the client's protocol; the call's input is read by an
- * execution interceptor that the plugin adds.
+ * <p>Port of smithy-java {@code MockPlugin}. It does not wrap the client's protocol; the call's input and request are
+ * read by the execution interceptor that the plugin adds.
  */
 @SdkPublicApi
 @ThreadSafe
 public final class MockPlugin implements SdkPlugin {
-    private static final ExecutionAttribute<SerializableStruct> MOCKED_INPUT = new ExecutionAttribute<>("MockedInput");
+    private static final String INVOCATION_ID_HEADER = "amz-sdk-invocation-id";
+    private static final String ATTEMPT_HEADER = "amz-sdk-request";
 
     private final List<Function<MatcherRequest, MockedResult>> matchers;
     private final List<MockedRequest> requests = Collections.synchronizedList(new ArrayList<>());
+    /**
+     * The responses the interceptor picked, by attempt, until the placeholder HTTP client returns them.
+     */
+    private final Map<String, SdkHttpFullResponse> mockedResponses = new ConcurrentHashMap<>();
     private final boolean trackRequests;
 
     private MockPlugin(Builder builder) {
@@ -125,7 +140,7 @@ public final class MockPlugin implements SdkPlugin {
     }
 
     /**
-     * Installs the mock transports, and an interceptor that records the call's input, on the client.
+     * Replaces the client's HTTP clients with placeholders, and adds the interceptor that answers each attempt.
      *
      * @param config the configuration of a generated or dynamic client
      * @throws IllegalStateException if {@code config} is not the configuration builder of a generated or dynamic
@@ -134,9 +149,9 @@ public final class MockPlugin implements SdkPlugin {
     @Override
     public void configureClient(SdkServiceClientConfiguration.Builder config) {
         SdkClientConfiguration.Builder clientConfiguration = ClientConfigurationAccess.clientConfiguration(config);
-        clientConfiguration.option(SdkClientOption.CLIENT_TRANSPORT, new MockClientTransport());
-        clientConfiguration.option(SdkClientOption.ASYNC_CLIENT_TRANSPORT, new MockAsyncClientTransport());
-        config.overrideConfiguration(o -> o.addExecutionInterceptor(new InputRecorder()));
+        clientConfiguration.option(SdkClientOption.SYNC_HTTP_CLIENT, new PlaceholderHttpClient());
+        clientConfiguration.option(SdkClientOption.ASYNC_HTTP_CLIENT, new PlaceholderAsyncHttpClient());
+        config.overrideConfiguration(o -> o.addExecutionInterceptor(new MockingInterceptor()));
     }
 
     /**
@@ -157,15 +172,14 @@ public final class MockPlugin implements SdkPlugin {
         requests.clear();
     }
 
-    private SdkHttpFullResponse respond(ExecutionAttributes context, SdkHttpFullRequest request) {
+    private SdkHttpFullResponse respond(ExecutionAttributes context, SerializableStruct input,
+                                        SdkHttpFullRequest request) {
         ApiOperation<?, ?> operation = Validate.notNull(context.getAttribute(SdkExecutionAttribute.API_OPERATION),
                                                         "MockPlugin needs a client generated with schema-based "
                                                         + "serialization: the call has no API_OPERATION");
-        SerializableStruct input = context.getAttribute(MOCKED_INPUT);
         if (trackRequests) {
             requests.add(new MockedRequest(input, request));
         }
-
         MatcherRequest matcherRequest = new MatcherRequest(context, operation, input, request);
         MockedResult result = null;
         for (Function<MatcherRequest, MockedResult> matcher : matchers) {
@@ -178,7 +192,6 @@ public final class MockPlugin implements SdkPlugin {
             throw new IllegalStateException("Mock queue exhausted: no queued result or matcher for the call to "
                                             + operation.schema().id());
         }
-
         if (result instanceof MockedResult.Response) {
             return ((MockedResult.Response) result).response();
         }
@@ -214,6 +227,48 @@ public final class MockPlugin implements SdkPlugin {
         if (!expected.contains(queued)) {
             throw new IllegalStateException("Expected one of " + expected + " but queued " + queued);
         }
+    }
+
+    /**
+     * The request as it would be sent: the signed HTTP request, with the request body when the pipeline exposes it as
+     * a content stream (synchronous calls).
+     */
+    private static SdkHttpFullRequest sentRequest(Context.BeforeTransmission context) {
+        SdkHttpRequest request = context.httpRequest();
+        SdkHttpFullRequest.Builder sent;
+        if (request instanceof SdkHttpFullRequest) {
+            sent = ((SdkHttpFullRequest) request).toBuilder();
+        } else {
+            SdkHttpFullRequest.Builder copy = SdkHttpFullRequest.builder()
+                                                                .method(request.method())
+                                                                .protocol(request.protocol())
+                                                                .host(request.host())
+                                                                .port(request.port())
+                                                                .encodedPath(request.encodedPath());
+            request.forEachRawQueryParameter(copy::putRawQueryParameter);
+            request.forEachHeader(copy::putHeader);
+            sent = copy;
+        }
+        context.requestBody().ifPresent(body -> sent.contentStreamProvider(body.contentStreamProvider()));
+        return sent.build();
+    }
+
+    /**
+     * Identifies an attempt by the invocation ID and attempt number headers the request pipeline adds to every request
+     * before it is signed, so the placeholder HTTP client finds the response the interceptor picked for it.
+     */
+    private static String attemptKey(SdkHttpRequest request) {
+        return request.firstMatchingHeader(INVOCATION_ID_HEADER).orElse("") + "; "
+               + request.firstMatchingHeader(ATTEMPT_HEADER).orElse("");
+    }
+
+    private SdkHttpFullResponse takeMockedResponse(SdkHttpRequest request) {
+        SdkHttpFullResponse response = mockedResponses.remove(attemptKey(request));
+        if (response == null) {
+            throw new IllegalStateException("MockPlugin picked no response for the request " + attemptKey(request)
+                                            + ": its interceptor did not see the request at beforeTransmission");
+        }
+        return response;
     }
 
     @SuppressWarnings("unchecked")
@@ -281,30 +336,46 @@ public final class MockPlugin implements SdkPlugin {
     }
 
     /**
-     * Records the input of each call for the transport.
+     * Picks the mocked result of each attempt at {@code beforeTransmission}, for the placeholder HTTP client to return.
+     * Added after the client's other interceptors, so it sees the request they modified.
      */
-    private static final class InputRecorder implements ExecutionInterceptor {
+    private final class MockingInterceptor implements ExecutionInterceptor {
         @Override
         public void beforeTransmission(Context.BeforeTransmission context, ExecutionAttributes executionAttributes) {
             SdkRequest request = context.request();
-            if (request instanceof SerializableStruct) {
-                executionAttributes.putAttribute(MOCKED_INPUT, (SerializableStruct) request);
-            }
+            SerializableStruct input = request instanceof SerializableStruct ? (SerializableStruct) request : null;
+            SdkHttpFullResponse response = respond(executionAttributes, input, sentRequest(context));
+            mockedResponses.put(attemptKey(context.httpRequest()), response);
         }
     }
 
     /**
-     * The synchronous mock transport.
+     * Returns the response the mocking interceptor picked for the attempt, without reading the request or opening a
+     * connection.
      */
-    private final class MockClientTransport implements ClientTransport<SdkHttpFullRequest, SdkHttpFullResponse> {
+    private final class PlaceholderHttpClient implements SdkHttpClient {
         @Override
-        public MessageExchange<SdkHttpFullRequest, SdkHttpFullResponse> messageExchange() {
-            return HttpMessageExchange.INSTANCE;
+        public ExecutableHttpRequest prepareRequest(HttpExecuteRequest request) {
+            SdkHttpRequest httpRequest = request.httpRequest();
+            return new ExecutableHttpRequest() {
+                @Override
+                public HttpExecuteResponse call() {
+                    SdkHttpFullResponse response = takeMockedResponse(httpRequest);
+                    return HttpExecuteResponse.builder()
+                                              .response(response.toBuilder().content(null).build())
+                                              .responseBody(response.content().orElse(null))
+                                              .build();
+                }
+
+                @Override
+                public void abort() {
+                }
+            };
         }
 
         @Override
-        public SdkHttpFullResponse send(ExecutionAttributes context, SdkHttpFullRequest request) {
-            return respond(context, request);
+        public String clientName() {
+            return "MockPlugin";
         }
 
         @Override
@@ -313,25 +384,29 @@ public final class MockPlugin implements SdkPlugin {
     }
 
     /**
-     * The asynchronous mock transport. Responses are complete, with buffered bodies, so the streaming handoff is not
-     * used.
+     * The asynchronous counterpart of {@link PlaceholderHttpClient}: it publishes the mocked body as one buffer.
      */
-    private final class MockAsyncClientTransport
-        implements AsyncClientTransport<SdkHttpFullRequest, SdkHttpFullResponse> {
+    private final class PlaceholderAsyncHttpClient implements SdkAsyncHttpClient {
         @Override
-        public MessageExchange<SdkHttpFullRequest, SdkHttpFullResponse> messageExchange() {
-            return HttpMessageExchange.INSTANCE;
+        public CompletableFuture<Void> execute(AsyncExecuteRequest request) {
+            try {
+                SdkHttpFullResponse response = takeMockedResponse(request.request());
+                List<ByteBuffer> body = response.content()
+                                                .map(c -> FunctionalUtils.invokeSafely(() -> IoUtils.toByteArray(c)))
+                                                .map(bytes -> Collections.singletonList(ByteBuffer.wrap(bytes)))
+                                                .orElseGet(Collections::emptyList);
+                request.responseHandler().onHeaders(response.toBuilder().content(null).build());
+                request.responseHandler().onStream(SdkPublisher.fromIterable(body));
+                return CompletableFuture.completedFuture(null);
+            } catch (RuntimeException e) {
+                request.responseHandler().onError(e);
+                return CompletableFutureUtils.failedFuture(e);
+            }
         }
 
         @Override
-        public CompletableFuture<SdkHttpFullResponse> send(ExecutionAttributes context,
-                                                           SdkHttpFullRequest request,
-                                                           AsyncResponseHandoff<SdkHttpFullResponse> streamingHandoff) {
-            try {
-                return CompletableFuture.completedFuture(respond(context, request));
-            } catch (Throwable t) {
-                return CompletableFutureUtils.failedFuture(t);
-            }
+        public String clientName() {
+            return "MockPlugin";
         }
 
         @Override
