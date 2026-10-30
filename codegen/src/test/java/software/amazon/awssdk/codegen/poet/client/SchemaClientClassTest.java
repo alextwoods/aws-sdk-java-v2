@@ -36,18 +36,18 @@ import software.amazon.awssdk.utils.IoUtils;
 import software.amazon.smithy.model.Model;
 
 /**
- * Generated client methods of schema-enabled services call {@code withOperation(<Svc>Operations.op())} with no
- * marshaller, response handler or exception metadata mapping (task 3.32, Requirements 23.6, 30.3, 37.2). The fixture
+ * Generated client methods of schema-enabled services start their execution parameters from
+ * {@code clientProtocol.executionParams(<Svc>Operations.op())}, whose marshaller and response handlers come from the
+ * client's {@code ClientProtocolHandlers}, and generate no marshaller, response handler or exception metadata mapping.
+ * The fixture
  * service, {@code schema-routing.smithy}, defaults to rpcv2Cbor like CloudWatch and has routed operations (with a host
  * prefix, request compression, a required checksum, pagination) and two that stay on the legacy path (an event
  * stream, and an input class without schema serde members). The golden files of services generated from C2J (the
  * other client class tests) do not change.
  */
 class SchemaClientClassTest {
-    private static final String CLOUDWATCH_LIKE_PROTOCOLS = "@rpcv2Cbor\n@awsJson1_0\n@awsQuery";
-
     /**
-     * A restJson1 service with a streaming blob input (with a header member) and a streaming blob output (task 7.19).
+     * A restJson1 service with a streaming blob input (with a header member) and a streaming blob output.
      */
     private static final String REST_JSON_STREAMING = String.join(
         "\n",
@@ -135,7 +135,7 @@ class SchemaClientClassTest {
 
     @Test
     void routing_whenAnErrorClassHasNoSchemaSerdeMembers_keepsEveryOperationOnTheLegacyPath() {
-        // The service-wide Error_Registry could resolve InternalFault for any operation, and could not build it.
+        // The service-wide error registry could resolve InternalFault for any operation, and could not build it.
         IntermediateModel model = model(resource().replace("structure InternalFault {",
                                                            "structure InternalFault {\n    Code: BigInteger"));
         SchemaOperationRouting routing = routing(model);
@@ -143,7 +143,7 @@ class SchemaClientClassTest {
         assertThat(routing.legacyReason(model.getOperation("GetThing")))
             .isEqualTo("the error classes of [demo#InternalFault] have no schema serde members");
         String sync = PoetUtils.buildJavaFile(new SyncClientClass(params(model))).toString();
-        assertThat(sync).doesNotContain("withOperation(")
+        assertThat(sync).doesNotContain("clientProtocol")
                         .contains(".withMarshaller(new GetThingRequestMarshaller(protocolFactory))");
     }
 
@@ -157,9 +157,13 @@ class SchemaClientClassTest {
         String async = PoetUtils.buildJavaFile(new AsyncClientClass(params(model))).toString();
 
         for (String client : new String[] {sync, async}) {
-            assertThat(client).contains(".withOperation(DemoOperations.getThing())")
+            assertThat(client).contains("clientProtocol.executionParams(DemoOperations.getThing())",
+                                        "this.clientProtocol = ClientProtocolHandlers.create("
+                                        + "this.clientConfiguration.option(SdkClientOption.CLIENT_PROTOCOL), "
+                                        + "this.clientConfiguration)")
                               .doesNotContain("protocolFactory", "createErrorResponseHandler", "Marshaller",
-                                              "HttpResponseHandler", "ExceptionMetadata", "JsonOperationMetadata");
+                                              "HttpResponseHandler", "ExceptionMetadata", "JsonOperationMetadata",
+                                              "withOperationName", "protocolSettings", "RpcV2CborProtocol");
         }
     }
 
@@ -173,17 +177,6 @@ class SchemaClientClassTest {
 
         assertThat(sync).doesNotContain("protocolFactory");
         assertThat(async).contains("new WatchThingsRequestMarshaller(protocolFactory)");
-    }
-
-    @Test
-    void routing_withADefaultProtocolWithoutAFactory_isEmptyAndKeepsTheLegacyCalls() {
-        // awsJson1_0 has no ClientProtocolFactory in phase 2, so the client keeps its marshallers.
-        IntermediateModel model = model(resource().replace(CLOUDWATCH_LIKE_PROTOCOLS, "@awsJson1_0\n@awsQuery"));
-
-        assertThat(SchemaOperationRouting.forClient(model, params(model).getSchemaCodegen())).isEmpty();
-        String sync = PoetUtils.buildJavaFile(new SyncClientClass(params(model))).toString();
-        assertThat(sync).doesNotContain("withOperation(", "DemoOperations")
-                        .contains(".withMarshaller(new GetThingRequestMarshaller(protocolFactory))");
     }
 
     @Test
@@ -201,7 +194,7 @@ class SchemaClientClassTest {
 
     @Test
     void clientClasses_withRestJson1StreamingOperations_routeThemWithTheBodyAndTheTransformer() {
-        IntermediateModel model = model(REST_JSON_STREAMING, staged());
+        IntermediateModel model = model(REST_JSON_STREAMING);
         SchemaOperationRouting routing = routing(model);
         assertThat(routing.routes(model.getOperation("PutBlob"))).isTrue();
         assertThat(routing.routes(model.getOperation("GetBlob"))).isTrue();
@@ -210,13 +203,19 @@ class SchemaClientClassTest {
         String async = PoetUtils.buildJavaFile(new AsyncClientClass(params(model))).toString();
 
         for (String client : new String[] {sync, async}) {
-            assertThat(client).contains(".withOperation(StreamsOperations.putBlob())",
-                                        ".withOperation(StreamsOperations.getBlob())")
-                              .doesNotContain("StreamingRequestMarshaller", "Marshaller(", "protocolFactory");
+            assertThat(client).contains("clientProtocol.executionParams(StreamsOperations.putBlob())",
+                                        "clientProtocol.executionParams(StreamsOperations.getBlob())")
+                              .doesNotContain("RequestMarshaller(", "protocolFactory");
         }
-        assertThat(sync).contains(".withRequestBody(requestBody)", ".withResponseTransformer(responseTransformer), "
-                                                                    + "responseTransformer);");
+        assertThat(sync).contains(".withRequestBody(requestBody)",
+                                  ".withMarshaller(StreamingRequestMarshaller.builder()"
+                                  + ".delegateMarshaller(clientProtocol.marshaller(StreamsOperations.putBlob()))"
+                                  + ".requestBody(requestBody)",
+                                  ".withResponseTransformer(responseTransformer), responseTransformer);");
         assertThat(async).contains(".withAsyncRequestBody(requestBody)",
+                                   ".withMarshaller(AsyncStreamingRequestMarshaller.builder()"
+                                   + ".delegateMarshaller(clientProtocol.marshaller(StreamsOperations.putBlob()))"
+                                   + ".asyncRequestBody(requestBody)",
                                    ".withAsyncResponseTransformer(asyncResponseTransformer), asyncResponseTransformer)",
                                    "finalAsyncResponseTransformer.exceptionOccurred(e)",
                                    "endOfStreamFuture.whenComplete(");
@@ -252,10 +251,6 @@ class SchemaClientClassTest {
     }
 
     private static IntermediateModel model(String src) {
-        return model(src, CustomizationConfig.create());
-    }
-
-    private static IntermediateModel model(String src, CustomizationConfig customization) {
         Model smithy = Model.assembler()
                             .discoverModels(Model.class.getClassLoader())
                             .addUnparsedModel("schema-routing.smithy", src)
@@ -263,18 +258,9 @@ class SchemaClientClassTest {
                             .unwrap();
         return new SmithyIntermediateModelBuilder(SmithyModels.builder()
                                                               .model(smithy)
-                                                              .customizationConfig(customization)
+                                                              .customizationConfig(CustomizationConfig.create())
                                                               .build())
             .build();
-    }
-
-    /**
-     * restJson1 is a staged client protocol, available with {@code stagedClientProtocols} (the Protocol_Test_Services).
-     */
-    private static CustomizationConfig staged() {
-        CustomizationConfig customization = CustomizationConfig.create();
-        customization.setStagedClientProtocols(true);
-        return customization;
     }
 
     private static String resource() {

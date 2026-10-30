@@ -16,10 +16,10 @@
 package software.amazon.awssdk.codegen.poet.builder;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static software.amazon.awssdk.codegen.poet.builder.BuilderClassTestUtils.validateGeneration;
 
 import com.squareup.javapoet.TypeSpec;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,10 +40,9 @@ import software.amazon.smithy.model.Model;
 import software.amazon.smithy.model.shapes.ShapeId;
 
 /**
- * Runtime protocol selection in the base client builders of schema-enabled services (task 3.23, Requirements 12.1,
- * 12.3, 12.5, 16.3, 10.8), protocol selection by constant with the {@code <Svc>Protocol} enum (task 15.2,
- * Requirements 12.8–12.10), and the legacy protocol option that a schema-based service's builder does not set (task
- * 5.1). Builders of services generated from C2J are covered by the other builder tests, whose golden files do not
+ * Runtime protocol selection in the base client builders of schema-enabled services, protocol selection by constant
+ * with the {@code <Svc>Protocol} enum, and the legacy protocol option that a schema-based service's builder does not
+ * set. Builders of services generated from C2J are covered by the other builder tests, whose golden files do not
  * change.
  */
 class SchemaClientBuilderTest {
@@ -81,20 +80,18 @@ class SchemaClientBuilderTest {
     }
 
     /**
-     * Requirements 12.3 and 12.8, task 15.2: one constant per declared protocol, in priority order whatever the order
-     * of the traits in the model. Staging restricts only the default, so a staged protocol is still a constant.
+     * One constant per declared protocol, in priority order whatever the order of the traits in the model.
      */
     @ParameterizedTest
     @CsvSource({
-        "@awsQuery @awsJson1_0 @rpcv2Cbor, false, RPC_V2_CBOR AWS_JSON_1_0 AWS_QUERY",
-        "@ec2Query @awsQuery @restXml @restJson1 @awsJson1_1 @awsJson1_0 @rpcv2Cbor, true, "
+        "@awsQuery @awsJson1_0 @rpcv2Cbor, RPC_V2_CBOR AWS_JSON_1_0 AWS_QUERY",
+        "@ec2Query @awsQuery @restXml @restJson1 @awsJson1_1 @awsJson1_0 @rpcv2Cbor, "
         + "RPC_V2_CBOR AWS_JSON_1_0 AWS_JSON_1_1 REST_JSON_1 REST_XML AWS_QUERY EC2_QUERY",
-        "@restXml, true, REST_XML",
-        "@restJson1 @rpcv2Cbor, false, RPC_V2_CBOR REST_JSON_1"
+        "@restXml, REST_XML",
+        "@restJson1 @rpcv2Cbor, RPC_V2_CBOR REST_JSON_1"
     })
-    void declaredProtocols_haveOneConstantPerDeclaredProtocolInPriorityOrder(String traits, boolean staged,
-                                                                               String constants) {
-        IntermediateModel model = model(traits, staged ? stagedClientProtocols() : CustomizationConfig.create());
+    void declaredProtocols_haveOneConstantPerDeclaredProtocolInPriorityOrder(String traits, String constants) {
+        IntermediateModel model = model(traits);
 
         ClientProtocolSelection selection = ClientProtocolSelection.forModel(model).orElseThrow(AssertionError::new);
 
@@ -111,20 +108,10 @@ class SchemaClientBuilderTest {
     }
 
     @Test
-    void protocolEnum_withoutRuntimeProtocolSelection_isNotGenerated() {
-        IntermediateModel model = model("@awsJson1_0\n@awsQuery");
-
-        // CommonClientGeneratorTasks adds the enum only when the selection is present.
-        assertThat(ClientProtocolSelection.forModel(model)).isEmpty();
-        assertThatThrownBy(() -> new ProtocolEnumClass(model)).isInstanceOf(IllegalArgumentException.class)
-                                                               .hasMessageContaining("demo#DemoService");
-    }
-
-    @Test
     void baseClientBuilderClass_forASchemaBasedService_setsNoLegacyProtocolOption() {
-        // Every operation of the fixture is routed (task 5.1): no legacy JSON protocol factory reads
-        // ENABLE_FAST_UNMARSHALLER, so the builder does not set it.
-        IntermediateModel model = model("@rpcv2Cbor\n@awsJson1_0\n@awsQuery");
+        // Every operation of the fixture is routed: no legacy JSON protocol factory reads ENABLE_FAST_UNMARSHALLER, so
+        // the builder does not set it.
+        IntermediateModel model = model("@awsJson1_0\n@awsQuery");
         SchemaCodegen schemaCodegen = schemaCodegen(model);
 
         assertThat(SchemaOperationRouting.routesEveryOperation(model, schemaCodegen)).isTrue();
@@ -133,13 +120,29 @@ class SchemaClientBuilderTest {
     }
 
     @Test
-    void baseClientBuilderClass_withoutRuntimeProtocolSelection_keepsTheLegacyProtocolOption() {
+    void baseClientBuilderClass_withoutSchemaCodegen_keepsTheLegacyProtocolOption() {
         IntermediateModel model = model("@awsJson1_0\n@awsQuery");
-        SchemaCodegen schemaCodegen = schemaCodegen(model);
 
-        assertThat(SchemaOperationRouting.routesEveryOperation(model, schemaCodegen)).isFalse();
-        assertThat(new BaseClientBuilderClass(model, schemaCodegen).poetSpec().toString())
-            .contains("ENABLE_FAST_UNMARSHALLER");
+        assertThat(SchemaOperationRouting.routesEveryOperation(model, null)).isFalse();
+        assertThat(new BaseClientBuilderClass(model).poetSpec().toString()).contains("ENABLE_FAST_UNMARSHALLER");
+    }
+
+    @Test
+    void baseClientBuilderClass_defaultProtocolNamesTheFactoryNotTheProtocolEnum() {
+        IntermediateModel model = model("@rpcv2Cbor\n@awsJson1_0\n@awsQuery");
+
+        String builderClass = new BaseClientBuilderClass(model, schemaCodegen(model)).poetSpec().toString();
+
+        List<String> defaultLines = Arrays.stream(builderClass.split("\n"))
+                                          .filter(l -> l.contains("lazyOptionIfAbsent(")
+                                                       && l.contains("SdkClientOption.CLIENT_PROTOCOL, c ->"))
+                                          .collect(Collectors.toList());
+        assertThat(defaultLines).hasSize(1);
+        assertThat(defaultLines.get(0))
+            .contains("SdkClientOption.CLIENT_PROTOCOL")
+            .contains("software.amazon.awssdk.protocols.client.rpcv2.RpcV2CborProtocol.Factory.INSTANCE")
+            .doesNotContain("DemoProtocol");
+        assertThat(builderClass).doesNotContain("CLIENT_PROTOCOL_FACTORY");
     }
 
     @Test
@@ -157,19 +160,6 @@ class SchemaClientBuilderTest {
         assertThat(selection.serviceVersion()).isEqualTo("2024-01-01");
     }
 
-    @Test
-    void defaultProtocolWithOnlyAStagedFactory_keepsTheLegacyBuilder() {
-        // awsJson1_0 has a staged factory only: without stagedClientProtocols the builder gets no protocol selection.
-        IntermediateModel model = model("@awsJson1_0\n@awsQuery");
-
-        assertThat(ClientProtocolSelection.forModel(model)).isEmpty();
-        assertThat(methodNames(new BaseClientBuilderInterface(model).poetSpec()))
-            .doesNotContain("protocol", "serviceProtocol");
-        TypeSpec builderClass = new BaseClientBuilderClass(model).poetSpec();
-        assertThat(methodNames(builderClass)).doesNotContain("protocol", "serviceProtocol", "protocolSettings");
-        assertThat(builderClass.toString()).doesNotContain("CLIENT_PROTOCOL", "DemoProtocol");
-    }
-
     @ParameterizedTest
     @CsvSource({
         "@awsJson1_0 @awsQuery, aws.protocols#awsJson1_0, awsjson.AwsJson1Protocol",
@@ -184,8 +174,8 @@ class SchemaClientBuilderTest {
         "@ec2Query @awsQuery, aws.protocols#awsQuery, awsquery.AwsQueryClientProtocol",
         "@awsQuery @restXml, aws.protocols#restXml, restxml.RestXmlClientProtocol"
     })
-    void stagedClientProtocols_selectsTheStagedFactory(String traits, String protocol, String protocolClass) {
-        IntermediateModel model = model(traits, stagedClientProtocols());
+    void defaultProtocol_selectsItsFactory(String traits, String protocol, String protocolClass) {
+        IntermediateModel model = model(traits);
 
         ClientProtocolSelection selection = ClientProtocolSelection.forModel(model).orElseThrow(AssertionError::new);
 
@@ -194,29 +184,16 @@ class SchemaClientBuilderTest {
             .isEqualTo("software.amazon.awssdk.protocols.client." + protocolClass + "$Factory");
         assertThat(methodNames(new BaseClientBuilderInterface(model).poetSpec())).contains("protocol", "serviceProtocol");
         assertThat(new BaseClientBuilderClass(model, schemaCodegen(model)).poetSpec().toString())
-            .contains("CLIENT_PROTOCOL_FACTORY, software.amazon.awssdk.protocols.client." + protocolClass
-                      + ".Factory.INSTANCE");
-    }
-
-    @ParameterizedTest
-    @CsvSource({"@restJson1", "@restXml", "@awsQuery", "@ec2Query"})
-    void stagedProtocolWithoutStagedClientProtocols_keepsTheLegacyBuilder(String traits) {
-        assertThat(ClientProtocolSelection.forModel(model(traits))).isEmpty();
+            .contains("createProtocol(software.amazon.awssdk.protocols.client." + protocolClass
+                      + ".Factory.INSTANCE, protocolSettings())");
     }
 
     @Test
-    void stagedClientProtocols_keepsRpcv2CborFirst() {
-        ClientProtocolSelection selection = ClientProtocolSelection.forModel(model("@awsJson1_0\n@rpcv2Cbor",
-                                                                                   stagedClientProtocols()))
+    void defaultProtocol_isRpcv2CborFirst() {
+        ClientProtocolSelection selection = ClientProtocolSelection.forModel(model("@awsJson1_0\n@rpcv2Cbor"))
                                                                    .orElseThrow(AssertionError::new);
         assertThat(selection.factoryClass().reflectionName())
             .isEqualTo("software.amazon.awssdk.protocols.client.rpcv2.RpcV2CborProtocol$Factory");
-    }
-
-    private static CustomizationConfig stagedClientProtocols() {
-        CustomizationConfig config = CustomizationConfig.create();
-        config.setStagedClientProtocols(true);
-        return config;
     }
 
     private static SchemaCodegen schemaCodegen(IntermediateModel model) {
@@ -228,10 +205,6 @@ class SchemaClientBuilderTest {
     }
 
     private static IntermediateModel model(String protocolTraits) {
-        return model(protocolTraits, CustomizationConfig.create());
-    }
-
-    private static IntermediateModel model(String protocolTraits, CustomizationConfig config) {
         String src = "$version: \"2.0\"\nnamespace demo\n\n"
                      + "use aws.api#service\n"
                      + "use aws.auth#sigv4\n"
@@ -257,7 +230,7 @@ class SchemaClientBuilderTest {
                             .unwrap();
         return new SmithyIntermediateModelBuilder(SmithyModels.builder()
                                                               .model(smithy)
-                                                              .customizationConfig(config)
+                                                              .customizationConfig(CustomizationConfig.create())
                                                               .build())
             .build();
     }

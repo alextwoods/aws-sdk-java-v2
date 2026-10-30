@@ -34,33 +34,23 @@ import software.amazon.smithy.model.shapes.ServiceShape;
 import software.amazon.smithy.model.shapes.ShapeId;
 
 /**
- * The runtime protocol selection of a client generated with schema-based serialization (design A.11, Requirements
- * 12.1–12.4): the default protocol, picked from the protocol traits the service declares in
- * {@link ProtocolUtils#CLIENT_PROTOCOL_PRIORITY} order, and the {@code ClientProtocolFactory} the generated base
- * builder references for it.
+ * The runtime protocol selection of a client generated with schema-based serialization: the default protocol, picked
+ * from the protocol traits the service declares in {@link ProtocolUtils#CLIENT_PROTOCOL_PRIORITY} order, and the
+ * {@code ClientProtocolFactory} the generated base builder creates it with when the configuration selects no other
+ * protocol.
  *
- * <p>A client gets runtime protocol selection only when the factory of its default protocol is available to it:
- * <ul>
- *     <li>{@link #FACTORIES}, available to every service: {@code smithy.protocols#rpcv2Cbor};</li>
- *     <li>{@link #STAGED_FACTORIES}, available only to services whose {@code customization.config} sets
- *     {@code stagedClientProtocols} (the Protocol_Test_Services): {@code aws.protocols#awsJson1_0},
- *     {@code aws.protocols#awsJson1_1}, {@code aws.protocols#restJson1}, {@code aws.protocols#restXml},
- *     {@code aws.protocols#awsQuery} and {@code aws.protocols#ec2Query}. Phase 4 adds each new protocol here so its
- *     protocol tests run on the new path, while the prototype services that default to it keep the legacy path until
- *     phase 5 (tasks 9.2–9.4) moves them.</li>
- * </ul>
- * A service whose default protocol has no available factory keeps the legacy builder, because its calls still run on
- * the legacy marshallers and would ignore a configured protocol. A runtime override ({@code protocol(...)}) of a client
- * that has runtime protocol selection may use any registered factory, staged or not.
+ * <p>Every protocol in {@link #FACTORIES} has a factory: {@code smithy.protocols#rpcv2Cbor},
+ * {@code aws.protocols#awsJson1_0}, {@code aws.protocols#awsJson1_1}, {@code aws.protocols#restJson1},
+ * {@code aws.protocols#restXml}, {@code aws.protocols#awsQuery} and {@code aws.protocols#ec2Query}. A service whose
+ * default protocol has no factory keeps generated marshallers and unmarshallers. A runtime override
+ * ({@code protocol(...)}) may use any registered factory.
  *
- * <p>Staging restricts only the default. A client that has runtime protocol selection also gets a {@code <Svc>Protocol}
- * enum ({@link #protocolEnumClass()}) with one constant per {@linkplain #declaredProtocols() declared protocol}, whose
- * factory may be any factory class, staged or not (Requirements 12.8–12.10, task 15.2).
+ * <p>A client that has runtime protocol selection also gets a {@code <Svc>Protocol} enum ({@link #protocolEnumClass()})
+ * with one constant per {@linkplain #declaredProtocols() declared protocol}.
  */
 @SdkInternalApi
 public final class ClientProtocolSelection {
     private static final Map<ShapeId, ClassName> FACTORIES;
-    private static final Map<ShapeId, ClassName> STAGED_FACTORIES;
     /**
      * The name of each protocol's constant in a {@code <Svc>Protocol} enum.
      */
@@ -80,22 +70,19 @@ public final class ClientProtocolSelection {
         Map<ShapeId, ClassName> factories = new HashMap<>();
         factories.put(ShapeId.from("smithy.protocols#rpcv2Cbor"),
                       ClassName.get("software.amazon.awssdk.protocols.client.rpcv2", "RpcV2CborProtocol", "Factory"));
+        factories.put(ShapeId.from("aws.protocols#awsJson1_0"),
+                      ClassName.get("software.amazon.awssdk.protocols.client.awsjson", "AwsJson1Protocol", "Factory"));
+        factories.put(ShapeId.from("aws.protocols#awsJson1_1"),
+                      ClassName.get("software.amazon.awssdk.protocols.client.awsjson", "AwsJson11Protocol", "Factory"));
+        factories.put(ShapeId.from("aws.protocols#restJson1"),
+                      ClassName.get("software.amazon.awssdk.protocols.client.restjson", "RestJsonClientProtocol", "Factory"));
+        factories.put(ShapeId.from("aws.protocols#restXml"),
+                      ClassName.get("software.amazon.awssdk.protocols.client.restxml", "RestXmlClientProtocol", "Factory"));
+        factories.put(ShapeId.from("aws.protocols#awsQuery"),
+                      ClassName.get("software.amazon.awssdk.protocols.client.awsquery", "AwsQueryClientProtocol", "Factory"));
+        factories.put(ShapeId.from("aws.protocols#ec2Query"),
+                      ClassName.get("software.amazon.awssdk.protocols.client.awsquery", "Ec2QueryClientProtocol", "Factory"));
         FACTORIES = Collections.unmodifiableMap(factories);
-
-        Map<ShapeId, ClassName> staged = new HashMap<>();
-        staged.put(ShapeId.from("aws.protocols#awsJson1_0"),
-                   ClassName.get("software.amazon.awssdk.protocols.client.awsjson", "AwsJson1Protocol", "Factory"));
-        staged.put(ShapeId.from("aws.protocols#awsJson1_1"),
-                   ClassName.get("software.amazon.awssdk.protocols.client.awsjson", "AwsJson11Protocol", "Factory"));
-        staged.put(ShapeId.from("aws.protocols#restJson1"),
-                   ClassName.get("software.amazon.awssdk.protocols.client.restjson", "RestJsonClientProtocol", "Factory"));
-        staged.put(ShapeId.from("aws.protocols#restXml"),
-                   ClassName.get("software.amazon.awssdk.protocols.client.restxml", "RestXmlClientProtocol", "Factory"));
-        staged.put(ShapeId.from("aws.protocols#awsQuery"),
-                   ClassName.get("software.amazon.awssdk.protocols.client.awsquery", "AwsQueryClientProtocol", "Factory"));
-        staged.put(ShapeId.from("aws.protocols#ec2Query"),
-                   ClassName.get("software.amazon.awssdk.protocols.client.awsquery", "Ec2QueryClientProtocol", "Factory"));
-        STAGED_FACTORIES = Collections.unmodifiableMap(staged);
     }
 
     private final ShapeId defaultProtocol;
@@ -124,8 +111,7 @@ public final class ClientProtocolSelection {
      *
      * @param model the intermediate model
      * @return the selection, or empty if the client is not generated with schema-based serialization
-     *     ({@link SchemaCodegen#isApplicable(IntermediateModel)}) or its default protocol has no factory available to
-     *     it: none yet, or a staged one without {@code stagedClientProtocols}
+     *     ({@link SchemaCodegen#isApplicable(IntermediateModel)}) or its default protocol has no factory
      * @throws IllegalArgumentException if the service is generated with schema-based serialization and declares none of
      *     the supported protocols ({@link ProtocolUtils#resolveDefaultClientProtocol})
      */
@@ -137,9 +123,6 @@ public final class ClientProtocolSelection {
         ServiceShape service = smithy.expectShape(model.serviceId(), ServiceShape.class);
         ShapeId selected = ProtocolUtils.resolveDefaultClientProtocol(ServiceIndex.of(smithy), service);
         ClassName factory = FACTORIES.get(selected);
-        if (factory == null && model.getCustomizationConfig().isStagedClientProtocols()) {
-            factory = STAGED_FACTORIES.get(selected);
-        }
         if (factory == null) {
             return Optional.empty();
         }
@@ -155,7 +138,7 @@ public final class ClientProtocolSelection {
         Set<ShapeId> applied = ServiceIndex.of(smithy).getProtocols(service).keySet();
         List<DeclaredProtocol> declared = new ArrayList<>();
         for (ShapeId protocol : ProtocolUtils.CLIENT_PROTOCOL_PRIORITY) {
-            ClassName factory = FACTORIES.containsKey(protocol) ? FACTORIES.get(protocol) : STAGED_FACTORIES.get(protocol);
+            ClassName factory = FACTORIES.get(protocol);
             if (applied.contains(protocol) && factory != null) {
                 declared.add(new DeclaredProtocol(protocol, CONSTANT_NAMES.get(protocol), factory));
             }
@@ -171,8 +154,8 @@ public final class ClientProtocolSelection {
     }
 
     /**
-     * @return the factory class of the default protocol, whose {@code INSTANCE} the base builder sets as
-     *     {@code SdkClientOption.CLIENT_PROTOCOL_FACTORY}
+     * @return the factory class of the default protocol, whose {@code INSTANCE} the base builder creates the default
+     *     {@code SdkClientOption.CLIENT_PROTOCOL} with
      */
     public ClassName factoryClass() {
         return factoryClass;

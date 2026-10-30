@@ -64,16 +64,6 @@ class MarshallerGeneratorTasksTest {
     }
 
     @Test
-    void createTasks_withoutRuntimeProtocolSelection_generatesEveryRequestMarshaller() throws Exception {
-        IntermediateModel model = model(resource().replace(ALL_OPERATIONS, ROUTED_OPERATIONS)
-                                                  .replace("@rpcv2Cbor\n@awsJson1_0", "@awsJson1_0"));
-        MarshallerGeneratorTasks tasks = new MarshallerGeneratorTasks(params(model));
-
-        assertThat(tasks.hasTasks()).isTrue();
-        assertThat(tasks.createTasks()).hasSize(3);
-    }
-
-    @Test
     void createTasks_forAC2jModel_generatesMarshallers() throws Exception {
         MarshallerGeneratorTasks tasks = new MarshallerGeneratorTasks(params(ClientTestModels.rpcv2ServiceModels()));
 

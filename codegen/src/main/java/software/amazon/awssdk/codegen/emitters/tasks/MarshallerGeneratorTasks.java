@@ -33,7 +33,7 @@ import software.amazon.awssdk.codegen.poet.transform.MarshallerSpec;
  * Generates the {@code transform} package's request and event marshallers.
  *
  * <p>A schema-based service ({@link SchemaOperationRouting#routesEveryOperation}) generates none: every client method
- * runs on the schema-based pipeline path, so nothing references a marshaller (task 5.1, Requirement 17.12).
+ * uses schema-based serialization, so nothing references a marshaller.
  */
 public class MarshallerGeneratorTasks extends BaseGeneratorTasks {
 

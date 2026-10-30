@@ -137,8 +137,8 @@ public class BaseClientBuilderInterface implements ClassSpec {
     }
 
     /**
-     * The runtime protocol override (Requirements 12.1, 16.3): a default method, so that existing implementations of
-     * the interface still compile.
+     * The runtime protocol override: a default method, so that existing implementations of the interface still
+     * compile.
      */
     private MethodSpec protocolMethod(ClientProtocolSelection selection) {
         return MethodSpec.methodBuilder("protocol")
@@ -152,8 +152,8 @@ public class BaseClientBuilderInterface implements ClassSpec {
                                      + "which creates the protocol with the service's own settings. Setting both fails the "
                                      + "build with an {@link $T}.\n"
                                      + "<p>\n"
-                                     + "The protocol's message exchange must match the client transport's; otherwise building "
-                                     + "the client fails with an {@link $T}.",
+                                     + "The protocol must exchange SDK HTTP requests and responses; otherwise building the "
+                                     + "client fails with an {@link $T}.",
                                      ClientProtocol.class, selection.protocolEnumClass(), IllegalStateException.class,
                                      IllegalStateException.class)
                          .returns(TypeVariableName.get("B"))
@@ -162,9 +162,8 @@ public class BaseClientBuilderInterface implements ClassSpec {
     }
 
     /**
-     * Protocol selection by constant (Requirements 12.8–12.10, 16.3, task 15.2): a default method, like
-     * {@link #protocolMethod}. It has its own name, not a {@code protocol(<Svc>Protocol)} overload, so that a literal
-     * {@code protocol(null)} still compiles (task 15.1).
+     * Protocol selection by constant: a default method, like {@link #protocolMethod}. It has its own name, not a
+     * {@code protocol(<Svc>Protocol)} overload, so that a literal {@code protocol(null)} still compiles.
      */
     private MethodSpec serviceProtocolMethod(ClientProtocolSelection selection) {
         ClassName protocolEnum = selection.protocolEnumClass();

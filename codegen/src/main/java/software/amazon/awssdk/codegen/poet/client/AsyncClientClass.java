@@ -152,7 +152,8 @@ public final class AsyncClientClass extends AsyncClientInterface {
         if (protocolSpec.usesProtocolFactory()) {
             type.addField(protocolSpec.protocolFactory(model));
         }
-        type.addField(SdkClientConfiguration.class, "clientConfiguration", PRIVATE, FINAL);
+        type.addField(SdkClientConfiguration.class, "clientConfiguration", PRIVATE, FINAL)
+            .addFields(protocolSpec.additionalFields());
 
         // Kinesis doesn't support CBOR for STS yet so need another protocol factory for JSON
         if (model.getMetadata().isCborProtocol()) {
@@ -247,6 +248,7 @@ public final class AsyncClientClass extends AsyncClientInterface {
                 builder.addStatement("this.$N = init()", protocolFactoryField.name);
             }
         }
+        builder.addCode(protocolSpec.additionalConstructorStatements());
         if (model.getMetadata().isCborProtocol()) {
             builder.addStatement("this.jsonProtocolFactory = init($T.builder()).build()", AwsJsonProtocolFactory.class);
         }

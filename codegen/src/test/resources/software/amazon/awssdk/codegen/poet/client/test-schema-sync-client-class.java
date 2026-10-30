@@ -40,6 +40,7 @@ import software.amazon.awssdk.http.auth.spi.scheme.AuthSchemeOption;
 import software.amazon.awssdk.metrics.MetricCollector;
 import software.amazon.awssdk.metrics.MetricPublisher;
 import software.amazon.awssdk.metrics.NoOpMetricCollector;
+import software.amazon.awssdk.protocols.client.http.ClientProtocolHandlers;
 import software.amazon.awssdk.protocols.core.ExceptionMetadata;
 import software.amazon.awssdk.protocols.json.AwsJsonProtocol;
 import software.amazon.awssdk.protocols.json.BaseAwsJsonProtocolFactory;
@@ -88,11 +89,15 @@ final class DefaultDemoClient implements DemoClient {
 
     private final SdkClientConfiguration clientConfiguration;
 
+    private final ClientProtocolHandlers clientProtocol;
+
     protected DefaultDemoClient(SdkClientConfiguration clientConfiguration) {
         this.clientHandler = new AwsSyncClientHandler(clientConfiguration);
         this.clientConfiguration = clientConfiguration.toBuilder().option(SdkClientOption.SDK_CLIENT, this)
                 .option(SdkClientOption.API_METADATA, "Demo" + "#" + ServiceVersionInfo.VERSION).build();
         this.protocolFactory = init(SmithyRpcV2CborProtocolFactory.builder()).build();
+        this.clientProtocol = ClientProtocolHandlers.create(this.clientConfiguration.option(SdkClientOption.CLIENT_PROTOCOL),
+                this.clientConfiguration);
     }
 
     /**
@@ -189,11 +194,11 @@ final class DefaultDemoClient implements DemoClient {
             String hostPrefix = "data.";
             String resolvedHostExpression = "data.";
 
-            return clientHandler.execute(new ClientExecutionParams<GetThingRequest, GetThingResponse>()
-                    .withOperation(DemoOperations.getThing()).withProtocolMetadata(protocolMetadata)
-                    .hostPrefixExpression(resolvedHostExpression).withRequestConfiguration(clientConfiguration)
-                    .withInput(getThingRequest).withMetricCollector(apiCallMetricCollector)
-                    .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions).withEndpointResolver(this::resolveEndpoint));
+            return clientHandler.execute(clientProtocol.executionParams(DemoOperations.getThing())
+                    .withProtocolMetadata(protocolMetadata).hostPrefixExpression(resolvedHostExpression)
+                    .withRequestConfiguration(clientConfiguration).withInput(getThingRequest)
+                    .withMetricCollector(apiCallMetricCollector).withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
+                    .withEndpointResolver(this::resolveEndpoint));
         } finally {
             metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
         }
@@ -228,11 +233,10 @@ final class DefaultDemoClient implements DemoClient {
             apiCallMetricCollector.reportMetric(CoreMetric.SERVICE_ID, "Demo");
             apiCallMetricCollector.reportMetric(CoreMetric.OPERATION_NAME, "ListThings");
 
-            return clientHandler.execute(new ClientExecutionParams<ListThingsRequest, ListThingsResponse>()
-                    .withOperation(DemoOperations.listThings()).withProtocolMetadata(protocolMetadata)
-                    .withRequestConfiguration(clientConfiguration).withInput(listThingsRequest)
-                    .withMetricCollector(apiCallMetricCollector).withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
-                    .withEndpointResolver(this::resolveEndpoint));
+            return clientHandler.execute(clientProtocol.executionParams(DemoOperations.listThings())
+                    .withProtocolMetadata(protocolMetadata).withRequestConfiguration(clientConfiguration)
+                    .withInput(listThingsRequest).withMetricCollector(apiCallMetricCollector)
+                    .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions).withEndpointResolver(this::resolveEndpoint));
         } finally {
             metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
         }
@@ -267,8 +271,8 @@ final class DefaultDemoClient implements DemoClient {
             apiCallMetricCollector.reportMetric(CoreMetric.SERVICE_ID, "Demo");
             apiCallMetricCollector.reportMetric(CoreMetric.OPERATION_NAME, "PutThing");
 
-            return clientHandler.execute(new ClientExecutionParams<PutThingRequest, PutThingResponse>()
-                    .withOperation(DemoOperations.putThing())
+            return clientHandler.execute(clientProtocol
+                    .executionParams(DemoOperations.putThing())
                     .withProtocolMetadata(protocolMetadata)
                     .withRequestConfiguration(clientConfiguration)
                     .withInput(putThingRequest)

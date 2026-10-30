@@ -134,7 +134,8 @@ public class ProtocolUtilsTest {
             .hasMessage("Service demo#DemoService declares no supported protocol; found: [demo#customProtocol]");
         assertThatThrownBy(() -> ProtocolUtils.resolveProtocol(ServiceIndex.of(model), service))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessage("Service demo#DemoService declares no supported protocol; found: [demo#customProtocol]");
+            .hasMessage("The SDK does not support any of the protocols applied to service demo#DemoService: "
+                        + "[demo#customProtocol]");
     }
 
     @Test

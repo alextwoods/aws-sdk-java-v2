@@ -38,7 +38,7 @@ public interface DemoBaseClientBuilder<B extends DemoBaseClientBuilder<B, C>, C>
      * the protocol with the service's own settings. Setting both fails the build with an
      * {@link java.lang.IllegalStateException}.
      * <p>
-     * The protocol's message exchange must match the client transport's; otherwise building the client fails with an
+     * The protocol must exchange SDK HTTP requests and responses; otherwise building the client fails with an
      * {@link java.lang.IllegalStateException}.
      */
     default B protocol(ClientProtocol<?, ?> protocol) {

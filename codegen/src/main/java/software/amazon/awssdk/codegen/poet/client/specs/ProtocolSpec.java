@@ -22,6 +22,7 @@ import com.squareup.javapoet.MethodSpec;
 import com.squareup.javapoet.TypeName;
 import com.squareup.javapoet.TypeVariableName;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -49,8 +50,8 @@ public interface ProtocolSpec {
 
     /**
      * Whether the client needs the {@link #protocolFactory(IntermediateModel)} field and its
-     * {@link #initProtocolFactory(IntermediateModel)} method: false when every operation runs on the schema-based
-     * pipeline path ({@link SchemaOperationsProtocolSpec}), which uses the configuration's client protocol instead.
+     * {@link #initProtocolFactory(IntermediateModel)} method: false when every operation uses schema-based serialization
+     * ({@link SchemaOperationsProtocolSpec}), which uses the client protocol instead.
      */
     default boolean usesProtocolFactory() {
         return true;
@@ -81,6 +82,20 @@ public interface ProtocolSpec {
 
     default List<MethodSpec> additionalMethods() {
         return new ArrayList<>();
+    }
+
+    /**
+     * Fields of the client class besides the protocol factory; none by default.
+     */
+    default List<FieldSpec> additionalFields() {
+        return Collections.emptyList();
+    }
+
+    /**
+     * Statements the client constructor runs after it sets the protocol factory; none by default.
+     */
+    default CodeBlock additionalConstructorStatements() {
+        return CodeBlock.builder().build();
     }
 
     default List<CodeBlock> registerModeledExceptions(IntermediateModel model, PoetExtension poetExtensions) {
@@ -155,12 +170,20 @@ public interface ProtocolSpec {
 
     default CodeBlock streamingMarshallerCode(IntermediateModel model, OperationModel opModel, ClassName marshaller,
                                               String protocolFactory, boolean isAsync) {
+        return streamingMarshallerCode(model, opModel, CodeBlock.of("new $T($L)", marshaller, protocolFactory), isAsync);
+    }
+
+    /**
+     * Wraps {@code delegateMarshaller}, an expression of the operation's marshaller, in a {@link StreamingRequestMarshaller}
+     * or {@link AsyncStreamingRequestMarshaller} that binds the call's request body.
+     */
+    default CodeBlock streamingMarshallerCode(IntermediateModel model, OperationModel opModel, CodeBlock delegateMarshaller,
+                                              boolean isAsync) {
         CodeBlock.Builder builder = CodeBlock
             .builder()
-            .add("$T.builder().delegateMarshaller(new $T($L))",
+            .add("$T.builder().delegateMarshaller($L)",
                  isAsync ? AsyncStreamingRequestMarshaller.class : StreamingRequestMarshaller.class,
-                 marshaller,
-                 protocolFactory)
+                 delegateMarshaller)
             .add(".$L(requestBody)", isAsync ? "asyncRequestBody" : "requestBody");
 
         if (opModel.hasRequiresLengthInInput()) {

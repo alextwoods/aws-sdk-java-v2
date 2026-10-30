@@ -15,6 +15,7 @@
 
 package software.amazon.awssdk.codegen.utils;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -33,8 +34,7 @@ import software.amazon.smithy.model.shapes.ShapeId;
 public final class ProtocolUtils {
 
     /**
-     * The protocol definition traits a schema-based client can use, in default-selection priority order
-     * (Requirement 12.3).
+     * The protocol definition traits a schema-based client can use, in default-selection priority order.
      */
     public static final List<ShapeId> CLIENT_PROTOCOL_PRIORITY = Collections.unmodifiableList(Arrays.asList(
         ShapeId.from("smithy.protocols#rpcv2Cbor"),
@@ -108,18 +108,34 @@ public final class ProtocolUtils {
      * @throws IllegalArgumentException if no applied protocol trait is supported.
      */
     public static String resolveProtocol(ServiceIndex serviceIndex, ServiceShape service) {
-        // CLIENT_PROTOCOL_PRIORITY maps, in order, to the SUPPORTED_PROTOCOLS order, so the client protocol trait
-        // selects the same SDK protocol string as a priority scan over the mapped strings.
-        return SMITHY_PROTOCOL_TRAITS.get(resolveDefaultClientProtocol(serviceIndex, service).toString());
+        Map<ShapeId, ?> protocolTraits = serviceIndex.getProtocols(service);
+
+        List<String> resolved = new ArrayList<>();
+        for (ShapeId protocolTraitId : protocolTraits.keySet()) {
+            String sdkProtocol = SMITHY_PROTOCOL_TRAITS.get(protocolTraitId.toString());
+            if (sdkProtocol != null) {
+                resolved.add(sdkProtocol);
+            }
+        }
+
+        for (String supportedProtocol : SUPPORTED_PROTOCOLS) {
+            if (resolved.contains(supportedProtocol)) {
+                return supportedProtocol;
+            }
+        }
+
+        throw new IllegalArgumentException(
+            "The SDK does not support any of the protocols applied to service " + service.getId()
+            + ": " + protocolTraits.keySet());
     }
 
     /**
-     * Selects the default client protocol of a Smithy service (Requirement 12.3): the first protocol definition trait
-     * applied to the service in {@link #CLIENT_PROTOCOL_PRIORITY} order.
+     * Selects the default client protocol of a Smithy service for schema-based serde: the first protocol definition
+     * trait applied to the service in {@link #CLIENT_PROTOCOL_PRIORITY} order.
      *
      * @return the shape ID of the selected protocol definition trait
      * @throws IllegalArgumentException {@code "Service <id> declares no supported protocol; found: [<trait ids>]"} if
-     *     the service applies none of the supported protocol traits (Requirement 12.4)
+     *     the service applies none of the supported protocol traits
      */
     public static ShapeId resolveDefaultClientProtocol(ServiceIndex serviceIndex, ServiceShape service) {
         Set<ShapeId> applied = serviceIndex.getProtocols(service).keySet();

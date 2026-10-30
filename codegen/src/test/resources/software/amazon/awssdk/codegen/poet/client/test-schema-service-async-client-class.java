@@ -28,7 +28,6 @@ import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
 import software.amazon.awssdk.core.client.handler.AsyncClientHandler;
-import software.amazon.awssdk.core.client.handler.ClientExecutionParams;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
@@ -42,6 +41,7 @@ import software.amazon.awssdk.http.auth.spi.scheme.AuthSchemeOption;
 import software.amazon.awssdk.metrics.MetricCollector;
 import software.amazon.awssdk.metrics.MetricPublisher;
 import software.amazon.awssdk.metrics.NoOpMetricCollector;
+import software.amazon.awssdk.protocols.client.http.ClientProtocolHandlers;
 import software.amazon.awssdk.retries.api.RetryStrategy;
 import software.amazon.awssdk.services.demo.auth.scheme.DemoAuthSchemeParams;
 import software.amazon.awssdk.services.demo.auth.scheme.DemoAuthSchemeProvider;
@@ -77,10 +77,14 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
 
     private final SdkClientConfiguration clientConfiguration;
 
+    private final ClientProtocolHandlers clientProtocol;
+
     protected DefaultDemoAsyncClient(SdkClientConfiguration clientConfiguration) {
         this.clientHandler = new AwsAsyncClientHandler(clientConfiguration);
         this.clientConfiguration = clientConfiguration.toBuilder().option(SdkClientOption.SDK_CLIENT, this)
                 .option(SdkClientOption.API_METADATA, "Demo" + "#" + ServiceVersionInfo.VERSION).build();
+        this.clientProtocol = ClientProtocolHandlers.create(this.clientConfiguration.option(SdkClientOption.CLIENT_PROTOCOL),
+                this.clientConfiguration);
     }
 
     /**
@@ -118,13 +122,11 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
             String hostPrefix = "data.";
             String resolvedHostExpression = "data.";
 
-            CompletableFuture<GetThingResponse> executeFuture = clientHandler
-                    .execute(new ClientExecutionParams<GetThingRequest, GetThingResponse>()
-                            .withOperation(DemoOperations.getThing()).withProtocolMetadata(protocolMetadata)
-                            .hostPrefixExpression(resolvedHostExpression).withRequestConfiguration(clientConfiguration)
-                            .withInput(getThingRequest).withMetricCollector(apiCallMetricCollector)
-                            .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
-                            .withEndpointResolver(this::resolveEndpoint));
+            CompletableFuture<GetThingResponse> executeFuture = clientHandler.execute(clientProtocol
+                    .executionParams(DemoOperations.getThing()).withProtocolMetadata(protocolMetadata)
+                    .hostPrefixExpression(resolvedHostExpression).withRequestConfiguration(clientConfiguration)
+                    .withInput(getThingRequest).withMetricCollector(apiCallMetricCollector)
+                    .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions).withEndpointResolver(this::resolveEndpoint));
             CompletableFuture<GetThingResponse> whenCompleted = executeFuture.whenComplete((r, e) -> {
                 metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
             });
@@ -168,13 +170,11 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
             apiCallMetricCollector.reportMetric(CoreMetric.SERVICE_ID, "Demo");
             apiCallMetricCollector.reportMetric(CoreMetric.OPERATION_NAME, "ListThings");
 
-            CompletableFuture<ListThingsResponse> executeFuture = clientHandler
-                    .execute(new ClientExecutionParams<ListThingsRequest, ListThingsResponse>()
-                            .withOperation(DemoOperations.listThings()).withProtocolMetadata(protocolMetadata)
-                            .withRequestConfiguration(clientConfiguration).withInput(listThingsRequest)
-                            .withMetricCollector(apiCallMetricCollector)
-                            .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
-                            .withEndpointResolver(this::resolveEndpoint));
+            CompletableFuture<ListThingsResponse> executeFuture = clientHandler.execute(clientProtocol
+                    .executionParams(DemoOperations.listThings()).withProtocolMetadata(protocolMetadata)
+                    .withRequestConfiguration(clientConfiguration).withInput(listThingsRequest)
+                    .withMetricCollector(apiCallMetricCollector).withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
+                    .withEndpointResolver(this::resolveEndpoint));
             CompletableFuture<ListThingsResponse> whenCompleted = executeFuture.whenComplete((r, e) -> {
                 metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
             });
@@ -218,19 +218,17 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
             apiCallMetricCollector.reportMetric(CoreMetric.SERVICE_ID, "Demo");
             apiCallMetricCollector.reportMetric(CoreMetric.OPERATION_NAME, "PutThing");
 
-            CompletableFuture<PutThingResponse> executeFuture = clientHandler
-                    .execute(new ClientExecutionParams<PutThingRequest, PutThingResponse>()
-                            .withOperation(DemoOperations.putThing())
-                            .withProtocolMetadata(protocolMetadata)
-                            .withRequestConfiguration(clientConfiguration)
-                            .withInput(putThingRequest)
-                            .withMetricCollector(apiCallMetricCollector)
-                            .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
-                            .withEndpointResolver(this::resolveEndpoint)
-                            .putExecutionAttribute(SdkInternalExecutionAttribute.HTTP_CHECKSUM_REQUIRED,
-                                    HttpChecksumRequired.create())
-                            .putExecutionAttribute(SdkInternalExecutionAttribute.REQUEST_COMPRESSION,
-                                    RequestCompression.builder().encodings("gzip").isStreaming(false).build()));
+            CompletableFuture<PutThingResponse> executeFuture = clientHandler.execute(clientProtocol
+                    .executionParams(DemoOperations.putThing())
+                    .withProtocolMetadata(protocolMetadata)
+                    .withRequestConfiguration(clientConfiguration)
+                    .withInput(putThingRequest)
+                    .withMetricCollector(apiCallMetricCollector)
+                    .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
+                    .withEndpointResolver(this::resolveEndpoint)
+                    .putExecutionAttribute(SdkInternalExecutionAttribute.HTTP_CHECKSUM_REQUIRED, HttpChecksumRequired.create())
+                    .putExecutionAttribute(SdkInternalExecutionAttribute.REQUEST_COMPRESSION,
+                            RequestCompression.builder().encodings("gzip").isStreaming(false).build()));
             CompletableFuture<PutThingResponse> whenCompleted = executeFuture.whenComplete((r, e) -> {
                 metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
             });

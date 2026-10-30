@@ -32,15 +32,14 @@ import software.amazon.awssdk.codegen.model.intermediate.ShapeModel;
 import software.amazon.smithy.model.shapes.ShapeId;
 
 /**
- * Decides which generated client methods call {@code clientHandler.execute(new ClientExecutionParams<>()
- * .withOperation(<Svc>Operations.op())...)}, the schema-based pipeline path, instead of passing a marshaller and response
- * handlers (task 3.32, design A.18 "Generated client methods", Requirements 23.6, 30.3, 37.2).
+ * Decides which generated client methods serialize with the client protocol, through the marshaller and response
+ * handlers of the client's {@code ClientProtocolHandlers} adapters ({@code clientProtocol.executionParams(
+ * <Svc>Operations.op())}), instead of generated marshallers and unmarshallers.
  *
- * <p>A client is routed when it has runtime protocol selection ({@link ClientProtocolSelection}): its default protocol
- * has a {@code ClientProtocolFactory}, so the configuration's {@code CLIENT_PROTOCOL} can serialize every call. In
- * phase 2 that is CloudWatch (rpcv2Cbor) and the rpcv2Cbor Protocol_Test_Services. Within such a client, an operation
- * is routed unless it needs something the new path or the generated classes do not have yet
- * ({@link #legacyReason(OperationModel)}); those operations keep their marshaller and response handlers.
+ * <p>A client is routed when its default protocol has a {@code ClientProtocolFactory} ({@link ClientProtocolSelection}),
+ * so the configuration's {@code CLIENT_PROTOCOL} can serialize every call. Within such a client, an operation is routed
+ * unless it needs something the client protocols or the generated classes do not have yet
+ * ({@link #legacyReason(OperationModel)}); those operations keep their generated marshaller and response handlers.
  */
 @SdkInternalApi
 public final class SchemaOperationRouting {
@@ -76,7 +75,7 @@ public final class SchemaOperationRouting {
 
     /**
      * @param model the intermediate model
-     * @param schemaCodegen the model's prepared Schema_Generator, or null if the model gets no schemas
+     * @param schemaCodegen the model's prepared schema generator, or null if the model gets no schemas
      * @return the routing of the model's client, or empty if no operation of the client is routed (the client has no
      *     runtime protocol selection or no schemas)
      */
@@ -92,12 +91,12 @@ public final class SchemaOperationRouting {
 
     /**
      * Whether the model is a schema-based service: its client is routed and every operation of the model, including the
-     * event-stream operations that only the async client has methods for, runs on the schema-based pipeline path. Such
-     * a service generates no per-operation serde components (task 5.1, Requirements 17.12, 23.6, 36.4): no
-     * {@code transform} marshallers, and no legacy protocol factory configuration in its client builder.
+     * event-stream operations that only the async client has methods for, uses schema-based serialization. Such
+     * a service generates no per-operation serde components: no {@code transform} marshallers, and no legacy protocol
+     * factory configuration in its client builder.
      *
      * @param model the intermediate model
-     * @param schemaCodegen the model's prepared Schema_Generator, or null if the model gets no schemas
+     * @param schemaCodegen the model's prepared schema generator, or null if the model gets no schemas
      * @return whether no operation of the model keeps a marshaller and response handlers
      */
     public static boolean routesEveryOperation(IntermediateModel model, SchemaCodegen schemaCodegen) {
@@ -107,7 +106,7 @@ public final class SchemaOperationRouting {
 
     /**
      * @param operation an operation of the client
-     * @return whether its client methods run on the schema-based pipeline path
+     * @return whether its client methods use schema-based serialization
      */
     public boolean routes(OperationModel operation) {
         return legacyReason(operation) == null;
@@ -125,14 +124,14 @@ public final class SchemaOperationRouting {
      * Why an operation stays on the legacy path, or null if it is routed.
      *
      * <ul>
-     *     <li>Event-stream input or output: the client protocols reject event streams (task 7.20).</li>
+     *     <li>Event-stream input or output: the client protocols reject event streams.</li>
      *     <li>A streaming blob input or output when the default protocol has no HTTP bindings (awsJson1_0, awsJson1_1,
      *     rpcv2Cbor, awsQuery, ec2Query): Smithy binds a streaming blob only through {@code @httpPayload}, so those client
-     *     protocols reject it; no AWS service models one (task 7.19). The restJson1 and restXml protocols bind it.</li>
-     *     <li>The input or output class has no schema serde members ({@link SchemaSerdeModel}, task 3.7), so the
-     *     protocol cannot serialize or build it.</li>
-     *     <li>An error class of the service has no schema serde members: the service-wide Error_Registry can resolve
-     *     any of its errors for any operation (Requirement 23.7), and it cannot build that class.</li>
+     *     protocols reject it; no AWS service models one. The restJson1 and restXml protocols bind it.</li>
+     *     <li>The input or output class has no schema serde members ({@link SchemaSerdeModel}), so the protocol cannot
+     *     serialize or build it.</li>
+     *     <li>An error class of the service has no schema serde members: the service-wide error registry can resolve
+     *     any of its errors for any operation, and it cannot build that class.</li>
      * </ul>
      *
      * @param operation an operation of the client
@@ -140,7 +139,7 @@ public final class SchemaOperationRouting {
      */
     public String legacyReason(OperationModel operation) {
         if (operation.hasEventStreamInput() || operation.hasEventStreamOutput()) {
-            return "event streams are not supported by the client protocols yet (task 7.20)";
+            return "event streams are not supported by the client protocols yet";
         }
         if (hasStreamingBlob(operation) && !HTTP_BINDING_PROTOCOLS.contains(defaultProtocol)) {
             return "streaming blob members are bound only by HTTP binding protocols, not " + defaultProtocol;
@@ -187,8 +186,9 @@ public final class SchemaOperationRouting {
 
     /**
      * @param operation a routed operation
-     * @return whether {@code ApiOperation.name()}, which {@code withOperation} sets as the operation name, differs from
-     *     the client's operation name, so the generated call must set the client's name after it
+     * @return whether {@code ApiOperation.name()}, which {@code ClientProtocolHandlers.executionParams} sets as the
+     *     operation name, differs from the client's operation name, so the generated call must set the client's name
+     *     after it
      */
     public boolean renamesOperation(OperationModel operation) {
         return operation.operationId() != null

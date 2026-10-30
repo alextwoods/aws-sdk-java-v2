@@ -143,7 +143,8 @@ public class SyncClientClass extends SyncClientInterface {
         if (protocolSpec.usesProtocolFactory()) {
             type.addField(protocolSpec.protocolFactory(model));
         }
-        type.addField(SdkClientConfiguration.class, "clientConfiguration", PRIVATE, FINAL);
+        type.addField(SdkClientConfiguration.class, "clientConfiguration", PRIVATE, FINAL)
+            .addFields(protocolSpec.additionalFields());
     }
 
     @Override
@@ -230,6 +231,7 @@ public class SyncClientClass extends SyncClientInterface {
                 builder.addStatement("this.$N = init()", protocolFactoryField.name);
             }
         }
+        builder.addCode(protocolSpec.additionalConstructorStatements());
 
         if (model.getEndpointOperation().isPresent()) {
             builder.beginControlFlow("if (clientConfiguration.option(SdkClientOption.ENDPOINT_DISCOVERY_ENABLED))");
@@ -412,8 +414,8 @@ public class SyncClientClass extends SyncClientInterface {
 
     /**
      * The protocol spec of the sync and async client classes: the protocol's legacy spec, wrapped in a
-     * {@link SchemaOperationsProtocolSpec} when the client's operations run on the schema-based pipeline path
-     * ({@link SchemaOperationRouting}, task 3.32).
+     * {@link SchemaOperationsProtocolSpec} when the client's operations use schema-based serialization
+     * ({@link SchemaOperationRouting}).
      *
      * @param clientOperations the operations the client class generates methods for
      */

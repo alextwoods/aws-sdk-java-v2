@@ -112,12 +112,12 @@ public class BaseClientBuilderClass implements ClassSpec {
     private final EndpointParamsKnowledgeIndex endpointParamsKnowledgeIndex;
     private final PoetExtension poetExtensions;
     /**
-     * The runtime protocol selection (task 3.23), or null if the client does not have one.
+     * The runtime protocol selection, or null if the client does not have one.
      */
     private final ClientProtocolSelection protocolSelection;
     /**
-     * Whether every operation runs on the schema-based pipeline path ({@link SchemaOperationRouting#routesEveryOperation},
-     * task 5.1), so no legacy protocol factory reads the legacy protocol options.
+     * Whether every operation uses schema-based serialization ({@link SchemaOperationRouting#routesEveryOperation}), so
+     * the client has no legacy protocol factory to read the legacy protocol options.
      */
     private final boolean schemaBasedService;
 
@@ -126,7 +126,7 @@ public class BaseClientBuilderClass implements ClassSpec {
     }
 
     /**
-     * @param schemaCodegen the model's prepared Schema_Generator, or null if the model gets no schemas; used to decide
+     * @param schemaCodegen the model's prepared schema generator, or null if the model gets no schemas; used to decide
      *     whether the service is schema-based ({@link SchemaOperationRouting#routesEveryOperation})
      */
     public BaseClientBuilderClass(IntermediateModel model, SchemaCodegen schemaCodegen) {
@@ -303,12 +303,6 @@ public class BaseClientBuilderClass implements ClassSpec {
         builder.addCode(".option($T.AUTH_SCHEMES, authSchemes())", SdkClientOption.class);
         builder.addCode(".option($T.CRC32_FROM_COMPRESSED_DATA_ENABLED, $L)\n",
                         SdkClientOption.class, crc32FromCompressedDataEnabled);
-
-        if (protocolSelection != null) {
-            // The one line that names the default protocol (Requirements 10.8, 12.3).
-            builder.addCode(".option($T.CLIENT_PROTOCOL_FACTORY, $T.INSTANCE)\n",
-                            SdkClientOption.class, protocolSelection.factoryClass());
-        }
 
         String clientConfigClassName = model.getCustomizationConfig().getServiceConfig().getClassName();
         if (StringUtils.isNotBlank(clientConfigClassName)) {
@@ -585,8 +579,8 @@ public class BaseClientBuilderClass implements ClassSpec {
         }
 
         if (protocolSelection != null) {
-            // Selection by constant (task 15.2, Requirements 12.8-12.10): created here, before plugins run, with the
-            // default's settings; config holds the protocol(...) instance the user set, if any.
+            // Selection by constant: created here, before plugins run, with the default's settings; config holds the
+            // protocol(...) instance the user set, if any.
             builder.beginControlFlow("if (serviceProtocol != null)")
                    .addStatement("$T.validateSingleProtocolSelection(serviceProtocol, "
                                  + "config.option($T.CLIENT_PROTOCOL))",
@@ -596,10 +590,11 @@ public class BaseClientBuilderClass implements ClassSpec {
                                  SdkClientOption.class, ClientProtocolSupport.class,
                                  protocolSelection.protocolEnumClass())
                    .endControlFlow();
-            // No override configured: create the protocol from the (default or plugin-replaced) factory.
+            // No protocol selected: create the service's default protocol. The default names the factory class, not
+            // the protocol enum, so a client that selects nothing loads no enum class.
             builder.addStatement("builder.lazyOptionIfAbsent($1T.CLIENT_PROTOCOL, c -> $2T.createProtocol("
-                                 + "c.get($1T.CLIENT_PROTOCOL_FACTORY), protocolSettings()))",
-                                 SdkClientOption.class, ClientProtocolSupport.class);
+                                 + "$3T.INSTANCE, protocolSettings()))",
+                                 SdkClientOption.class, ClientProtocolSupport.class, protocolSelection.factoryClass());
         }
 
         builder.addStatement("return builder.build()");
@@ -1160,7 +1155,7 @@ public class BaseClientBuilderClass implements ClassSpec {
         }
 
         if (protocolSelection != null) {
-            // Requirements 12.5, 13.3: the build fails before any request is sent.
+            // The build fails before any request is sent.
             builder.addStatement("$T.validateMessageExchange(c)", ClientProtocolSupport.class);
         }
 

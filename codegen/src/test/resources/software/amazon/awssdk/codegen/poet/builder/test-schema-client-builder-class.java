@@ -64,8 +64,7 @@ abstract class DefaultDemoBaseClientBuilder<B extends DemoBaseClientBuilder<B, C
             c.option(SdkClientOption.ENDPOINT_PROVIDER, defaultEndpointProvider())
                     .option(SdkClientOption.AUTH_SCHEME_PROVIDER, defaultAuthSchemeProvider(config))
                     .option(SdkClientOption.AUTH_SCHEMES, authSchemes())
-                    .option(SdkClientOption.CRC32_FROM_COMPRESSED_DATA_ENABLED, false)
-                    .option(SdkClientOption.CLIENT_PROTOCOL_FACTORY, RpcV2CborProtocol.Factory.INSTANCE);
+                    .option(SdkClientOption.CRC32_FROM_COMPRESSED_DATA_ENABLED, false);
         });
     }
 
@@ -112,7 +111,7 @@ abstract class DefaultDemoBaseClientBuilder<B extends DemoBaseClientBuilder<B, C
                     serviceProtocol.factory(), DemoProtocol.protocolIds(), protocolSettings()));
         }
         builder.lazyOptionIfAbsent(SdkClientOption.CLIENT_PROTOCOL,
-                c -> ClientProtocolSupport.createProtocol(c.get(SdkClientOption.CLIENT_PROTOCOL_FACTORY), protocolSettings()));
+                c -> ClientProtocolSupport.createProtocol(RpcV2CborProtocol.Factory.INSTANCE, protocolSettings()));
         return builder.build();
     }
 
