@@ -24,11 +24,13 @@ import static software.amazon.awssdk.protocols.client.http.TestShapes.response;
 import static software.amazon.awssdk.utils.FunctionalUtils.invokeSafely;
 
 import java.io.ByteArrayInputStream;
+import java.io.FilterInputStream;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.apache.logging.log4j.Level;
@@ -53,6 +55,7 @@ import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
 import software.amazon.awssdk.core.util.IdempotentUtils;
 import software.amazon.awssdk.endpoints.Endpoint;
+import software.amazon.awssdk.http.AbortableInputStream;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.http.SdkHttpMethod;
@@ -239,6 +242,34 @@ class ClientProtocolHandlersTest {
 
         assertThat(output.message()).isEqualTo("hi");
         assertThat(handler.needsConnectionLeftOpen()).isFalse();
+    }
+
+    @Test
+    void responseHandler_closesTheBody_andAFailureToCloseFailsTheCall() throws Exception {
+        AtomicBoolean closed = new AtomicBoolean();
+        SdkHttpFullResponse response = response(200, null).content(AbortableInputStream.create(
+            new FilterInputStream(new ByteArrayInputStream(cbor("message", "hi"))) {
+                @Override
+                public void close() {
+                    closed.set(true);
+                }
+            })).build();
+
+        Greeting output = handlers().responseHandler(GREET).handle(response, new ExecutionAttributes());
+
+        assertThat(output.message()).isEqualTo("hi");
+        assertThat(closed).isTrue();
+
+        // A body that checks a checksum when it is closed, such as the x-amz-crc32 one, fails like this on a mismatch.
+        SdkHttpFullResponse mismatch = response(200, null).content(AbortableInputStream.create(
+            new FilterInputStream(new ByteArrayInputStream(cbor("message", "hi"))) {
+                @Override
+                public void close() {
+                    throw new IllegalStateException("checksum mismatch");
+                }
+            })).build();
+        assertThatThrownBy(() -> handlers().responseHandler(GREET).handle(mismatch, new ExecutionAttributes()))
+            .isInstanceOf(IllegalStateException.class).hasMessage("checksum mismatch");
     }
 
     @Test

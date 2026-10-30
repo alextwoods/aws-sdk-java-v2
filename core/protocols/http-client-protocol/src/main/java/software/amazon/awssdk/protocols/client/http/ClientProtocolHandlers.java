@@ -40,6 +40,7 @@ import software.amazon.awssdk.schema.SerializableStruct;
 import software.amazon.awssdk.schema.ShapeType;
 import software.amazon.awssdk.schema.TraitKey;
 import software.amazon.awssdk.schema.traits.MediaTypeTrait;
+import software.amazon.awssdk.utils.FunctionalUtils;
 import software.amazon.awssdk.utils.Logger;
 import software.amazon.awssdk.utils.StringUtils;
 import software.amazon.awssdk.utils.Validate;
@@ -56,8 +57,9 @@ import software.amazon.awssdk.utils.Validate;
  *     streaming blob input with a {@code @mediaType}, it sets that media type as the {@code Content-Type}; generated
  *     code wraps this marshaller in a streaming marshaller that binds the request body. The request pipeline then
  *     applies the resolved endpoint, host prefix, checksums, compression and signing.</li>
- *     <li>{@link #responseHandler} deserializes a successful response with {@link ClientProtocol#deserializeResponse}.
- *     It leaves the connection open when the operation output has a stream member, for the response transformer.</li>
+ *     <li>{@link #responseHandler} deserializes a successful response with {@link ClientProtocol#deserializeResponse},
+ *     then closes the response body. It leaves the connection open when the operation output has a stream member, for
+ *     the response transformer.</li>
  *     <li>{@link #errorResponseHandler} returns the exception the protocol creates for an error response. The request
  *     pipeline sends a response to the error handler when its status code is not 2xx. An {@link HttpClientProtocol}
  *     creates the exception directly; for any other protocol the handler calls
@@ -175,8 +177,16 @@ public final class ClientProtocolHandlers {
         return new HttpResponseHandler<O>() {
             @Override
             public O handle(SdkHttpFullResponse response, ExecutionAttributes executionAttributes) {
-                return protocol.deserializeResponse(operation, executionAttributes, operation.errorRegistry(), null,
-                                                    response);
+                try {
+                    return protocol.deserializeResponse(operation, executionAttributes, operation.errorRegistry(), null,
+                                                        response);
+                } finally {
+                    if (!streamingOutput) {
+                        // As the response handlers of the legacy protocol factories do: closing a body that validates
+                        // the x-amz-crc32 checksum checks it, and a mismatch fails the call.
+                        response.content().ifPresent(content -> FunctionalUtils.invokeSafely(content::close));
+                    }
+                }
             }
 
             @Override
