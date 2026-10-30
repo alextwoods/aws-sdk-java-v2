@@ -21,12 +21,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
-import software.amazon.awssdk.core.async.AsyncRequestBody;
-import software.amazon.awssdk.core.client.protocol.AsyncClientTransport;
-import software.amazon.awssdk.core.client.protocol.AsyncResponseHandoff;
-import software.amazon.awssdk.core.client.protocol.ClientTransport;
-import software.amazon.awssdk.core.client.protocol.HttpMessageExchange;
-import software.amazon.awssdk.core.client.protocol.MessageExchange;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.http.AbortableInputStream;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
@@ -44,9 +38,7 @@ import software.amazon.awssdk.utils.Validate;
  *
  * <p>Thread safe.
  */
-public final class FixedResponseTransport
-    implements ClientTransport<SdkHttpFullRequest, SdkHttpFullResponse>,
-               AsyncClientTransport<SdkHttpFullRequest, SdkHttpFullResponse> {
+public final class FixedResponseTransport implements ProtocolTestTransport {
 
     private final StubbedResponse response;
     private final SdkHttpFullResponse headers;
@@ -67,14 +59,6 @@ public final class FixedResponseTransport
     }
 
     /**
-     * @return {@link HttpMessageExchange#INSTANCE}
-     */
-    @Override
-    public MessageExchange<SdkHttpFullRequest, SdkHttpFullResponse> messageExchange() {
-        return HttpMessageExchange.INSTANCE;
-    }
-
-    /**
      * Records {@code request} and returns the stubbed status, headers and body.
      */
     @Override
@@ -84,20 +68,12 @@ public final class FixedResponseTransport
     }
 
     /**
-     * Records {@code request} and completes with the stubbed response. When {@code streamingHandoff} accepts the headers,
-     * the body is handed to it as a publisher and the future completes with the response without a body, as the SDK's
-     * asynchronous HTTP transport does.
+     * Records {@code request} and completes with the stubbed response.
      */
     @Override
-    public CompletableFuture<SdkHttpFullResponse> send(ExecutionAttributes context,
-                                                       SdkHttpFullRequest request,
-                                                       AsyncResponseHandoff<SdkHttpFullResponse> streamingHandoff) {
+    public CompletableFuture<SdkHttpFullResponse> sendAsync(ExecutionAttributes context, SdkHttpFullRequest request) {
         try {
             record(request);
-            if (streamingHandoff != null && streamingHandoff.onHeaders(headers)) {
-                streamingHandoff.onStream(AsyncRequestBody.fromBytes(response.body()));
-                return CompletableFuture.completedFuture(headers);
-            }
             return CompletableFuture.completedFuture(fullResponse());
         } catch (RuntimeException e) {
             return CompletableFutureUtils.failedFuture(e);

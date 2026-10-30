@@ -26,8 +26,6 @@ import org.reactivestreams.Publisher;
 import org.reactivestreams.Subscriber;
 import org.reactivestreams.Subscription;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
-import software.amazon.awssdk.core.client.protocol.AsyncClientTransport;
-import software.amazon.awssdk.core.client.protocol.ClientTransport;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.http.ContentStreamProvider;
 import software.amazon.awssdk.http.ExecutableHttpRequest;
@@ -44,10 +42,9 @@ import software.amazon.awssdk.utils.IoUtils;
 import software.amazon.awssdk.utils.Validate;
 
 /**
- * {@code SdkHttpClient} and {@code SdkAsyncHttpClient} views of a protocol test transport, for clients whose calls still
- * run on the legacy request pipeline, which sends through the configured HTTP client instead of the
- * {@code ClientTransport}. They hand each request to the transport unchanged, so a request reaches the same
- * {@link CapturingClientTransport} or {@link FixedResponseTransport} whichever pipeline a call runs on.
+ * {@code SdkHttpClient} and {@code SdkAsyncHttpClient} views of a {@link ProtocolTestTransport}. They hand each request
+ * to the transport unchanged, so a request reaches the {@link CapturingClientTransport} or
+ * {@link FixedResponseTransport} exactly as the client serialized and signed it.
  */
 final class TransportHttpClients {
     private static final byte[] EMPTY = new byte[0];
@@ -55,11 +52,11 @@ final class TransportHttpClients {
     private TransportHttpClients() {
     }
 
-    static SdkHttpClient sync(ClientTransport<SdkHttpFullRequest, SdkHttpFullResponse> transport) {
+    static SdkHttpClient sync(ProtocolTestTransport transport) {
         return new SyncClient(transport);
     }
 
-    static SdkAsyncHttpClient async(AsyncClientTransport<SdkHttpFullRequest, SdkHttpFullResponse> transport) {
+    static SdkAsyncHttpClient async(ProtocolTestTransport transport) {
         return new AsyncClient(transport);
     }
 
@@ -88,9 +85,9 @@ final class TransportHttpClients {
     }
 
     private static final class SyncClient implements SdkHttpClient {
-        private final ClientTransport<SdkHttpFullRequest, SdkHttpFullResponse> transport;
+        private final ProtocolTestTransport transport;
 
-        private SyncClient(ClientTransport<SdkHttpFullRequest, SdkHttpFullResponse> transport) {
+        private SyncClient(ProtocolTestTransport transport) {
             this.transport = Validate.paramNotNull(transport, "transport");
         }
 
@@ -125,9 +122,9 @@ final class TransportHttpClients {
     }
 
     private static final class AsyncClient implements SdkAsyncHttpClient {
-        private final AsyncClientTransport<SdkHttpFullRequest, SdkHttpFullResponse> transport;
+        private final ProtocolTestTransport transport;
 
-        private AsyncClient(AsyncClientTransport<SdkHttpFullRequest, SdkHttpFullResponse> transport) {
+        private AsyncClient(ProtocolTestTransport transport) {
             this.transport = Validate.paramNotNull(transport, "transport");
         }
 
@@ -136,9 +133,9 @@ final class TransportHttpClients {
             CompletableFuture<Void> result = new CompletableFuture<>();
             SdkAsyncHttpResponseHandler handler = request.responseHandler();
             collect(request.requestContentPublisher())
-                .thenCompose(body -> transport.send(new ExecutionAttributes(),
-                                                    toFullRequest(request.request(), ContentStreamProvider.fromByteArray(body)),
-                                                    null))
+                .thenCompose(body -> transport.sendAsync(new ExecutionAttributes(),
+                                                         toFullRequest(request.request(),
+                                                                       ContentStreamProvider.fromByteArray(body))))
                 .whenComplete((response, error) -> {
                     if (error != null) {
                         Throwable cause = error instanceof CompletionException && error.getCause() != null

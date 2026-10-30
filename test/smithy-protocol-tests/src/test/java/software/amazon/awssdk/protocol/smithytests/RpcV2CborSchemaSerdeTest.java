@@ -20,7 +20,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -49,14 +48,12 @@ import software.amazon.awssdk.services.sdkrpcv2protocol.SdkRpcV2ProtocolClient;
 import software.amazon.awssdk.utils.builder.SdkBuilder;
 
 /**
- * Every operation of every rpcv2Cbor Protocol_Test_Service client runs on the schema-based pipeline path (task 3.34),
- * so the generated rpcv2Cbor protocol tests test that path: the call carries its {@code <Svc>Operations} constant as
- * {@code API_OPERATION}, {@code CLIENT_PROTOCOL} is {@link RpcV2CborProtocol}, and the request is sent from
- * {@code SyncApiCallPipeline}, never from the legacy {@code RequestPipelineBuilder} stages.
+ * Every operation of every rpcv2Cbor Protocol_Test_Service client uses schema-based serde, so the generated rpcv2Cbor
+ * protocol tests test it: the client package has no generated {@code <Op>RequestMarshaller}, each operation sends an
+ * rpcv2Cbor request to {@code /service/<Service>/operation/<Op>}, and the call carries its {@code <Svc>Operations}
+ * operation as {@code API_OPERATION} and {@link RpcV2CborProtocol} as {@code CLIENT_PROTOCOL}.
  */
-class RpcV2CborNewPathTest {
-    private static final String NEW_PATH_PIPELINE = "software.amazon.awssdk.core.internal.http.SyncApiCallPipeline";
-    private static final String LEGACY_PIPELINE_PACKAGE = "software.amazon.awssdk.core.internal.http.pipeline.stages.";
+class RpcV2CborSchemaSerdeTest {
 
     static Stream<Arguments> clients() {
         return Stream.of(
@@ -70,7 +67,7 @@ class RpcV2CborNewPathTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("clients")
-    <C extends SdkClient, B extends AwsClientBuilder<B, C>> void everyOperation_runsOnTheNewPipelinePath(
+    <C extends SdkClient, B extends AwsClientBuilder<B, C>> void everyOperation_usesSchemaSerde(
         Class<C> clientType, Supplier<B> builder, int operationCount) throws Exception {
         List<Method> operations = operations(clientType);
         assertThat(operations).as("operations of %s", clientType.getSimpleName()).hasSize(operationCount);
@@ -84,19 +81,28 @@ class RpcV2CborNewPathTest {
                       .credentialsProvider(AnonymousCredentialsProvider.create())
                       .overrideConfiguration(o -> o.retryStrategy(AwsRetryStrategy.doNotRetry())
                                                    .addExecutionInterceptor(recorder)));
-            Object request = newEmptyRequest(operation.getParameterTypes()[0]);
-            harness.captureRequest(c -> invoke(operation, c, request), "https://example.com");
+            Class<?> requestType = operation.getParameterTypes()[0];
+            Object request = newEmptyRequest(requestType);
+            CapturedRequest captured = harness.captureRequest(c -> invoke(operation, c, request), "https://example.com");
 
             String name = clientType.getSimpleName() + "." + operation.getName();
+            String operationName = requestType.getSimpleName().replaceFirst("Request$", "");
+            assertThat(captured.header("smithy-protocol")).as("smithy-protocol of %s", name).hasValue("rpc-v2-cbor");
+            assertThat(captured.path()).as("path of %s", name).endsWith("/operation/" + operationName);
+            assertThat(marshallerExists(clientType, operationName)).as("legacy marshaller of %s", name).isFalse();
             assertThat(recorder.operation).as("API_OPERATION of %s", name).isNotNull();
-            assertThat(recorder.operation.name()).as("API_OPERATION of %s", name)
-                                                 .isEqualToIgnoringCase(operation.getName());
+            assertThat(recorder.operation.name()).as("API_OPERATION of %s", name).isEqualTo(operationName);
             assertThat(recorder.protocol).as("CLIENT_PROTOCOL of %s", name).isInstanceOf(RpcV2CborProtocol.class);
-            assertThat(recorder.frames).as("pipeline of %s", name).contains(NEW_PATH_PIPELINE);
-            assertThat(recorder.frames).as("pipeline of %s", name)
-                                       .noneMatch(f -> (f.startsWith(LEGACY_PIPELINE_PACKAGE)
-                                                        && !f.startsWith(LEGACY_PIPELINE_PACKAGE + "utils."))
-                                                       || f.endsWith(".RequestPipelineBuilder"));
+        }
+    }
+
+    private static boolean marshallerExists(Class<?> clientType, String operationName) {
+        String marshaller = clientType.getPackage().getName() + ".transform." + operationName + "RequestMarshaller";
+        try {
+            Class.forName(marshaller, false, clientType.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
         }
     }
 
@@ -129,17 +135,13 @@ class RpcV2CborNewPathTest {
     }
 
     private static final class Recorder implements ExecutionInterceptor {
-        private ApiOperation<?, ?> operation;
-        private Object protocol;
-        private List<String> frames = new ArrayList<>();
+        private volatile ApiOperation<?, ?> operation;
+        private volatile Object protocol;
 
         @Override
         public void beforeTransmission(Context.BeforeTransmission context, ExecutionAttributes executionAttributes) {
             operation = executionAttributes.getAttribute(SdkExecutionAttribute.API_OPERATION);
             protocol = executionAttributes.getAttribute(SdkExecutionAttribute.CLIENT_PROTOCOL);
-            frames = Arrays.stream(Thread.currentThread().getStackTrace())
-                           .map(StackTraceElement::getClassName)
-                           .collect(Collectors.toList());
         }
     }
 }

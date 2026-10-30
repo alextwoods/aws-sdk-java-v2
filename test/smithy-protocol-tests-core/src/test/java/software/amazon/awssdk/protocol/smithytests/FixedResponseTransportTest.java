@@ -18,21 +18,12 @@ package software.amazon.awssdk.protocol.smithytests;
 import static org.assertj.core.api.Assertions.assertThat;
 import static software.amazon.awssdk.protocol.smithytests.CapturingClientTransportTest.request;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
-import org.reactivestreams.Publisher;
-import org.reactivestreams.Subscriber;
-import org.reactivestreams.Subscription;
-import software.amazon.awssdk.core.client.protocol.AsyncResponseHandoff;
-import software.amazon.awssdk.core.client.protocol.HttpMessageExchange;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.utils.IoUtils;
@@ -45,11 +36,6 @@ class FixedResponseTransportTest {
 
     private static StubbedResponse cborCase() {
         return StubbedResponse.fromTestCase(202, HEADERS, "v/8=", "application/cbor");
-    }
-
-    @Test
-    void messageExchange_isHttp() {
-        assertThat(FixedResponseTransport.create(cborCase()).messageExchange()).isSameAs(HttpMessageExchange.INSTANCE);
     }
 
     @Test
@@ -87,87 +73,14 @@ class FixedResponseTransportTest {
     }
 
     @Test
-    void asyncSend_withoutHandoff_completesWithTheBufferedResponse() throws Exception {
+    void asyncSend_completesWithTheBufferedResponse() throws Exception {
         FixedResponseTransport transport = FixedResponseTransport.create(cborCase());
 
-        SdkHttpFullResponse response = transport.send(new ExecutionAttributes(), request("in"), null).get();
+        SdkHttpFullResponse response = transport.sendAsync(new ExecutionAttributes(), request("in")).get();
 
         assertThat(response.statusCode()).isEqualTo(202);
         assertThat(read(response)).isEqualTo(CBOR_EMPTY_MAP);
         assertThat(transport.requests()).hasSize(1);
-    }
-
-    @Test
-    void asyncSend_handoffTakingTheStream_getsTheBody_andTheFutureHasOnlyTheHeaders() throws Exception {
-        FixedResponseTransport transport = FixedResponseTransport.create(cborCase());
-        AtomicReference<SdkHttpFullResponse> headers = new AtomicReference<>();
-        CompletableFuture<byte[]> streamed = new CompletableFuture<>();
-
-        SdkHttpFullResponse response = transport.send(new ExecutionAttributes(), request("in"),
-                                                      handoff(true, headers, streamed)).get();
-
-        assertThat(headers.get().statusCode()).isEqualTo(202);
-        assertThat(headers.get().content()).isEmpty();
-        assertThat(streamed.get()).isEqualTo(CBOR_EMPTY_MAP);
-        assertThat(response).isSameAs(headers.get());
-    }
-
-    @Test
-    void asyncSend_handoffDecliningTheStream_completesWithTheBufferedResponse() throws Exception {
-        FixedResponseTransport transport = FixedResponseTransport.create(cborCase());
-        AtomicReference<SdkHttpFullResponse> headers = new AtomicReference<>();
-        CompletableFuture<byte[]> streamed = new CompletableFuture<>();
-
-        SdkHttpFullResponse response = transport.send(new ExecutionAttributes(), request("in"),
-                                                      handoff(false, headers, streamed)).get();
-
-        assertThat(headers.get()).isNotNull();
-        assertThat(streamed).isNotDone();
-        assertThat(read(response)).isEqualTo(CBOR_EMPTY_MAP);
-    }
-
-    private static AsyncResponseHandoff<SdkHttpFullResponse> handoff(boolean takeStream,
-                                                                     AtomicReference<SdkHttpFullResponse> headers,
-                                                                     CompletableFuture<byte[]> streamed) {
-        return new AsyncResponseHandoff<SdkHttpFullResponse>() {
-            @Override
-            public boolean onHeaders(SdkHttpFullResponse response) {
-                headers.set(response);
-                return takeStream;
-            }
-
-            @Override
-            public void onStream(Publisher<ByteBuffer> body) {
-                collect(body, streamed);
-            }
-        };
-    }
-
-    static void collect(Publisher<ByteBuffer> body, CompletableFuture<byte[]> result) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        body.subscribe(new Subscriber<ByteBuffer>() {
-            @Override
-            public void onSubscribe(Subscription s) {
-                s.request(Long.MAX_VALUE);
-            }
-
-            @Override
-            public void onNext(ByteBuffer buffer) {
-                byte[] chunk = new byte[buffer.remaining()];
-                buffer.get(chunk);
-                out.write(chunk, 0, chunk.length);
-            }
-
-            @Override
-            public void onError(Throwable t) {
-                result.completeExceptionally(t);
-            }
-
-            @Override
-            public void onComplete() {
-                result.complete(out.toByteArray());
-            }
-        });
     }
 
     private static byte[] read(SdkHttpFullResponse response) throws IOException {

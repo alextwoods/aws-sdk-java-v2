@@ -25,11 +25,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import software.amazon.awssdk.core.client.protocol.AsyncClientTransport;
-import software.amazon.awssdk.core.client.protocol.AsyncResponseHandoff;
-import software.amazon.awssdk.core.client.protocol.ClientTransport;
-import software.amazon.awssdk.core.client.protocol.HttpMessageExchange;
-import software.amazon.awssdk.core.client.protocol.MessageExchange;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
@@ -42,9 +37,7 @@ import software.amazon.awssdk.utils.Validate;
  *
  * <p>Thread safe.
  */
-public final class CapturingClientTransport
-    implements ClientTransport<SdkHttpFullRequest, SdkHttpFullResponse>,
-               AsyncClientTransport<SdkHttpFullRequest, SdkHttpFullResponse> {
+public final class CapturingClientTransport implements ProtocolTestTransport {
 
     private final List<CapturedRequest> requests = new CopyOnWriteArrayList<>();
     private final CompletableFuture<CapturedRequest> firstRequest = new CompletableFuture<>();
@@ -60,14 +53,6 @@ public final class CapturingClientTransport
     }
 
     /**
-     * @return {@link HttpMessageExchange#INSTANCE}
-     */
-    @Override
-    public MessageExchange<SdkHttpFullRequest, SdkHttpFullResponse> messageExchange() {
-        return HttpMessageExchange.INSTANCE;
-    }
-
-    /**
      * Records {@code request} and throws {@link RequestCaptured}.
      *
      * @throws RequestCaptured always, carrying the recorded request
@@ -78,12 +63,10 @@ public final class CapturingClientTransport
     }
 
     /**
-     * Records {@code request} and returns a future failed with {@link RequestCaptured}. The hand-off is never called.
+     * Records {@code request} and returns a future failed with {@link RequestCaptured}.
      */
     @Override
-    public CompletableFuture<SdkHttpFullResponse> send(ExecutionAttributes context,
-                                                       SdkHttpFullRequest request,
-                                                       AsyncResponseHandoff<SdkHttpFullResponse> streamingHandoff) {
+    public CompletableFuture<SdkHttpFullResponse> sendAsync(ExecutionAttributes context, SdkHttpFullRequest request) {
         try {
             return CompletableFutureUtils.failedFuture(new RequestCaptured(record(request)));
         } catch (RuntimeException e) {

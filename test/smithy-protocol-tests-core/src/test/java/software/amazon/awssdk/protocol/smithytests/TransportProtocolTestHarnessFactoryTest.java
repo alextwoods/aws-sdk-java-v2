@@ -97,7 +97,7 @@ class TransportProtocolTestHarnessFactoryTest {
     }
 
     @Test
-    void captureRequest_installsTheTransportInTheClientConfiguration_andTheCallIsNotRetried() {
+    void captureRequest_installsTheTransportAsTheHttpClient() {
         AtomicReference<SdkClientConfiguration> sync = new AtomicReference<>();
         AtomicReference<SdkClientConfiguration> async = new AtomicReference<>();
 
@@ -110,12 +110,8 @@ class TransportProtocolTestHarnessFactoryTest {
             c.echo("x").join();
         }, "https://example.com");
 
-        for (SdkClientConfiguration configuration : new SdkClientConfiguration[] {sync.get(), async.get()}) {
-            CapturingClientTransport transport = (CapturingClientTransport) configuration.option(SdkClientOption.CLIENT_TRANSPORT);
-            assertThat(configuration.option(SdkClientOption.ASYNC_CLIENT_TRANSPORT)).isSameAs(transport);
-            // The client has a retrying strategy; RequestCaptured is not retryable, so exactly one attempt is sent.
-            assertThat(transport.requests()).hasSize(1);
-        }
+        assertThat(sync.get().option(SdkClientOption.SYNC_HTTP_CLIENT).clientName()).isEqualTo("ProtocolTestTransport");
+        assertThat(async.get().option(SdkClientOption.ASYNC_HTTP_CLIENT).clientName()).isEqualTo("ProtocolTestTransport");
     }
 
     @Test

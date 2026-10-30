@@ -54,10 +54,16 @@
         </dependencies>
     </dependencyManagement>
     <dependencies>
-        <!-- Generated clients: the current (legacy) marshallers and the generated Schemas. -->
+        <!-- Generated clients: the generated Schemas, the client protocol adapters (ClientProtocolHandlers), and the
+             legacy marshallers of the operations that keep them (event streams). -->
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>schema</artifactId>
+            <version>${awsjavasdk.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>http-client-protocol</artifactId>
             <version>${awsjavasdk.version}</version>
         </dependency>
         <dependency>
@@ -71,9 +77,9 @@
             <version>${awsjavasdk.version}</version>
         </dependency>
         <!--
-          The default client protocol of the rpcv2Cbor projections, referenced by their generated base builders (task 3.23).
-          Every rpcv2Cbor operation runs on the new pipeline path (task 3.34), so the legacy smithy-rpcv2-protocol
-          marshallers are no longer a dependency.
+          The default client protocol of the rpcv2Cbor projections, which their generated clients create (task 3.23).
+          Every rpcv2Cbor operation uses it (task 3.34), so the legacy smithy-rpcv2-protocol marshallers are no longer a
+          dependency.
         -->
         <dependency>
             <groupId>software.amazon.awssdk</groupId>

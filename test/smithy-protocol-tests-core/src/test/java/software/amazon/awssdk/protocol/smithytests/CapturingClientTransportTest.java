@@ -18,16 +18,11 @@ package software.amazon.awssdk.protocol.smithytests;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
-import org.reactivestreams.Publisher;
-import software.amazon.awssdk.core.client.protocol.AsyncResponseHandoff;
-import software.amazon.awssdk.core.client.protocol.HttpMessageExchange;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.http.ContentStreamProvider;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
@@ -49,11 +44,6 @@ class CapturingClientTransportTest {
             builder.contentStreamProvider(ContentStreamProvider.fromUtf8String(body));
         }
         return builder.build();
-    }
-
-    @Test
-    void messageExchange_isHttp() {
-        assertThat(CapturingClientTransport.create().messageExchange()).isSameAs(HttpMessageExchange.INSTANCE);
     }
 
     @Test
@@ -99,28 +89,14 @@ class CapturingClientTransportTest {
     }
 
     @Test
-    void asyncSend_recordsTheRequest_andFailsTheFutureWithoutCallingTheHandoff() throws Exception {
+    void asyncSend_recordsTheRequest_andFailsTheFuture() throws Exception {
         CapturingClientTransport transport = CapturingClientTransport.create();
-        AtomicBoolean handoffCalled = new AtomicBoolean();
-        AsyncResponseHandoff<SdkHttpFullResponse> handoff = new AsyncResponseHandoff<SdkHttpFullResponse>() {
-            @Override
-            public boolean onHeaders(SdkHttpFullResponse response) {
-                handoffCalled.set(true);
-                return true;
-            }
 
-            @Override
-            public void onStream(Publisher<ByteBuffer> body) {
-                handoffCalled.set(true);
-            }
-        };
-
-        CompletableFuture<SdkHttpFullResponse> future = transport.send(new ExecutionAttributes(), request("async"), handoff);
+        CompletableFuture<SdkHttpFullResponse> future = transport.sendAsync(new ExecutionAttributes(), request("async"));
 
         assertThat(future).isCompletedExceptionally();
         assertThatThrownBy(future::get).isInstanceOf(ExecutionException.class)
                                        .hasCauseInstanceOf(RequestCaptured.class);
-        assertThat(handoffCalled).isFalse();
         assertThat(transport.awaitFirstRequest(Duration.ofSeconds(1)).body())
             .isEqualTo("async".getBytes(StandardCharsets.UTF_8));
     }

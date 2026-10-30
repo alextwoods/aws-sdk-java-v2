@@ -15,7 +15,6 @@
 
 package software.amazon.awssdk.protocol.smithytests;
 
-import java.lang.reflect.Field;
 import java.net.URI;
 import java.time.Duration;
 import java.util.function.Consumer;
@@ -24,12 +23,6 @@ import java.util.function.Supplier;
 import software.amazon.awssdk.core.client.builder.SdkAsyncClientBuilder;
 import software.amazon.awssdk.core.client.builder.SdkClientBuilder;
 import software.amazon.awssdk.core.client.builder.SdkDefaultClientBuilder;
-import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
-import software.amazon.awssdk.core.client.config.SdkClientOption;
-import software.amazon.awssdk.core.client.protocol.AsyncClientTransport;
-import software.amazon.awssdk.core.client.protocol.ClientTransport;
-import software.amazon.awssdk.http.SdkHttpFullRequest;
-import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.utils.Validate;
 
 /**
@@ -38,19 +31,13 @@ import software.amazon.awssdk.utils.Validate;
  * connection is opened.
  *
  * <p>For each call the harness builds a fresh client from the generated test's builder and configuration, then sets the
- * endpoint and installs the transport twice:
- * <ul>
- *     <li>as {@link SdkClientOption#CLIENT_TRANSPORT} and {@link SdkClientOption#ASYNC_CLIENT_TRANSPORT}, which calls on
- *     the schema-based request pipeline send through; and</li>
- *     <li>as the client's HTTP client, through an adapter that hands each request to the same transport, for calls that
- *     still run on the legacy request pipeline.</li>
- * </ul>
- * Either way the request reaches the transport exactly as the client serialized and signed it.
+ * endpoint and installs the transport as the client's HTTP client, through an adapter that hands each request to the
+ * transport ({@link TransportHttpClients}). The request reaches the transport exactly as the client serialized and
+ * signed it.
  *
  * <p>{@code captureRequest} also fixes the idempotency token for the duration of the call
  * ({@link FixedIdempotencyToken}). Clients must be built by an {@link SdkDefaultClientBuilder}, as every generated client
- * is: there is no public builder method for the transport options, so the harness sets them in the builder's client
- * configuration directly.
+ * is.
  *
  * <p>Register it for a test class path in
  * {@code META-INF/services/software.amazon.awssdk.protocol.smithytests.ProtocolTestHarnessFactory}.
@@ -87,7 +74,7 @@ public final class TransportProtocolTestHarnessFactory implements ProtocolTestHa
             Validate.paramNotBlank(endpoint, "endpoint");
             CapturingClientTransport transport = CapturingClientTransport.create();
             try (FixedIdempotencyToken token = FixedIdempotencyToken.install()) {
-                B builder = configuredBuilder(endpoint, transport, transport);
+                B builder = configuredBuilder(endpoint, transport);
                 boolean async = builder instanceof SdkAsyncClientBuilder;
                 return withClient(builder.build(), client -> {
                     try {
@@ -114,21 +101,16 @@ public final class TransportProtocolTestHarnessFactory implements ProtocolTestHa
             Validate.paramNotNull(response, "response");
             Validate.paramNotNull(call, "call");
             FixedResponseTransport transport = FixedResponseTransport.create(response);
-            return withClient(configuredBuilder(RESPONSE_ENDPOINT, transport, transport).build(), call);
+            return withClient(configuredBuilder(RESPONSE_ENDPOINT, transport).build(), call);
         }
 
-        private B configuredBuilder(String endpoint,
-                                    ClientTransport<SdkHttpFullRequest, SdkHttpFullResponse> transport,
-                                    AsyncClientTransport<SdkHttpFullRequest, SdkHttpFullResponse> asyncTransport) {
+        private B configuredBuilder(String endpoint, ProtocolTestTransport transport) {
             B builder = Validate.notNull(clientBuilder.get(), "The client builder supplier returned null");
             configuration.accept(builder);
             builder.endpointOverride(URI.create(endpoint));
             SdkDefaultClientBuilder<?, ?> sdkBuilder = defaultBuilder(builder);
-            SdkClientConfiguration.Builder options = clientConfiguration(sdkBuilder);
-            options.option(SdkClientOption.CLIENT_TRANSPORT, transport);
-            options.option(SdkClientOption.ASYNC_CLIENT_TRANSPORT, asyncTransport);
             if (builder instanceof SdkAsyncClientBuilder) {
-                sdkBuilder.httpClient(TransportHttpClients.async(asyncTransport));
+                sdkBuilder.httpClient(TransportHttpClients.async(transport));
             } else {
                 sdkBuilder.httpClient(TransportHttpClients.sync(transport));
             }
@@ -174,20 +156,5 @@ public final class TransportProtocolTestHarnessFactory implements ProtocolTestHa
                                                + builder.getClass().getName());
         }
         return (SdkDefaultClientBuilder<?, ?>) builder;
-    }
-
-    /**
-     * The builder's protected {@code clientConfiguration}. {@link SdkClientOption#CLIENT_TRANSPORT} and
-     * {@link SdkClientOption#ASYNC_CLIENT_TRANSPORT} have no builder or override-configuration setter.
-     */
-    private static SdkClientConfiguration.Builder clientConfiguration(SdkDefaultClientBuilder<?, ?> builder) {
-        try {
-            Field field = SdkDefaultClientBuilder.class.getDeclaredField("clientConfiguration");
-            field.setAccessible(true);
-            return (SdkClientConfiguration.Builder) field.get(builder);
-        } catch (NoSuchFieldException | IllegalAccessException | RuntimeException e) {
-            throw new IllegalStateException("Unable to set the client transport on " + builder.getClass().getName()
-                                            + ": cannot access SdkDefaultClientBuilder.clientConfiguration", e);
-        }
     }
 }
