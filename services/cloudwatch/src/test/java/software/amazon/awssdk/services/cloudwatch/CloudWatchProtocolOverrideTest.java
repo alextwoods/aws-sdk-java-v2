@@ -79,7 +79,6 @@ import software.amazon.awssdk.protocols.client.rpcv2.RpcV2CborProtocol;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.schema.ShapeId;
 import software.amazon.awssdk.schema.serde.document.Document;
-import software.amazon.awssdk.services.cloudwatch.internal.CloudWatchServiceSchemas;
 import software.amazon.awssdk.services.cloudwatch.model.CloudWatchException;
 import software.amazon.awssdk.services.cloudwatch.model.CloudWatchResponse;
 import software.amazon.awssdk.services.cloudwatch.model.DashboardNotFoundErrorException;
@@ -88,75 +87,36 @@ import software.amazon.awssdk.services.cloudwatch.model.ListMetricsResponse;
 import software.amazon.awssdk.services.cloudwatch.model.Metric;
 
 /**
- * CloudWatch {@code protocol(...)} overrides to {@code awsJson1_0} and {@code awsQuery}, with no regeneration, compared
- * with the default {@code rpcv2Cbor} (task 9.5, Requirements 12.2, 12.6, 12.7, 33.2). Each case runs through the sync
- * and the async client over a stub SDK HTTP client and checks the request on the wire, the parsed output or modeled
- * error, and the protocol the client and the call use.
+ * CloudWatch protocol swaps among {@code rpcv2Cbor}, {@code awsJson1_0} and {@code awsQuery}, each selected by constant
+ * with {@code serviceProtocol(CloudWatchProtocol...)} and no regeneration (tasks 9.5 and 15.3, Requirements 12.2,
+ * 12.6–12.8, 33.2). No case builds a {@code ProtocolSettings}: the builder creates each protocol with its generated
+ * settings, which the awsJson1_0 query-compatible headers prove. Each case runs through the sync and the async client
+ * over a stub SDK HTTP client and checks the request on the wire, the parsed output or modeled error, and the protocol
+ * the client and the call use. One test covers the {@code protocol(ClientProtocol)} instance path.
  */
 class CloudWatchProtocolOverrideTest {
     private static final long TIMEOUT_SECONDS = 10;
     private static final String SERVICE_NAME = "GraniteServiceVersion20100801";
     private static final ShapeId SERVICE_ID = ShapeId.from("com.amazonaws.cloudwatch#" + SERVICE_NAME);
-    private static final ShapeId AWS_QUERY_ID = ShapeId.from("aws.protocols#awsQuery");
-    private static final ShapeId AWS_JSON_1_0_ID = ShapeId.from("aws.protocols#awsJson1_0");
     private static final String XML_NAMESPACE = "http://monitoring.amazonaws.com/doc/2010-08-01/";
     private static final Rpcv2CborCodec CBOR = Rpcv2CborCodec.builder().build();
-
-    /**
-     * The settings the generated builder creates its default protocol with ({@code protocolSettings()}): the service
-     * schema carries {@code awsQueryCompatible}, and the version is the {@code Version} of awsQuery requests.
-     */
-    private static final ProtocolSettings SETTINGS = ProtocolSettings.builder()
-                                                                     .serviceSchema(CloudWatchServiceSchemas.SERVICE)
-                                                                     .serviceVersion("2010-08-01")
-                                                                     .baseExceptionBuilder(CloudWatchException::builder)
-                                                                     .build();
 
     enum Mode {
         SYNC, ASYNC
     }
 
     enum Protocol {
-        /** The default: no override is configured. */
-        RPCV2_CBOR {
-            @Override
-            ClientProtocol<?, ?> override() {
-                return null;
-            }
+        RPCV2_CBOR(CloudWatchProtocol.RPC_V2_CBOR, RpcV2CborProtocol.class),
+        AWS_JSON_1_0(CloudWatchProtocol.AWS_JSON_1_0, AwsJson1Protocol.class),
+        AWS_QUERY(CloudWatchProtocol.AWS_QUERY, AwsQueryClientProtocol.class);
 
-            @Override
-            Class<?> protocolClass() {
-                return RpcV2CborProtocol.class;
-            }
-        },
-        /** Created with the factory class. */
-        AWS_JSON_1_0 {
-            @Override
-            ClientProtocol<?, ?> override() {
-                return AwsJson1Protocol.Factory.INSTANCE.createProtocol(SETTINGS, null);
-            }
+        private final CloudWatchProtocol constant;
+        private final Class<?> protocolClass;
 
-            @Override
-            Class<?> protocolClass() {
-                return AwsJson1Protocol.class;
-            }
-        },
-        /** Created with the factory found by protocol ID, without a reference to the protocol module. */
-        AWS_QUERY {
-            @Override
-            ClientProtocol<?, ?> override() {
-                return ClientProtocolFactories.forId(AWS_QUERY_ID).createProtocol(SETTINGS, null);
-            }
-
-            @Override
-            Class<?> protocolClass() {
-                return AwsQueryClientProtocol.class;
-            }
-        };
-
-        abstract ClientProtocol<?, ?> override();
-
-        abstract Class<?> protocolClass();
+        Protocol(CloudWatchProtocol constant, Class<?> protocolClass) {
+            this.constant = constant;
+            this.protocolClass = protocolClass;
+        }
     }
 
     static Stream<Arguments> cases() {
@@ -174,9 +134,8 @@ class CloudWatchProtocolOverrideTest {
     void getDashboard_withEachProtocol_sendsItsWireShapeAndParsesTheOutput(Protocol protocol, Mode mode) {
         ScriptedHttp http = new ScriptedHttp().respond(protocol, 200, getDashboardBody(protocol));
         Recorder recorder = new Recorder();
-        ClientProtocol<?, ?> override = protocol.override();
 
-        GetDashboardResponse response = call(mode, http, recorder, override,
+        GetDashboardResponse response = call(mode, http, recorder, protocol.constant,
                                              c -> c.getDashboard(r -> r.dashboardName("my dashboard")),
                                              c -> c.getDashboard(r -> r.dashboardName("my dashboard")));
 
@@ -187,7 +146,7 @@ class CloudWatchProtocolOverrideTest {
                                                                        .build());
         assertThat(response.sdkHttpResponse().statusCode()).isEqualTo(200);
         assertThat(response.responseMetadata().requestId()).isEqualTo("request-200");
-        recorder.assertCallProtocol(protocol, override);
+        recorder.assertCallProtocol(protocol);
         SentRequest sent = http.onlyRequest();
         assertThat(sent.request.method().name()).isEqualTo("POST");
         switch (protocol) {
@@ -228,9 +187,8 @@ class CloudWatchProtocolOverrideTest {
     void listMetrics_withEachProtocol_parsesTheListAndTheToken(Protocol protocol, Mode mode) {
         ScriptedHttp http = new ScriptedHttp().respond(protocol, 200, listMetricsBody(protocol));
         Recorder recorder = new Recorder();
-        ClientProtocol<?, ?> override = protocol.override();
 
-        ListMetricsResponse response = call(mode, http, recorder, override,
+        ListMetricsResponse response = call(mode, http, recorder, protocol.constant,
                                             c -> c.listMetrics(r -> r.namespace("AWS/EC2")),
                                             c -> c.listMetrics(r -> r.namespace("AWS/EC2")));
 
@@ -239,7 +197,7 @@ class CloudWatchProtocolOverrideTest {
                                                           .metrics(metric("CPUUtilization"), metric("NetworkIn"))
                                                           .nextToken("page-2")
                                                           .build());
-        recorder.assertCallProtocol(protocol, override);
+        recorder.assertCallProtocol(protocol);
         SentRequest sent = http.onlyRequest();
         if (protocol == Protocol.AWS_QUERY) {
             assertThat(sent.bodyText()).isEqualTo("Action=ListMetrics&Version=2010-08-01&Namespace=AWS%2FEC2");
@@ -255,9 +213,8 @@ class CloudWatchProtocolOverrideTest {
                                                                                                Mode mode) {
         ScriptedHttp http = new ScriptedHttp().respond(protocol, 404, dashboardNotFoundBody(protocol));
         Recorder recorder = new Recorder();
-        ClientProtocol<?, ?> override = protocol.override();
 
-        Throwable failure = failure(mode, http, recorder, override,
+        Throwable failure = failure(mode, http, recorder, protocol.constant,
                                     c -> c.getDashboard(r -> r.dashboardName("missing")),
                                     c -> c.getDashboard(r -> r.dashboardName("missing")));
 
@@ -269,24 +226,24 @@ class CloudWatchProtocolOverrideTest {
         assertThat(error.statusCode()).isEqualTo(404);
         assertThat(error.awsErrorDetails().errorCode()).isEqualTo("ResourceNotFound");
         assertThat(error.requestId()).isEqualTo("request-404");
-        recorder.assertCallProtocol(protocol, override);
+        recorder.assertCallProtocol(protocol);
     }
 
     @Test
-    void protocolIds_resolveToTheFactoriesOfTheRuntimeDependencies() {
-        ClientProtocolFactory<?> awsJson = ClientProtocolFactories.forId(AWS_JSON_1_0_ID);
-        ClientProtocolFactory<?> awsQuery = ClientProtocolFactories.forId(AWS_QUERY_ID);
+    void protocolIds_resolveToTheFactoriesOfTheConstants() {
+        for (CloudWatchProtocol constant : CloudWatchProtocol.values()) {
+            ClientProtocolFactory<?> factory = ClientProtocolFactories.forId(constant.protocolId());
 
-        assertThat(awsJson).isInstanceOf(AwsJson1Protocol.Factory.class);
-        assertThat(awsQuery).isInstanceOf(AwsQueryClientProtocol.Factory.class);
-        assertThat(awsJson.createProtocol(SETTINGS, null)).hasToString("AwsJson1Protocol(" + SERVICE_ID + ")");
-        assertThat(awsQuery.createProtocol(SETTINGS, null).id()).isEqualTo(AWS_QUERY_ID);
+            assertThat(factory).as(constant.name()).isInstanceOf(constant.factory().getClass());
+        }
     }
 
     /**
-     * Without the internal service schema, settings built from public API carry no {@code awsQueryCompatible} trait:
-     * the awsJson1_0 override then sends no {@code x-amzn-query-mode} header and ignores {@code x-amzn-query-error}.
-     * Calls still work. This records the gap reported in porting-deviations.md (task 9.5).
+     * The {@code protocol(ClientProtocol)} instance path, end to end. Without the internal service schema, settings
+     * built from public API carry no {@code awsQueryCompatible} trait: the awsJson1_0 instance then sends no
+     * {@code x-amzn-query-mode} header and ignores {@code x-amzn-query-error}. Calls still work. Task 9.5 reported this
+     * gap; {@code serviceProtocol(CloudWatchProtocol.AWS_JSON_1_0)} closes it (tasks 15.1–15.3), and this test now
+     * covers the instance path.
      */
     @Test
     void awsJsonOverride_withSettingsFromPublicApiOnly_worksWithoutTheQueryCompatibleHeaders() {
@@ -304,6 +261,7 @@ class CloudWatchProtocolOverrideTest {
         try (CloudWatchClient client = configure(CloudWatchClient.builder(), new Recorder()).httpClient(http.sync())
                                                                                            .protocol(override)
                                                                                            .build()) {
+            assertThat(clientProtocol(client)).isSameAs(override);
             assertThat(client.getDashboard(r -> r.dashboardName("my dashboard")).dashboardName())
                 .isEqualTo("my dashboard");
             Throwable failure = catchThrowable(() -> client.getDashboard(r -> r.dashboardName("missing")));
@@ -385,35 +343,35 @@ class CloudWatchProtocolOverrideTest {
         }
     }
 
-    private static <T> T call(Mode mode, ScriptedHttp http, Recorder recorder, ClientProtocol<?, ?> override,
+    private static <T> T call(Mode mode, ScriptedHttp http, Recorder recorder, CloudWatchProtocol protocol,
                               Function<CloudWatchClient, T> sync,
                               Function<CloudWatchAsyncClient, CompletableFuture<?>> async) {
         try {
-            return callOrThrow(mode, http, recorder, override, sync, async);
+            return callOrThrow(mode, http, recorder, protocol, sync, async);
         } catch (Throwable t) {
             throw new AssertionError("The call failed", t);
         }
     }
 
-    private static Throwable failure(Mode mode, ScriptedHttp http, Recorder recorder, ClientProtocol<?, ?> override,
+    private static Throwable failure(Mode mode, ScriptedHttp http, Recorder recorder, CloudWatchProtocol protocol,
                                      Function<CloudWatchClient, ?> sync,
                                      Function<CloudWatchAsyncClient, CompletableFuture<?>> async) {
-        Throwable failure = catchThrowable(() -> callOrThrow(mode, http, recorder, override, sync, async));
+        Throwable failure = catchThrowable(() -> callOrThrow(mode, http, recorder, protocol, sync, async));
         assertThat(failure).as("the call's failure").isNotNull();
         return failure;
     }
 
     /**
-     * Makes a call through a client built with the override (null: the default), after checking that
-     * {@code CLIENT_PROTOCOL} of the built client is the override, or the default rpcv2Cbor protocol.
+     * Makes a call through a client built with {@code serviceProtocol(protocol)}, after recording the
+     * {@code CLIENT_PROTOCOL} of the built client.
      */
     @SuppressWarnings("unchecked")
-    private static <T> T callOrThrow(Mode mode, ScriptedHttp http, Recorder recorder, ClientProtocol<?, ?> override,
+    private static <T> T callOrThrow(Mode mode, ScriptedHttp http, Recorder recorder, CloudWatchProtocol protocol,
                                      Function<CloudWatchClient, T> sync,
                                      Function<CloudWatchAsyncClient, CompletableFuture<?>> async) throws Throwable {
         if (mode == Mode.SYNC) {
             try (CloudWatchClient client = configure(CloudWatchClient.builder(), recorder).httpClient(http.sync())
-                                                                                         .protocol(override)
+                                                                                         .serviceProtocol(protocol)
                                                                                          .build()) {
                 recorder.clientProtocol = clientProtocol(client);
                 return sync.apply(client);
@@ -421,7 +379,7 @@ class CloudWatchProtocolOverrideTest {
         }
         try (CloudWatchAsyncClient client = configure(CloudWatchAsyncClient.builder(), recorder)
             .httpClient(http.async())
-            .protocol(override)
+            .serviceProtocol(protocol)
             .build()) {
             recorder.clientProtocol = clientProtocol(client);
             return (T) async.apply(client).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
@@ -480,11 +438,9 @@ class CloudWatchProtocolOverrideTest {
             callProtocols.add(attributes.getAttribute(SdkExecutionAttribute.CLIENT_PROTOCOL));
         }
 
-        void assertCallProtocol(Protocol protocol, ClientProtocol<?, ?> override) {
-            assertThat(clientProtocol).as("CLIENT_PROTOCOL of the built client").isInstanceOf(protocol.protocolClass());
-            if (override != null) {
-                assertThat(clientProtocol).as("CLIENT_PROTOCOL of the built client").isSameAs(override);
-            }
+        void assertCallProtocol(Protocol protocol) {
+            assertThat(clientProtocol).as("CLIENT_PROTOCOL of the built client").isInstanceOf(protocol.protocolClass);
+            assertThat(clientProtocol.id()).as("CLIENT_PROTOCOL id").isEqualTo(protocol.constant.protocolId());
             assertThat(callProtocols).as("CLIENT_PROTOCOL of the call").isNotEmpty()
                                      .allSatisfy(p -> assertThat(p).isSameAs(clientProtocol));
         }
