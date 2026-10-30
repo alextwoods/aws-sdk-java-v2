@@ -138,6 +138,7 @@
         "client-mock-plugin": { "skipImport": true },
         "size-report": { "skipImport": true },
         "schema-serde-source-compat": { "skipImport": true },
+        "schema-serde-coexistence-tests": { "skipImport": true },
         "message-payloads": { "skipImport": true },
         "codegen-c2j-to-smithy": { "skipImport": true }
     },
