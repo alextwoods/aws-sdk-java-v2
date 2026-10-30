@@ -391,30 +391,30 @@ public class CustomizationConfig {
     private List<String> allowedUnderscoreNames = new ArrayList<>();
 
     /**
-     * Names of C2J customizations that the Codegen_Pipeline does not apply to this service, for example
-     * {@code "shapeModifiers"}. The names are the keys of
+     * Names of C2J customizations that the schema codegen pipeline ({@code CodegenPipeline}) does not apply to this
+     * service, for example {@code "shapeModifiers"}. The names are the keys of
      * {@code DefaultCustomizationProcessor.namedProcessorsFor}. Used for services whose customizations conflict with
-     * schema codegen (Requirement 17.11).
+     * schema codegen.
      */
     private List<String> disabledCustomizations = new ArrayList<>();
 
     /**
-     * Smithy validation events of severity ERROR or DANGER that do not stop the Codegen_Pipeline for this C2J model,
+     * Smithy validation events of severity ERROR or DANGER that do not stop {@code CodegenPipeline} for this C2J model,
      * each with a reason. Only for the C2J test models of modules that opt in; see
      * {@link SmithyValidationSuppression}.
      */
     private List<SmithyValidationSuppression> smithyValidationSuppressions = new ArrayList<>();
 
     /**
-     * Trait ShapeIds added to, or removed from, the traits that generated Schemas carry (Requirement 9.5). Null means no
-     * changes to the default Trait_Inclusion_Policy.
+     * Trait ShapeIds added to, or removed from, the traits that generated Schemas carry. Null means no changes to the
+     * default set of included traits.
      */
     private SchemaTraitsConfig schemaTraits;
 
     /**
-     * Whether the Protocol_Test_Generator generates JUnit 5 tests from the service's Smithy {@code httpRequestTests} and
-     * {@code httpResponseTests} traits (Requirement 32). Off by default; applies only to services built from a Smithy
-     * model.
+     * Whether the protocol test generator ({@code ProtocolTestGenerator}) generates JUnit 5 tests from the service's
+     * Smithy {@code httpRequestTests} and {@code httpResponseTests} traits. Off by default; applies only to services built
+     * from a Smithy model.
      */
     private boolean protocolTests;
 
@@ -426,13 +426,13 @@ public class CustomizationConfig {
     private String protocolTestSkips;
 
     /**
-     * Whether a service built from a Smithy model may get runtime protocol selection, and so the schema-based call path,
-     * for a default protocol whose client protocol is implemented but not yet adopted by the prototype services (see
-     * {@code ClientProtocolSelection}; today {@code aws.protocols#awsJson1_0} and {@code aws.protocols#awsJson1_1}).
-     * Off by default. The Protocol_Test_Services set it so their protocol tests run on the new path before the prototype
-     * services move to it.
+     * Whether a service with a C2J model is generated with schema-based serialization: the codegen-maven-plugin builds
+     * its intermediate model through {@code CodegenPipeline} (C2J to Smithy conversion) and the generated client
+     * serializes with the service's client protocol instead of generated marshallers and unmarshallers. Off by default:
+     * the service keeps its generated marshallers and unmarshallers. Lets services move to schema-based serialization one
+     * at a time. Services generated from a Smithy model always use schema-based serialization.
      */
-    private boolean stagedClientProtocols;
+    private boolean schemaSerde;
 
     /**
      * Whether schema serde model classes keep the per-member generated {@code hashCode} and {@code equalsBySdkFields}
@@ -1110,12 +1110,12 @@ public class CustomizationConfig {
         this.protocolTestSkips = protocolTestSkips;
     }
 
-    public boolean isStagedClientProtocols() {
-        return stagedClientProtocols;
+    public boolean isSchemaSerde() {
+        return schemaSerde;
     }
 
-    public void setStagedClientProtocols(boolean stagedClientProtocols) {
-        this.stagedClientProtocols = stagedClientProtocols;
+    public void setSchemaSerde(boolean schemaSerde) {
+        this.schemaSerde = schemaSerde;
     }
 
     public boolean isGeneratedEqualsAndHashCode() {

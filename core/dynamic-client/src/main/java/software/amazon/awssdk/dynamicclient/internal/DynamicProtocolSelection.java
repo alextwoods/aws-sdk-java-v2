@@ -48,9 +48,7 @@ import software.amazon.smithy.model.shapes.ShapeId;
  * {@code ProtocolUtils.CLIENT_PROTOCOL_PRIORITY}): {@code rpcv2Cbor}, {@code awsJson1_0}, {@code awsJson1_1},
  * {@code restJson1}, {@code restXml}, {@code awsQuery}, {@code ec2Query}. The factories are referenced directly, as in
  * generated builders, so neither the order of the traits in the model nor the order in which a {@code ServiceLoader}
- * discovers factories affects the result. Every protocol of the list is available to a dynamic client: the
- * {@code stagedClientProtocols} switch of codegen only keeps generated clients on their legacy marshallers, and a
- * dynamic client has none.
+ * discovers factories affects the result. Every protocol of the list is available to a dynamic client.
  */
 @SdkInternalApi
 public final class DynamicProtocolSelection {

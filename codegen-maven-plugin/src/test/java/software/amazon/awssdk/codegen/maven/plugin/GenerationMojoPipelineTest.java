@@ -34,8 +34,8 @@ import org.junit.jupiter.api.io.TempDir;
 import software.amazon.awssdk.codegen.pipeline.CodegenPipelineException;
 
 /**
- * Covers the {@link GenerationMojo} routes that run the Codegen_Pipeline: a C2J model, and a native Smithy model in
- * {@code model/}.
+ * Covers the {@link GenerationMojo} routes that run the codegen pipeline: a C2J model whose
+ * {@code customization.config} sets {@code schemaSerde}, and a native Smithy model in {@code model/}.
  */
 class GenerationMojoPipelineTest {
 
@@ -107,7 +107,8 @@ class GenerationMojoPipelineTest {
         // "Thing Service" is a DANGER SdkServiceId event.
         writeC2jModel(C2J_MODEL.replace("\"serviceId\": \"Thing\"", "\"serviceId\": \"Thing Service\""));
         write(moduleDir.resolve("src/main/resources/codegen-resources/customization.config"),
-              "{\"smithyValidationSuppressions\": [{\"id\": \"SdkServiceId\", \"reason\": \"A test service ID.\"}]}");
+              "{\"schemaSerde\": true, "
+              + "\"smithyValidationSuppressions\": [{\"id\": \"SdkServiceId\", \"reason\": \"A test service ID.\"}]}");
 
         assertThatThrownBy(() -> mojo(project(moduleDir)).execute())
             .isInstanceOf(MojoExecutionException.class)
@@ -143,6 +144,7 @@ class GenerationMojoPipelineTest {
         Path resources = moduleDir.resolve("src/main/resources/codegen-resources");
         Files.createDirectories(resources);
         write(resources.resolve("service-2.json"), model);
+        write(resources.resolve("customization.config"), "{\"schemaSerde\": true}");
     }
 
     private GenerationMojo mojo(MavenProject project) throws Exception {
