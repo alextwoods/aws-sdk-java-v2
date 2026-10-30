@@ -125,8 +125,9 @@ final class ServiceComparison {
     /**
      * The top-level classes (each with its nested classes) that exist in only one build and are not code this design
      * adds or removes: neither marshallers or unmarshallers (category), Schemas or Type_Registries (category), nor
-     * {@code <Prefix>Operations} or {@code <Prefix>SharedSerde}. They come from a different model version of the
-     * service, so their bytes are not a cost or saving of the design. Sorted by name.
+     * {@code <Prefix>Operations}, {@code <Prefix>SharedSerde} or the client package's {@code <Prefix>Protocol} enum
+     * (task 15.2). They come from a different model version of the service, so their bytes are not a cost or saving of
+     * the design. Sorted by name.
      */
     List<ClassGroupChange> modelVersionDifferences() {
         List<String> names = new ArrayList<>();
@@ -146,7 +147,8 @@ final class ServiceComparison {
             }
             ClassAttributor.Location location = attributor.locate(group.name());
             if (location != null && (location.outer().equals(location.prefix() + "Operations")
-                                     || location.outer().equals(location.prefix() + "SharedSerde"))) {
+                                     || location.outer().equals(location.prefix() + "SharedSerde")
+                                     || location.sub().isEmpty() && location.outer().equals(location.prefix() + "Protocol"))) {
                 continue;
             }
             result.add(group);

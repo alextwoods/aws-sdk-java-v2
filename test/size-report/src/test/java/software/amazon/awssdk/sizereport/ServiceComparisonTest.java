@@ -118,14 +118,16 @@ class ServiceComparisonTest {
         Map<String, byte[]> feature = featureClasses();
         String newRequest = SERVICE + "/model/NewOperationRequest";
         String sharedSerde = SERVICE + "/model/FooSharedSerde";
+        String protocolEnum = SERVICE + "/FooProtocol";
         feature.put(newRequest, SyntheticClasses.plain(newRequest, 2));
         feature.put(newRequest + "$Builder", SyntheticClasses.plain(newRequest + "$Builder", 1));
         feature.put(sharedSerde, SyntheticClasses.plain(sharedSerde, 1));
+        feature.put(protocolEnum, SyntheticClasses.plain(protocolEnum, 1));
         ServiceComparison comparison = new ServiceComparison("foo", "Foo", ServiceSizes.measure(jar(1, baselineClasses())),
                                                              ServiceSizes.measure(jar(1, feature)));
 
-        // Not listed: the removed marshaller, FooSchemas, FooOperations and FooSharedSerde, which this design adds or
-        // removes, and the classes in both builds.
+        // Not listed: the removed marshaller, FooSchemas, FooOperations, FooSharedSerde and the FooProtocol enum, which
+        // this design adds or removes, and the classes in both builds.
         assertThat(comparison.modelVersionDifferences())
             .extracting(ServiceComparison.ClassGroupChange::name)
             .containsExactly(COPIER, newRequest);
