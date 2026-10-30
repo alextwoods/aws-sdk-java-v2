@@ -36,6 +36,7 @@ import software.amazon.awssdk.codegen.model.intermediate.MemberModel;
 import software.amazon.awssdk.codegen.model.service.PaginatorDefinition;
 import software.amazon.awssdk.codegen.poet.ClassSpec;
 import software.amazon.awssdk.codegen.poet.PoetUtils;
+import software.amazon.awssdk.codegen.poet.schema.SchemaSerdeModel;
 import software.amazon.awssdk.core.async.SdkPublisher;
 import software.amazon.awssdk.core.pagination.async.AsyncPageFetcher;
 import software.amazon.awssdk.core.pagination.async.ResponsesSubscription;
@@ -53,6 +54,11 @@ public class AsyncResponseClassSpec extends PaginatorsClassSpec {
         super(model, c2jOperationName, paginatorDefinition);
     }
 
+    public AsyncResponseClassSpec(IntermediateModel model, String c2jOperationName, PaginatorDefinition paginatorDefinition,
+                                  SchemaSerdeModel schemaSerde) {
+        super(model, c2jOperationName, paginatorDefinition, schemaSerde);
+    }
+
     @Override
     public TypeSpec poetSpec() {
         TypeSpec.Builder specBuilder = TypeSpec.classBuilder(className())
@@ -65,8 +71,10 @@ public class AsyncResponseClassSpec extends PaginatorsClassSpec {
                                                .addMethod(subscribeMethod())
                                                .addMethods(getMethodSpecsForResultKeyList())
                                                .addJavadoc(paginationDocs.getDocsForAsyncResponseClass(
-                                                   getAsyncClientInterfaceName()))
-                                               .addType(nextPageFetcherClass().build());
+                                                   getAsyncClientInterfaceName()));
+        if (!usesSchemaPageFetcher()) {
+            specBuilder.addType(nextPageFetcherClass().build());
+        }
 
         return specBuilder.build();
     }
@@ -130,7 +138,10 @@ public class AsyncResponseClassSpec extends PaginatorsClassSpec {
                                        poetExtensions.getUserAgentClass(),
                                        REQUEST_MEMBER)
                          .addStatement("this.$L = $L", LAST_PAGE_FIELD, LAST_PAGE_FIELD)
-                         .addStatement("this.$L = new $L()", NEXT_PAGE_FETCHER_MEMBER, nextPageFetcherClassName())
+                         .addStatement(usesSchemaPageFetcher()
+                                       ? CodeBlock.of("this.$L = $L", NEXT_PAGE_FETCHER_MEMBER, schemaPageFetcher("async"))
+                                       : CodeBlock.of("this.$L = new $L()", NEXT_PAGE_FETCHER_MEMBER,
+                                                      nextPageFetcherClassName()))
                          .build();
     }
 

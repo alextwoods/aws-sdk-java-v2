@@ -65,6 +65,8 @@ public final class SchemaRuntimeType {
                                                                       "SdkFieldsSettings");
     public static final ClassName SCHEMA_SERDE_SUPPORT = ClassName.get("software.amazon.awssdk.core.schema",
                                                                        "SchemaSerdeSupport");
+    public static final ClassName SCHEMA_PAGE_FETCHER = ClassName.get("software.amazon.awssdk.core.schema",
+                                                                      "SchemaPageFetcher");
 
     private SchemaRuntimeType() {
     }

@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -42,6 +43,7 @@ import software.amazon.awssdk.codegen.emitters.GeneratorPathProvider;
 import software.amazon.awssdk.codegen.emitters.GeneratorTaskParams;
 import software.amazon.awssdk.codegen.emitters.PoetGeneratorTask;
 import software.amazon.awssdk.codegen.emitters.tasks.MarshallerGeneratorTasks;
+import software.amazon.awssdk.codegen.emitters.tasks.PaginatorsGeneratorTasks;
 import software.amazon.awssdk.codegen.model.config.customization.CustomizationConfig;
 import software.amazon.awssdk.codegen.model.intermediate.IntermediateModel;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeModel;
@@ -58,6 +60,7 @@ import software.amazon.awssdk.codegen.poet.client.SyncClientClass;
 import software.amazon.awssdk.codegen.poet.common.EnumClass;
 import software.amazon.awssdk.codegen.poet.model.AwsServiceModel;
 import software.amazon.awssdk.codegen.poet.schema.ClientProtocolSelection;
+import software.amazon.awssdk.codegen.poet.schema.SchemaCodegen;
 import software.amazon.awssdk.codegen.poet.schema.SchemaOperationRouting;
 import software.amazon.awssdk.codegen.utils.ModelLoaderUtils;
 
@@ -69,7 +72,8 @@ import software.amazon.awssdk.codegen.utils.ModelLoaderUtils;
  * <p>Files only the pipeline generates because they need the Smithy model, the Schema_Generator's schema classes and
  * their {@code ServiceLoader} entry, are not compared ({@link #isSchemaGeneratorOutput}). The pipeline's model classes
  * with schema serde members are compared as the generator renders them without those members
- * ({@link #withoutSchemaSerdeMembers}).
+ * ({@link #withoutSchemaSerdeMembers}), and the paginators of a service with schema serde classes as the generator
+ * renders them without those classes ({@link #withoutSchemaPageFetcher}).
  *
  * <p>The comparison ignores layout and the one known documentation-only difference, so that what it reports is a
  * change in generated code: whitespace and Javadoc line breaks are collapsed, and the service's
@@ -238,6 +242,7 @@ final class LegacyRouteParity {
         List<PreparedService> prepared = generateWithPipeline(module, roots, out, build);
         withoutSchemaSerdeMembers(prepared, out);
         withoutSchemaOperationRouting(prepared, out);
+        withoutSchemaPageFetcher(prepared, out);
     }
 
     /**
@@ -306,13 +311,7 @@ final class LegacyRouteParity {
             if (!ClientProtocolSelection.forModel(model).isPresent()) {
                 continue;
             }
-            IntermediateModel withoutSmithy = new IntermediateModel(model.getMetadata(), model.getOperations(),
-                                                                    model.getShapes(), model.getCustomizationConfig(),
-                                                                    model.getEndpointOperation().orElse(null),
-                                                                    model.getPaginators(), model.getNamingStrategy(),
-                                                                    model.getWaiters(), model.getEndpointRuleSetModel(),
-                                                                    model.getEndpointTestSuiteModel(),
-                                                                    model.getClientContextParams());
+            IntermediateModel withoutSmithy = withoutSmithyModel(model);
             GeneratorTaskParams params = GeneratorTaskParams.create(withoutSmithy, out.resolve("src").toString(),
                                                                     out.resolve("tests").toString(),
                                                                     out.resolve("resources").toString());
@@ -380,6 +379,67 @@ final class LegacyRouteParity {
                 new PoetGeneratorTask(modelDirectory, model.getFileHeader(), spec).compute();
             }
         }
+    }
+
+    /**
+     * Re-renders the pipeline's paginators of a service with schema serde classes the way the paginator generators
+     * render them without those classes: from a view of the same IntermediateModel without its Smithy model, so
+     * with the generated nested page fetcher instead of {@code SchemaPageFetcher} (size-report row 10). Only the
+     * pipeline route has schema serde classes, so comparing those paginators with the legacy route would report almost
+     * every paginator; what the comparison checks is that the pipeline's IntermediateModel produces the legacy route's
+     * paginators. The {@code SchemaPageFetcher} paginators are covered by the codegen golden files
+     * ({@code SchemaPaginatorsTest}) and {@code SchemaPageFetcherTest}.
+     *
+     * <p>The paginators are rendered into a directory next to {@code out} and copied over the pipeline's, because the
+     * generator's writer refuses to overwrite a file with other content.
+     */
+    private static void withoutSchemaPageFetcher(List<PreparedService> services, Path out) {
+        for (PreparedService service : services) {
+            IntermediateModel model = service.intermediateModel();
+            if (!model.hasPaginators()) {
+                continue;
+            }
+            SchemaCodegen schemaCodegen = GeneratorTaskParams.create(model, out.resolve("src").toString(),
+                                                                     out.resolve("tests").toString(),
+                                                                     out.resolve("resources").toString())
+                                                             .getSchemaCodegen();
+            if (schemaCodegen == null || !schemaCodegen.serde().isEnabled()) {
+                continue;
+            }
+            Path scratch = out.resolveSibling("paginators-" + model.getMetadata().getServiceName());
+            GeneratorTaskParams params = GeneratorTaskParams.create(withoutSmithyModel(model),
+                                                                    scratch.resolve("src").toString(),
+                                                                    scratch.resolve("tests").toString(),
+                                                                    scratch.resolve("resources").toString());
+            new PaginatorsGeneratorTasks(params).invoke();
+            Path rendered = Paths.get(params.getPathProvider().getPaginatorsDirectory());
+            if (!Files.isDirectory(rendered)) {
+                continue;
+            }
+            Path target = Paths.get(new GeneratorPathProvider(model, out.resolve("src").toString(),
+                                                              out.resolve("tests").toString(),
+                                                              out.resolve("resources").toString())
+                                        .getPaginatorsDirectory());
+            try (Stream<Path> files = Files.list(rendered)) {
+                for (Path file : (Iterable<Path>) files::iterator) {
+                    Files.copy(file, target.resolve(file.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+    }
+
+    /**
+     * A view of {@code model} without its Smithy model, as the legacy route builds it: no schema serde classes and no
+     * runtime protocol selection.
+     */
+    private static IntermediateModel withoutSmithyModel(IntermediateModel model) {
+        return new IntermediateModel(model.getMetadata(), model.getOperations(), model.getShapes(),
+                                     model.getCustomizationConfig(), model.getEndpointOperation().orElse(null),
+                                     model.getPaginators(), model.getNamingStrategy(), model.getWaiters(),
+                                     model.getEndpointRuleSetModel(), model.getEndpointTestSuiteModel(),
+                                     model.getClientContextParams());
     }
 
     private static IntermediateModel shareTarget(IntermediateModel model, Map<String, IntermediateModel> byName) {

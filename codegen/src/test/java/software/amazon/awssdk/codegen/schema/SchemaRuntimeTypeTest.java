@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import software.amazon.awssdk.core.schema.SchemaPageFetcher;
 import software.amazon.awssdk.core.schema.SchemaSerdeSupport;
 import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
 import software.amazon.awssdk.schema.ApiOperation;
@@ -79,5 +80,6 @@ class SchemaRuntimeTypeTest {
             .isEqualTo(SdkFieldsFromSchema.class.getName());
         assertThat(SchemaRuntimeType.SCHEMA_SERDE_SUPPORT.reflectionName())
             .isEqualTo(SchemaSerdeSupport.class.getName());
+        assertThat(SchemaRuntimeType.SCHEMA_PAGE_FETCHER.reflectionName()).isEqualTo(SchemaPageFetcher.class.getName());
     }
 }

@@ -34,6 +34,7 @@ import software.amazon.awssdk.codegen.model.intermediate.MemberModel;
 import software.amazon.awssdk.codegen.model.service.PaginatorDefinition;
 import software.amazon.awssdk.codegen.poet.ClassSpec;
 import software.amazon.awssdk.codegen.poet.PoetUtils;
+import software.amazon.awssdk.codegen.poet.schema.SchemaSerdeModel;
 import software.amazon.awssdk.core.pagination.sync.PaginatedItemsIterable;
 import software.amazon.awssdk.core.pagination.sync.PaginatedResponsesIterator;
 import software.amazon.awssdk.core.pagination.sync.SdkIterable;
@@ -50,6 +51,11 @@ public class SyncResponseClassSpec extends PaginatorsClassSpec {
         super(model, c2jOperationName, paginatorDefinition);
     }
 
+    public SyncResponseClassSpec(IntermediateModel model, String c2jOperationName, PaginatorDefinition paginatorDefinition,
+                                 SchemaSerdeModel schemaSerde) {
+        super(model, c2jOperationName, paginatorDefinition, schemaSerde);
+    }
+
     @Override
     public TypeSpec poetSpec() {
         TypeSpec.Builder specBuilder = TypeSpec.classBuilder(className())
@@ -61,8 +67,10 @@ public class SyncResponseClassSpec extends PaginatorsClassSpec {
                                                .addMethod(iteratorMethod())
                                                .addMethods(getMethodSpecsForResultKeyList())
                                                .addJavadoc(paginationDocs.getDocsForSyncResponseClass(
-                                                   getClientInterfaceName()))
-                                               .addType(nextPageFetcherClass().build());
+                                                   getClientInterfaceName()));
+        if (!usesSchemaPageFetcher()) {
+            specBuilder.addType(nextPageFetcherClass().build());
+        }
 
         return specBuilder.build();
     }
@@ -108,7 +116,10 @@ public class SyncResponseClassSpec extends PaginatorsClassSpec {
                                        REQUEST_MEMBER,
                                        poetExtensions.getUserAgentClass(),
                                        REQUEST_MEMBER)
-                         .addStatement("this.$L = new $L()", NEXT_PAGE_FETCHER_MEMBER, nextPageFetcherClassName())
+                         .addStatement(usesSchemaPageFetcher()
+                                       ? CodeBlock.of("this.$L = $L", NEXT_PAGE_FETCHER_MEMBER, schemaPageFetcher("sync"))
+                                       : CodeBlock.of("this.$L = new $L()", NEXT_PAGE_FETCHER_MEMBER,
+                                                      nextPageFetcherClassName()))
                 .build();
     }
 

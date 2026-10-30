@@ -31,6 +31,8 @@ import software.amazon.awssdk.codegen.poet.paginators.AsyncResponseClassSpec;
 import software.amazon.awssdk.codegen.poet.paginators.SyncResponseClassSpec;
 import software.amazon.awssdk.codegen.poet.paginators.customizations.SameTokenAsyncResponseClassSpec;
 import software.amazon.awssdk.codegen.poet.paginators.customizations.SameTokenSyncResponseClassSpec;
+import software.amazon.awssdk.codegen.poet.schema.SchemaCodegen;
+import software.amazon.awssdk.codegen.poet.schema.SchemaSerdeModel;
 
 public class PaginatorsGeneratorTasks extends BaseGeneratorTasks {
 
@@ -38,11 +40,13 @@ public class PaginatorsGeneratorTasks extends BaseGeneratorTasks {
 
     private final String paginatorsClassDir;
     private final Map<String, String> customization;
+    private final GeneratorTaskParams params;
 
     public PaginatorsGeneratorTasks(GeneratorTaskParams dependencies) {
         super(dependencies);
         this.paginatorsClassDir = dependencies.getPathProvider().getPaginatorsDirectory();
         this.customization = dependencies.getModel().getCustomizationConfig().getPaginationCustomization();
+        this.params = dependencies;
     }
 
     @Override
@@ -66,7 +70,7 @@ public class PaginatorsGeneratorTasks extends BaseGeneratorTasks {
     }
 
     private GeneratorTask createSyncTask(Map.Entry<String, PaginatorDefinition> entry) {
-        ClassSpec classSpec = new SyncResponseClassSpec(model, entry.getKey(), entry.getValue());
+        ClassSpec classSpec = new SyncResponseClassSpec(model, entry.getKey(), entry.getValue(), schemaSerde());
 
         if (customization != null && customization.containsKey(entry.getKey())
             && SAME_TOKEN_CUSTOMIZATION.equals(customization.get(entry.getKey()))) {
@@ -77,7 +81,7 @@ public class PaginatorsGeneratorTasks extends BaseGeneratorTasks {
     }
 
     private GeneratorTask createAsyncTask(Map.Entry<String, PaginatorDefinition> entry) {
-        ClassSpec classSpec = new AsyncResponseClassSpec(model, entry.getKey(), entry.getValue());
+        ClassSpec classSpec = new AsyncResponseClassSpec(model, entry.getKey(), entry.getValue(), schemaSerde());
 
         if (customization != null && customization.containsKey(entry.getKey())
             && SAME_TOKEN_CUSTOMIZATION.equals(customization.get(entry.getKey()))) {
@@ -85,6 +89,11 @@ public class PaginatorsGeneratorTasks extends BaseGeneratorTasks {
         }
 
         return new PoetGeneratorTask(paginatorsClassDir, model.getFileHeader(), classSpec);
+    }
+
+    private SchemaSerdeModel schemaSerde() {
+        SchemaCodegen schemaCodegen = params.getSchemaCodegen();
+        return schemaCodegen == null ? null : schemaCodegen.serde();
     }
 
     private boolean shouldGenerateSyncPaginators() {

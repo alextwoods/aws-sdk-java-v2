@@ -34,6 +34,8 @@ import software.amazon.awssdk.codegen.model.service.PaginatorDefinition;
 import software.amazon.awssdk.codegen.poet.ClassSpec;
 import software.amazon.awssdk.codegen.poet.PoetExtension;
 import software.amazon.awssdk.codegen.poet.model.TypeProvider;
+import software.amazon.awssdk.codegen.poet.schema.SchemaSerdeModel;
+import software.amazon.awssdk.codegen.schema.SchemaRuntimeType;
 import software.amazon.awssdk.codegen.validation.ModelInvalidException;
 import software.amazon.awssdk.codegen.validation.ValidationEntry;
 import software.amazon.awssdk.codegen.validation.ValidationErrorId;
@@ -59,8 +61,18 @@ public abstract class PaginatorsClassSpec implements ClassSpec {
     protected final TypeProvider typeProvider;
     protected final OperationModel operationModel;
     protected final PaginationDocs paginationDocs;
+    private final SchemaSerdeModel schemaSerde;
 
     public PaginatorsClassSpec(IntermediateModel model, String c2jOperationName, PaginatorDefinition paginatorDefinition) {
+        this(model, c2jOperationName, paginatorDefinition, null);
+    }
+
+    /**
+     * @param schemaSerde the service's schema serde classes, or null to generate the nested page fetcher class
+     */
+    public PaginatorsClassSpec(IntermediateModel model, String c2jOperationName, PaginatorDefinition paginatorDefinition,
+                               SchemaSerdeModel schemaSerde) {
+        this.schemaSerde = schemaSerde != null && schemaSerde.isEnabled() ? schemaSerde : null;
         this.model = model;
         this.c2jOperationName = c2jOperationName;
         this.paginatorDefinition = paginatorDefinition;
@@ -76,6 +88,66 @@ public abstract class PaginatorsClassSpec implements ClassSpec {
             ));
         }
         this.paginationDocs = new PaginationDocs(model, operationModel, paginatorDefinition);
+    }
+
+    /**
+     * Whether the page fetcher is {@code SchemaPageFetcher} instead of a generated nested class: the request and the
+     * response are schema serde classes, and every token and the more-results member are top-level schema members whose
+     * values are not enums (the generated fetcher passes enum tokens through the enum getter and setter).
+     */
+    protected boolean usesSchemaPageFetcher() {
+        if (schemaSerde == null) {
+            return false;
+        }
+        SchemaSerdeModel.Entry input = schemaSerde.entry(operationModel.getInputShape().getShapeName());
+        SchemaSerdeModel.Entry output = schemaSerde.entry(operationModel.getOutputShape().getShapeName());
+        List<String> inputTokens = paginatorDefinition.getInputToken();
+        List<String> outputTokens = paginatorDefinition.getOutputToken();
+        if (input == null || output == null || inputTokens == null || outputTokens == null || inputTokens.isEmpty()
+            || inputTokens.size() != outputTokens.size()) {
+            return false;
+        }
+        for (int i = 0; i < inputTokens.size(); i++) {
+            if (!isPlainMember(input, inputTokens.get(i)) || !isPlainMember(output, outputTokens.get(i))) {
+                return false;
+            }
+        }
+        String moreResults = paginatorDefinition.getMoreResults();
+        return moreResults == null || isPlainMember(output, moreResults);
+    }
+
+    private static boolean isPlainMember(SchemaSerdeModel.Entry entry, String name) {
+        return entry.members().stream()
+                    .anyMatch(b -> b.memberName().equals(name) && b.member() != null && !hasEnum(b.member()));
+    }
+
+    private static boolean hasEnum(MemberModel member) {
+        if (member.getEnumType() != null) {
+            return true;
+        }
+        if (member.isList()) {
+            return hasEnum(member.getListModel().getListMemberModel());
+        }
+        if (member.isMap()) {
+            return hasEnum(member.getMapModel().getKeyModel()) || hasEnum(member.getMapModel().getValueModel());
+        }
+        return false;
+    }
+
+    /**
+     * {@code SchemaPageFetcher.<factory>(this.client::<operation>, this.firstRequest, <moreResults>, <input token>,
+     * <output token>, ...)}.
+     */
+    protected CodeBlock schemaPageFetcher(String factory) {
+        CodeBlock.Builder code = CodeBlock.builder()
+                                          .add("$T.$N(this.$N::$N, this.$N, ", SchemaRuntimeType.SCHEMA_PAGE_FETCHER, factory,
+                                               CLIENT_MEMBER, operationModel.getMethodName(), REQUEST_MEMBER);
+        String moreResults = paginatorDefinition.getMoreResults();
+        code.add(moreResults == null ? CodeBlock.of("null") : CodeBlock.of("$S", moreResults));
+        for (int i = 0; i < paginatorDefinition.getInputToken().size(); i++) {
+            code.add(", $S, $S", paginatorDefinition.getInputToken().get(i), paginatorDefinition.getOutputToken().get(i));
+        }
+        return code.add(")").build();
     }
 
     /**
