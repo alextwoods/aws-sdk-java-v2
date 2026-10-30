@@ -22,6 +22,10 @@ import java.util.Map;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
+import software.amazon.awssdk.core.interceptor.Context;
+import software.amazon.awssdk.core.interceptor.ExecutionAttribute;
+import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
+import software.amazon.awssdk.core.interceptor.ExecutionInterceptor;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.dynamodb.DynamoDbAsyncClient;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
@@ -37,22 +41,25 @@ import software.amazon.awssdk.services.dynamodb.model.GetItemRequest;
  * null experiment whose two arms ran different pipelines.
  *
  * <p>Adapted from racecar's check, which told its stock build from its smithy-java bridged build. Here the two
- * pipelines are the legacy one ({@link Pipeline#STOCK}) and the schema path ({@link Pipeline#SCHEMA}). The probe
- * uses a throwaway client and a credentials provider that records its own call stack; credentials are resolved
- * inside the pipeline on both paths, so the frames above it identify the pipeline. The measured client is built
- * separately with the plain provider, so nothing in this class is on the hot path.
+ * pipelines are the legacy one ({@link Pipeline#STOCK}) and the schema path ({@link Pipeline#SCHEMA}). Both run
+ * through the same request pipeline; the schema path serializes with a client protocol, whose adapters put the
+ * {@value #CLIENT_PROTOCOL_ATTRIBUTE} execution attribute on the call. The probe uses a throwaway client with an
+ * interceptor that records the call's attribute names after marshalling, and a credentials provider that records its
+ * own call stack, so that a call that did not go through the SDK's client handlers is not labelled. The attribute is
+ * matched by name, because the module compiles against every arm, and the baseline arm has no such attribute. The
+ * measured client is built separately with the plain provider, so nothing in this class is on the hot path.
  */
 final class PipelineCheck {
 
-    /** Frames that identify the schema path in a live call stack. */
-    private static final String[] SCHEMA_FRAMES = {
-        "software.amazon.awssdk.core.internal.http.SyncApiCallPipeline",
-        "software.amazon.awssdk.core.internal.http.AsyncApiCallPipeline"
-    };
+    /**
+     * The name of the execution attribute ({@code SdkExecutionAttribute.CLIENT_PROTOCOL}) that the client protocol
+     * adapters ({@code software.amazon.awssdk.protocols.client.http.ClientProtocolHandlers}) set on schema path calls.
+     */
+    private static final String CLIENT_PROTOCOL_ATTRIBUTE = "ClientProtocol";
 
     /**
-     * Frames that identify the legacy V2 pipeline. The sync path resolves credentials inside the pipeline stages,
-     * the async path earlier, in the client handler and execution-context builder.
+     * Frames that identify the V2 request pipeline, which both paths run. Credentials are resolved inside the
+     * pipeline stages or earlier, in the client handler and execution-context builder.
      */
     private static final String[] STOCK_FRAMES = {
         "software.amazon.awssdk.core.internal.http.",
@@ -91,6 +98,7 @@ final class PipelineCheck {
 
     private static Pipeline detectExecution(URI endpoint, ClientKind kind) {
         StackCapturingCredentialsProvider probe = new StackCapturingCredentialsProvider();
+        AttributeNamesInterceptor attributes = new AttributeNamesInterceptor();
         GetItemRequest request = GetItemRequest.builder()
                                               .tableName(BenchmarkItems.TABLE_NAME)
                                               .key(Map.of("pk", AttributeValue.fromS(BenchmarkItems.SMALL_KEY)))
@@ -101,6 +109,8 @@ final class PipelineCheck {
                                                                      .endpointOverride(endpoint)
                                                                      .region(Region.US_EAST_1)
                                                                      .credentialsProvider(probe)
+                                                                     .overrideConfiguration(
+                                                                         o -> o.addExecutionInterceptor(attributes))
                                                                      .build()) {
                     client.getItem(request).join();
                 }
@@ -109,6 +119,8 @@ final class PipelineCheck {
                                                            .endpointOverride(endpoint)
                                                            .region(Region.US_EAST_1)
                                                            .credentialsProvider(probe)
+                                                           .overrideConfiguration(
+                                                               o -> o.addExecutionInterceptor(attributes))
                                                            .build()) {
                     client.getItem(request);
                 }
@@ -123,15 +135,14 @@ final class PipelineCheck {
         if (probe.frames.isEmpty()) {
             throw new IllegalStateException("pipeline probe resolved no credentials; cannot identify the pipeline");
         }
-        // Schema frames decide it: the legacy markers are general client machinery the schema path may also touch.
-        if (anyFrameMatches(probe.frames, SCHEMA_FRAMES)) {
-            return Pipeline.SCHEMA;
+        if (!anyFrameMatches(probe.frames, STOCK_FRAMES)) {
+            throw new IllegalStateException("pipeline probe was inconclusive: no SDK pipeline frames on the stack. "
+                                            + "Frames were: " + probe.frames);
         }
-        if (anyFrameMatches(probe.frames, STOCK_FRAMES)) {
-            return Pipeline.STOCK;
+        if (attributes.names.isEmpty()) {
+            throw new IllegalStateException("pipeline probe was inconclusive: the call failed before marshalling");
         }
-        throw new IllegalStateException("pipeline probe was inconclusive: no schema or stock frames on the stack. "
-                                        + "Frames were: " + probe.frames);
+        return attributes.names.contains(CLIENT_PROTOCOL_ATTRIBUTE) ? Pipeline.SCHEMA : Pipeline.STOCK;
     }
 
     private static boolean anyFrameMatches(List<String> frames, String[] prefixes) {
@@ -143,6 +154,20 @@ final class PipelineCheck {
             }
         }
         return false;
+    }
+
+    /** Records the names of the call's execution attributes after marshalling. Used by the probe client only. */
+    private static final class AttributeNamesInterceptor implements ExecutionInterceptor {
+        private final List<String> names = new ArrayList<>();
+
+        @Override
+        public void afterMarshalling(Context.AfterMarshalling context, ExecutionAttributes executionAttributes) {
+            if (names.isEmpty()) {
+                for (ExecutionAttribute<?> attribute : executionAttributes.getAttributes().keySet()) {
+                    names.add(attribute.toString());
+                }
+            }
+        }
     }
 
     /** Records the stack of whoever asked it for credentials. Used once, by the probe client only. */

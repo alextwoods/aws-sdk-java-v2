@@ -79,7 +79,7 @@
             <groupId>software.amazon.awssdk</groupId>
             <version>${awsjavasdk.version}</version>
         </dependency>
-        <!-- Runtime protocol selection reads protocol traits from the service schema (ClientProtocolSupport, task 3.23). -->
+        <!-- Runtime protocol selection reads protocol traits from the service schema (ClientProtocolSupport). -->
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>schema</artifactId>

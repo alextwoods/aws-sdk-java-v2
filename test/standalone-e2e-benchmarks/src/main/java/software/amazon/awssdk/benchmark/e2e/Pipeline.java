@@ -22,6 +22,6 @@ package software.amazon.awssdk.benchmark.e2e;
 enum Pipeline {
     /** The legacy {@code RequestPipelineBuilder} pipeline (Baseline_Build and the racecar build). */
     STOCK,
-    /** The schema-based {@code SyncApiCallPipeline}/{@code AsyncApiCallPipeline} path (this branch, task 9.2). */
+    /** The same pipeline, with requests and responses serialized by a client protocol (schema-based serde). */
     SCHEMA
 }

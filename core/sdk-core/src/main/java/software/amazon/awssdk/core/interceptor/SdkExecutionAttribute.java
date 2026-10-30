@@ -171,20 +171,23 @@ public class SdkExecutionAttribute {
         "HttpResponseChecksumValidation");
 
     /**
-     * The {@link ApiOperation} being called. Set only for calls of clients that use schema-based serialization; it is
-     * the same instance the {@link #CLIENT_PROTOCOL} serializes the call with.
+     * The {@link ApiOperation} being called; it is the same instance the {@link #CLIENT_PROTOCOL} serializes the call
+     * with. Set, before {@code beforeExecution}, only for calls of clients that use schema-based serialization: the
+     * adapters that connect the client protocol to the request pipeline put it in the call's execution parameters.
      */
     public static final ExecutionAttribute<ApiOperation<?, ?>> API_OPERATION = new ExecutionAttribute<>("ApiOperation");
 
     /**
-     * The {@link ClientProtocol} that serializes the request and deserializes the response of the call. Set only for
-     * calls of clients that use schema-based serialization.
+     * The {@link ClientProtocol} that serializes the request and deserializes the response of the call. Set, like
+     * {@link #API_OPERATION}, by the client protocol adapters, only for calls of clients that use schema-based
+     * serialization.
      */
     public static final ExecutionAttribute<ClientProtocol<?, ?>> CLIENT_PROTOCOL = new ExecutionAttribute<>("ClientProtocol");
 
     /**
-     * The registry the {@link #CLIENT_PROTOCOL} creates the call's modeled errors with. Set only for calls of clients
-     * that use schema-based serialization; for generated clients it is the service's error registry.
+     * The registry the {@link #CLIENT_PROTOCOL} creates the call's modeled errors with; for generated clients it is the
+     * service's error registry. Set, like {@link #API_OPERATION}, by the client protocol adapters, only for calls of
+     * clients that use schema-based serialization.
      */
     public static final ExecutionAttribute<TypeRegistry> ERROR_REGISTRY = new ExecutionAttribute<>("ErrorRegistry");
 

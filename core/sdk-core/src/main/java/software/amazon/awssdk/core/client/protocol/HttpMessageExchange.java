@@ -23,13 +23,12 @@ import software.amazon.awssdk.utils.ToString;
 /**
  * The HTTP message exchange: requests are {@link SdkHttpFullRequest}s and responses are {@link SdkHttpFullResponse}s.
  *
- * <p>Every HTTP {@link ClientProtocol} shipped with the SDK and the transports that wrap an {@code SdkHttpClient} or an
- * {@code SdkAsyncHttpClient} use {@link #INSTANCE}. A third-party protocol or transport that exchanges the same SDK HTTP
- * types should return it too, so that it can be combined with the SDK's own components.
+ * <p>Every HTTP {@link ClientProtocol} shipped with the SDK returns {@link #INSTANCE} from
+ * {@link ClientProtocol#messageExchange()}. These are the request and response types of the SDK request pipeline.
  *
  * <p>Port of smithy-java {@code software.amazon.smithy.java.client.http.HttpMessageExchange}, moved to {@code sdk-core}
- * and with {@link #requestType()} and {@link #responseType()} added so that a protocol and transport mismatch can name
- * the types.
+ * and with {@link #requestType()} and {@link #responseType()} added so that its {@link #toString()} can name the
+ * types.
  */
 @SdkPublicApi
 public final class HttpMessageExchange implements MessageExchange<SdkHttpFullRequest, SdkHttpFullResponse> {

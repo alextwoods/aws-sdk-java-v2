@@ -28,32 +28,35 @@ import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.archtests.ClassFiles;
 
 /**
- * The schema-based clients and the new request pipeline path have no dependency on generated or legacy marshaller
- * and unmarshaller types (task 5.3; Requirements 37.2, 36.4). See {@link MarshallerDependencyScanner} for the rules.
+ * The schema-based clients and the client protocol adapters have no dependency on generated or legacy marshaller and
+ * unmarshaller types. See {@link MarshallerDependencyScanner} for the rules.
  *
- * <p>It scans every class of the {@link #SCHEMA_BASED_SERVICES} JARs, and the {@link #NEW_PATH_CLASSES} of
- * {@code sdk-core} with their nested, local and anonymous classes. Tasks 9.2–9.4 add the services they move to
- * schema-based serde (with a test dependency in {@code architecture-tests/pom.xml}).
+ * <p>It scans every class of the {@link #SCHEMA_BASED_SERVICES} JARs, and the {@link #ADAPTER_CLASSES} of
+ * {@code http-client-protocol} with their nested, local and anonymous classes. The adapters implement the request
+ * pipeline's {@link #PIPELINE_INTERFACES}, which are allowed for them.
  */
 class NoMarshallerDependencyTest {
 
     /**
-     * The services whose clients are fully routed through the new path (the {@code SCHEMA_BASED_MODULES} of
-     * {@code NoTransformPackageTest}), by artifactId.
+     * The services whose clients are fully routed through the client protocol adapters (the
+     * {@code SCHEMA_BASED_MODULES} of {@code NoTransformPackageTest}), by artifactId.
      */
     static final List<String> SCHEMA_BASED_SERVICES =
         Collections.unmodifiableList(Arrays.asList("cloudwatch", "sqs", "secretsmanager", "account", "sns", "route53"));
 
     /**
-     * The new-path pipeline classes of {@code sdk-core} (design D.6), by internal name.
+     * The classes of {@code http-client-protocol} that adapt a client protocol to the request pipeline, by internal
+     * name.
      */
-    static final List<String> NEW_PATH_CLASSES = Collections.unmodifiableList(Arrays.asList(
-        "software/amazon/awssdk/core/internal/http/SyncApiCallPipeline",
-        "software/amazon/awssdk/core/internal/http/AsyncApiCallPipeline",
-        "software/amazon/awssdk/core/internal/http/RequestMutationStages",
-        "software/amazon/awssdk/core/internal/http/ProtocolMarshalling",
-        "software/amazon/awssdk/core/internal/http/ProtocolResponseHandling",
-        "software/amazon/awssdk/core/internal/http/PipelineCache"));
+    static final List<String> ADAPTER_CLASSES = Collections.unmodifiableList(Collections.singletonList(
+        "software/amazon/awssdk/protocols/client/http/ClientProtocolHandlers"));
+
+    /**
+     * The request pipeline interfaces the adapters implement, by internal name.
+     */
+    static final List<String> PIPELINE_INTERFACES = Collections.unmodifiableList(Arrays.asList(
+        "software/amazon/awssdk/core/runtime/transform/Marshaller",
+        "software/amazon/awssdk/core/http/HttpResponseHandler"));
 
     @Test
     void scan_schemaBasedServiceJars_referenceNoMarshallerTypes() throws IOException {
@@ -69,24 +72,27 @@ class NoMarshallerDependencyTest {
     }
 
     @Test
-    void scan_newPathPipelineClasses_referenceNoMarshallerTypes() throws IOException {
-        Path location = locate("sdk-core");
-        Map<String, byte[]> sdkCore = ClassFiles.read(location);
-        Map<String, byte[]> newPath = new TreeMap<>();
-        for (String name : NEW_PATH_CLASSES) {
-            assertThat(sdkCore).as("%s in %s", name, location).containsKey(name);
-            sdkCore.forEach((className, bytes) -> {
+    void scan_clientProtocolAdapters_referenceNoMarshallerTypesButThePipelineInterfaces() throws IOException {
+        Path location = locate("http-client-protocol");
+        Map<String, byte[]> protocolClasses = ClassFiles.read(location);
+        Map<String, byte[]> adapters = new TreeMap<>();
+        for (String name : ADAPTER_CLASSES) {
+            assertThat(protocolClasses).as("%s in %s", name, location).containsKey(name);
+            protocolClasses.forEach((className, bytes) -> {
                 if (className.equals(name) || className.startsWith(name + "$")) {
-                    newPath.put(className, bytes);
+                    adapters.put(className, bytes);
                 }
             });
         }
-        // The pipelines' per-call state lives in nested classes (for example AsyncApiCallPipeline$AsyncCall).
-        assertThat(newPath.keySet()).anyMatch(n -> n.startsWith(NEW_PATH_CLASSES.get(1) + "$"));
 
-        assertThat(MarshallerDependencyScanner.create().scan(newPath))
-            .as("legacy serde references in the new-path classes of sdk-core (%s)", location)
+        assertThat(MarshallerDependencyScanner.allowingPipelineInterfaces(PIPELINE_INTERFACES).scan(adapters))
+            .as("legacy serde references in the client protocol adapters (%s)", location)
             .isEmpty();
+        assertThat(MarshallerDependencyScanner.create().scan(adapters))
+            .as("without the allowance, the adapters are reported for the pipeline interfaces only")
+            .isNotEmpty()
+            .allMatch(v -> PIPELINE_INTERFACES.stream().anyMatch(i -> v.contains(i.replace('/', '.')))
+                           || v.contains("ClientProtocolHandlers"));
     }
 
     static Path locate(String artifactId) throws IOException {

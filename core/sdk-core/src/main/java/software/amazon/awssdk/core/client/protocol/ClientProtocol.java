@@ -32,23 +32,28 @@ import software.amazon.awssdk.schema.serde.TypeRegistry;
  * transport response into an operation output or an exception, using only the operation's schemas.
  *
  * <p>Clients that use schema-based serialization, generated or dynamic, delegate all serialization to a client
- * protocol. The SDK provides one implementation for each supported protocol; generated clients pick a default and
- * accept any other instance through their builder's {@code protocol(...)} setting. A third party can implement this
- * interface, usually by extending one of the SDK's HTTP protocol base classes, and use it with any such client without
- * regenerating code. To make a protocol discoverable by its protocol ID, register a {@link ClientProtocolFactory}.
+ * protocol. The SDK provides one implementation for each supported protocol; generated clients create a default from
+ * the {@link ClientProtocolFactory} of the service's protocol and accept any other instance through their builder's
+ * {@code protocol(...)} setting. A third party can implement this interface, usually by extending one of the SDK's HTTP
+ * protocol base classes, and use it with any such client without regenerating code. To make a protocol discoverable by
+ * its protocol ID, register a {@link ClientProtocolFactory}.
  *
- * <p>The interface is transport-agnostic. Its message types come from {@link #messageExchange()}, which must equal the
- * {@link ClientTransport#messageExchange() message exchange} of the transport the client uses; HTTP protocols use
- * {@link HttpMessageExchange}.
+ * <p>The client adapts the protocol to the request pipeline's marshaller and response handler interfaces. The request
+ * pipeline is the same one clients with generated marshallers use: it still resolves the endpoint, signs, retries and
+ * runs interceptors.
+ *
+ * <p>The request and response message types are type parameters, and {@link #messageExchange()} names them. The request
+ * pipeline exchanges SDK HTTP requests and responses, so a protocol used by an SDK client returns
+ * {@link HttpMessageExchange#INSTANCE}, as every protocol the SDK provides does.
  *
  * <p>Implementations are created once per client, must be immutable after construction and safe to use from multiple
  * threads, and must return the same {@link #id()}, {@link #payloadCodec()} and {@link #messageExchange()} on every
  * call.
  *
- * <p>Port of smithy-java {@code software.amazon.smithy.java.client.core.ClientProtocol}. The call context is
- * {@link ExecutionAttributes}, shared with interceptors and transports; {@code createRequest} and
- * {@code setServiceEndpoint} are named {@link #serializeRequest} and {@link #updateServiceEndpoint}; and
- * {@link #deserializeResponse} throws SDK exceptions.
+ * <p>Port of smithy-java {@code software.amazon.smithy.java.client.core.ClientProtocol}. The call context is the
+ * {@link ExecutionAttributes} of the current call; {@code createRequest} and {@code setServiceEndpoint} are named
+ * {@link #serializeRequest} and {@link #updateServiceEndpoint}; and {@link #deserializeResponse} throws SDK
+ * exceptions.
  *
  * @param <RequestT> the transport request type
  * @param <ResponseT> the transport response type
@@ -81,8 +86,9 @@ public interface ClientProtocol<RequestT, ResponseT> {
     /**
      * Serializes an operation input into a transport request.
      *
-     * <p>The endpoint is where the request would be sent if no endpoint were resolved later. The request pipeline
-     * calls {@link #updateServiceEndpoint} with the resolved endpoint afterwards.
+     * <p>Clients pass the client endpoint, as generated marshallers use it. The request pipeline applies the resolved
+     * endpoint to the request afterwards, in the same way as for a request from a generated marshaller; it does not
+     * call {@link #updateServiceEndpoint}.
      *
      * @param operation the operation being called
      * @param input the operation input
@@ -102,6 +108,8 @@ public interface ClientProtocol<RequestT, ResponseT> {
 
     /**
      * Returns a copy of a serialized request that is sent to a new endpoint.
+     *
+     * <p>The SDK request pipeline does not call this method; it applies the resolved endpoint itself.
      *
      * <p>The endpoint is the root of the request's destination. How it combines with the request is protocol-specific;
      * HTTP protocols take the scheme, host and port from the endpoint, append the request's path to the endpoint's

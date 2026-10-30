@@ -13,7 +13,7 @@
  * permissions and limitations under the License.
  */
 
-package software.amazon.awssdk.core.internal.http;
+package software.amazon.awssdk.core.internal.handler;
 
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -23,17 +23,17 @@ import software.amazon.awssdk.http.ContentStreamProvider;
 import software.amazon.awssdk.utils.io.LengthAwareInputStream;
 
 /**
- * The content that interceptors see as the request's {@link RequestBody} after marshalling ({@link ProtocolMarshalling}),
- * limited to the request's {@code Content-Length}, as the legacy {@code BaseClientHandler.getBody} limits it.
+ * The content that interceptors see as the request's {@link RequestBody} after marshalling, limited to the request's
+ * {@code Content-Length} ({@code BaseClientHandler.getBody}).
  *
  * <p>{@link #newStream()} returns a {@link LengthAwareInputStream} over a new stream of the delegate, which truncates a
- * longer body and fails a shorter one: the same stream the legacy lambda returns.
+ * longer body and fails a shorter one.
  *
- * <p>Unlike the legacy lambda, the delegate's in-memory buffer stays visible: {@link #contentAsByteBufferOrNull()}
- * returns the delegate's buffer when it holds exactly {@code contentLength} bytes, so a body serialized into a buffer
- * reaches the HTTP client without a copy after {@link RequestMutationStages#marshall} puts the interceptors' body back
- * on the request. A buffer of any other length is not returned ({@code null}), so such a body is sent through
- * {@link #newStream()} with the truncate-or-fail behavior unchanged.
+ * <p>The delegate's in-memory buffer stays visible: {@link #contentAsByteBufferOrNull()} returns the delegate's buffer
+ * when it holds exactly {@code contentLength} bytes, so a body serialized into a buffer reaches the HTTP client without
+ * a copy after the client handler puts the interceptors' body back on the request. A buffer of any other length is not
+ * returned ({@code null}), so such a body is sent through {@link #newStream()} with the truncate-or-fail behavior
+ * unchanged.
  *
  * <p>{@link #name()} is not overridden, so interceptors see the same provider name as before.
  */

@@ -17,13 +17,10 @@ package software.amazon.awssdk.awscore.client.builder;
 
 import java.util.List;
 import software.amazon.awssdk.annotations.SdkProtectedApi;
-import software.amazon.awssdk.core.ClientType;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
-import software.amazon.awssdk.core.client.protocol.AsyncClientTransport;
 import software.amazon.awssdk.core.client.protocol.ClientProtocol;
 import software.amazon.awssdk.core.client.protocol.ClientProtocolFactory;
-import software.amazon.awssdk.core.client.protocol.ClientTransport;
 import software.amazon.awssdk.core.client.protocol.HttpMessageExchange;
 import software.amazon.awssdk.core.client.protocol.MessageExchange;
 import software.amazon.awssdk.core.client.protocol.ProtocolSettings;
@@ -33,17 +30,17 @@ import software.amazon.awssdk.schema.traits.Trait;
 import software.amazon.awssdk.utils.Validate;
 
 /**
- * Runtime protocol selection for the builders of clients generated with schema-based serialization (design A.11).
+ * Runtime protocol selection for the builders of clients generated with schema-based serialization.
  *
- * <p>Generated builders set {@link SdkClientOption#CLIENT_PROTOCOL_FACTORY} to the factory of the service's default
- * protocol, resolve {@link SdkClientOption#CLIENT_PROTOCOL} to the configured override or, when none is configured, to
- * the protocol {@link #createProtocol(ClientProtocolFactory, ProtocolSettings)} creates, and call
+ * <p>Generated builders resolve {@link SdkClientOption#CLIENT_PROTOCOL} to the protocol set with {@code protocol(...)},
+ * else to the protocol selected by constant, else to the service's default protocol, which
+ * {@link #createProtocol(ClientProtocolFactory, ProtocolSettings)} creates from the default protocol's factory. They call
  * {@link #validateMessageExchange(SdkClientConfiguration)} when the client is built.
  *
- * <p>When a protocol is selected by constant ({@code serviceProtocol(<Svc>Protocol)}, Requirements 12.8–12.10), the
- * generated builder calls {@link #validateSingleProtocolSelection(Object, ClientProtocol)} and then creates the selected
- * protocol with {@link #createDeclaredProtocol(ClientProtocolFactory, List, ProtocolSettings)}, using the same settings
- * as the default protocol.
+ * <p>When a protocol is selected by constant ({@code serviceProtocol(<Svc>Protocol)}), the generated builder calls
+ * {@link #validateSingleProtocolSelection(Object, ClientProtocol)} and then creates the selected protocol with
+ * {@link #createDeclaredProtocol(ClientProtocolFactory, List, ProtocolSettings)}, using the same settings as the default
+ * protocol.
  */
 @SdkProtectedApi
 public final class ClientProtocolSupport {
@@ -123,39 +120,25 @@ public final class ClientProtocolSupport {
     }
 
     /**
-     * Checks that the client's protocol and transport exchange the same message types. The transport is
-     * {@link SdkClientOption#CLIENT_TRANSPORT} for a synchronous client and {@link SdkClientOption#ASYNC_CLIENT_TRANSPORT}
-     * for an asynchronous one ({@link SdkClientOption#CLIENT_TYPE}); when it is not set, the client sends requests through
-     * the SDK HTTP client transport, whose exchange is {@link HttpMessageExchange#INSTANCE}. Nothing is checked when the
-     * configuration has no {@link SdkClientOption#CLIENT_PROTOCOL}.
+     * Checks that the client's protocol exchanges SDK HTTP requests and responses, the message types of the request
+     * pipeline: its {@link ClientProtocol#messageExchange()} must equal {@link HttpMessageExchange#INSTANCE}. Nothing is
+     * checked when the configuration has no {@link SdkClientOption#CLIENT_PROTOCOL}.
      *
      * @param config the finalized client configuration
-     * @throws IllegalStateException if the message exchanges differ; the message names the protocol's and the
-     *     transport's request and response types
+     * @throws IllegalStateException if the protocol exchanges other message types; the message names the protocol, its
+     *     message exchange and {@link HttpMessageExchange#INSTANCE}
      */
     public static void validateMessageExchange(SdkClientConfiguration config) {
         ClientProtocol<?, ?> protocol = config.option(SdkClientOption.CLIENT_PROTOCOL);
         if (protocol == null) {
             return;
         }
-        Object transport;
-        MessageExchange<?, ?> transportExchange;
-        if (config.option(SdkClientOption.CLIENT_TYPE) == ClientType.ASYNC) {
-            AsyncClientTransport<?, ?> asyncTransport = config.option(SdkClientOption.ASYNC_CLIENT_TRANSPORT);
-            transport = asyncTransport;
-            transportExchange = asyncTransport == null ? HttpMessageExchange.INSTANCE : asyncTransport.messageExchange();
-        } else {
-            ClientTransport<?, ?> syncTransport = config.option(SdkClientOption.CLIENT_TRANSPORT);
-            transport = syncTransport;
-            transportExchange = syncTransport == null ? HttpMessageExchange.INSTANCE : syncTransport.messageExchange();
-        }
         MessageExchange<?, ?> protocolExchange = protocol.messageExchange();
-        if (protocolExchange == null || !protocolExchange.equals(transportExchange)) {
+        if (!HttpMessageExchange.INSTANCE.equals(protocolExchange)) {
             throw new IllegalStateException(String.format(
-                "The client protocol and the client transport exchange different message types. Protocol %s exchanges "
-                + "%s; transport %s exchanges %s.",
-                protocol, protocolExchange, transport == null ? "(the SDK HTTP client transport)" : transport,
-                transportExchange));
+                "The client protocol must exchange SDK HTTP requests and responses. Protocol %s exchanges %s; the "
+                + "request pipeline exchanges %s.",
+                protocol, protocolExchange, HttpMessageExchange.INSTANCE));
         }
     }
 

@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -42,9 +43,12 @@ import software.amazon.awssdk.archtests.ClassFiles;
  * entries. Each referenced type is then checked against the rules of {@link Rule}. String constants, such as a class
  * name passed to {@code Class.forName}, are not type references and are not checked.
  *
- * <p>No allowlist is needed for the classes scanned today: the types the new path shares with the legacy path
- * ({@code ClientExecutionParams}, {@code ExecutionContext}, {@code ExceptionReportingUtils}, the reused legacy
- * request stages, {@code SdkAsyncHttpResponseHandler}) do not match any rule.
+ * <p>The types schema-based clients share with the legacy path ({@code ClientExecutionParams},
+ * {@code ExecutionContext}, {@code ExceptionReportingUtils}, the request pipeline stages,
+ * {@code SdkAsyncHttpResponseHandler}) do not match any rule. The client protocol adapters implement the request
+ * pipeline's {@code Marshaller} and {@code HttpResponseHandler} interfaces; a scanner created with
+ * {@link #allowingPipelineInterfaces(Collection)} does not report those interfaces, nor the adapter classes that
+ * implement them, and reports everything else as usual.
  */
 final class MarshallerDependencyScanner {
 
@@ -152,15 +156,25 @@ final class MarshallerDependencyScanner {
     }
 
     private final ClassLoader classLoader;
+    private final Set<String> pipelineInterfaces;
     private final Map<String, Resolution> responseHandlerCache = new HashMap<>();
     private Map<String, byte[]> scannedClasses = Collections.emptyMap();
 
-    MarshallerDependencyScanner(ClassLoader classLoader) {
+    MarshallerDependencyScanner(ClassLoader classLoader, Collection<String> pipelineInterfaces) {
         this.classLoader = classLoader;
+        this.pipelineInterfaces = Collections.unmodifiableSet(new TreeSet<>(pipelineInterfaces));
     }
 
     static MarshallerDependencyScanner create() {
-        return new MarshallerDependencyScanner(MarshallerDependencyScanner.class.getClassLoader());
+        return allowingPipelineInterfaces(Collections.emptyList());
+    }
+
+    /**
+     * A scanner for classes that adapt to the request pipeline: references to {@code pipelineInterfaces} (internal
+     * names) match no rule, and a type that is a legacy response handler only through one of them is not one.
+     */
+    static MarshallerDependencyScanner allowingPipelineInterfaces(Collection<String> pipelineInterfaces) {
+        return new MarshallerDependencyScanner(MarshallerDependencyScanner.class.getClassLoader(), pipelineInterfaces);
     }
 
     /**
@@ -191,6 +205,9 @@ final class MarshallerDependencyScanner {
      */
     List<Rule> rulesMatching(String internalName) {
         List<Rule> matched = new ArrayList<>();
+        if (pipelineInterfaces.contains(internalName)) {
+            return matched;
+        }
         String simpleName = simpleName(internalName);
         if (simpleName.endsWith("Marshaller") || simpleName.endsWith("Unmarshaller")) {
             matched.add(Rule.MARSHALLER_NAME);
@@ -214,6 +231,9 @@ final class MarshallerDependencyScanner {
      * Whether {@code internalName} is, or is a subtype of, a legacy response handler interface.
      */
     private Resolution resolveResponseHandler(String internalName) {
+        if (pipelineInterfaces.contains(internalName)) {
+            return Resolution.NOT_HANDLER;
+        }
         if (LEGACY_RESPONSE_HANDLER_TYPES.contains(internalName)) {
             return Resolution.HANDLER;
         }

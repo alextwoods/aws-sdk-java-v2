@@ -21,7 +21,6 @@ import java.nio.ByteBuffer;
 import java.util.Optional;
 import software.amazon.awssdk.annotations.SdkProtectedApi;
 import software.amazon.awssdk.codecs.commons.Codec;
-import software.amazon.awssdk.core.client.protocol.OwnedResponseBody;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.http.AbortableInputStream;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
@@ -44,7 +43,7 @@ public final class ResponseBodies {
      * does with a starting capacity of {@link ResponseBodyReader#DEFAULT_UNKNOWN_LENGTH_CAPACITY} (1 KiB) for a body of
      * unknown length.
      *
-     * @param context the attributes of the call, used to find the transport's owned body; may be null
+     * @param context the attributes of the call; not read, may be null
      * @param response the response
      * @return the body, positioned at its first byte; an empty buffer if the response has no content
      * @throws UncheckedIOException if reading the content fails
@@ -54,22 +53,18 @@ public final class ResponseBodies {
     }
 
     /**
-     * Returns the whole body of a response as a buffer with an accessible backing array, copying it at most once.
+     * Returns the whole body of a response as a buffer with an accessible backing array, copying it once.
      *
      * <ul>
-     *     <li>If the asynchronous transport aggregated the body into an array it owns and the response still carries
-     *     that unread body, the buffer wraps that array, with no copy.</li>
-     *     <li>Otherwise, if the response has a valid {@code Content-Length}, the body is read into an array of exactly
-     *     that length. A body that ends early is returned as read; one that is longer continues in a growable
-     *     array.</li>
+     *     <li>If the response has a valid {@code Content-Length}, the body is read into an array of exactly that
+     *     length. A body that ends early is returned as read; one that is longer continues in a growable array.</li>
      *     <li>Otherwise the body is read into an array of {@code unknownLengthCapacity} bytes that doubles as needed;
      *     the returned buffer covers the bytes read and is not trimmed.</li>
      * </ul>
      *
-     * <p>The response content stream is read to its end but not closed; the caller owns the response. The caller must
-     * not modify the returned bytes, which may be shared with the transport.
+     * <p>The response content stream is read to its end but not closed; the caller owns the response.
      *
-     * @param context the attributes of the call, used to find the transport's owned body; may be null
+     * @param context the attributes of the call; not read, may be null
      * @param response the response
      * @param unknownLengthCapacity the starting capacity for a body without a valid {@code Content-Length}
      * @return the body, positioned at its first byte; an empty buffer if the response has no content
@@ -78,12 +73,6 @@ public final class ResponseBodies {
      */
     public static ByteBuffer asByteBuffer(ExecutionAttributes context, SdkHttpFullResponse response,
                                           int unknownLengthCapacity) {
-        if (context != null) {
-            ByteBuffer owned = OwnedResponseBody.ownedBuffer(context, response);
-            if (owned != null) {
-                return owned;
-            }
-        }
         Optional<AbortableInputStream> content = response.content();
         if (!content.isPresent()) {
             return ByteBuffer.wrap(EMPTY);

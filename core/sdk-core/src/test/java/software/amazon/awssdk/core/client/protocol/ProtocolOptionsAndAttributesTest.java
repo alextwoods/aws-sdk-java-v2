@@ -17,15 +17,11 @@ package software.amazon.awssdk.core.client.protocol;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
-import software.amazon.awssdk.http.SdkHttpFullRequest;
-import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.schema.ApiOperation;
 import software.amazon.awssdk.schema.Schema;
 import software.amazon.awssdk.schema.SerializableStruct;
@@ -41,45 +37,19 @@ class ProtocolOptionsAndAttributesTest {
         ProtocolSettings.builder().service(ShapeId.from("com.example#ExampleService")).build();
 
     @Test
-    void clientOptions_storeProtocolFactoryAndTransports() {
+    void clientOptions_storeTheProtocol() {
         ClientProtocol<?, ?> protocol = new TestClientProtocolFactory().createProtocol(SETTINGS, null);
-        ClientProtocolFactory<?> factory = new TestClientProtocolFactory();
-        CountingTransport transport = new CountingTransport();
-        CountingAsyncTransport asyncTransport = new CountingAsyncTransport();
 
         SdkClientConfiguration configuration = SdkClientConfiguration.builder()
                                                                      .option(SdkClientOption.CLIENT_PROTOCOL, protocol)
-                                                                     .option(SdkClientOption.CLIENT_PROTOCOL_FACTORY, factory)
-                                                                     .option(SdkClientOption.CLIENT_TRANSPORT, transport)
-                                                                     .option(SdkClientOption.ASYNC_CLIENT_TRANSPORT,
-                                                                             asyncTransport)
                                                                      .build();
 
         assertThat(configuration.option(SdkClientOption.CLIENT_PROTOCOL)).isSameAs(protocol);
-        assertThat(configuration.option(SdkClientOption.CLIENT_PROTOCOL_FACTORY)).isSameAs(factory);
-        assertThat(configuration.option(SdkClientOption.CLIENT_TRANSPORT)).isSameAs(transport);
-        assertThat(configuration.option(SdkClientOption.ASYNC_CLIENT_TRANSPORT)).isSameAs(asyncTransport);
     }
 
     @Test
     void clientOptions_protocolNotSet_isNull() {
         assertThat(SdkClientConfiguration.builder().build().option(SdkClientOption.CLIENT_PROTOCOL)).isNull();
-    }
-
-    @Test
-    void close_configurationWithTransports_closesThemOnce() {
-        CountingTransport transport = new CountingTransport();
-        CountingAsyncTransport asyncTransport = new CountingAsyncTransport();
-        SdkClientConfiguration configuration = SdkClientConfiguration.builder()
-                                                                     .option(SdkClientOption.CLIENT_TRANSPORT, transport)
-                                                                     .option(SdkClientOption.ASYNC_CLIENT_TRANSPORT,
-                                                                             asyncTransport)
-                                                                     .build();
-
-        configuration.close();
-
-        assertThat(transport.closed).hasValue(1);
-        assertThat(asyncTransport.closed).hasValue(1);
     }
 
     @Test
@@ -112,46 +82,5 @@ class ProtocolOptionsAndAttributesTest {
         assertThat(SdkExecutionAttribute.API_OPERATION).hasToString("ApiOperation");
         assertThat(SdkExecutionAttribute.CLIENT_PROTOCOL).hasToString("ClientProtocol");
         assertThat(SdkExecutionAttribute.ERROR_REGISTRY).hasToString("ErrorRegistry");
-    }
-
-    private static final class CountingTransport implements ClientTransport<SdkHttpFullRequest, SdkHttpFullResponse> {
-        private final AtomicInteger closed = new AtomicInteger();
-
-        @Override
-        public MessageExchange<SdkHttpFullRequest, SdkHttpFullResponse> messageExchange() {
-            return HttpMessageExchange.INSTANCE;
-        }
-
-        @Override
-        public SdkHttpFullResponse send(ExecutionAttributes context, SdkHttpFullRequest request) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void close() {
-            closed.incrementAndGet();
-        }
-    }
-
-    private static final class CountingAsyncTransport
-        implements AsyncClientTransport<SdkHttpFullRequest, SdkHttpFullResponse> {
-        private final AtomicInteger closed = new AtomicInteger();
-
-        @Override
-        public MessageExchange<SdkHttpFullRequest, SdkHttpFullResponse> messageExchange() {
-            return HttpMessageExchange.INSTANCE;
-        }
-
-        @Override
-        public CompletableFuture<SdkHttpFullResponse> send(ExecutionAttributes context,
-                                                           SdkHttpFullRequest request,
-                                                           AsyncResponseHandoff<SdkHttpFullResponse> streamingHandoff) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void close() {
-            closed.incrementAndGet();
-        }
     }
 }

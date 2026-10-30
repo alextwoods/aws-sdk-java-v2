@@ -18,13 +18,10 @@ package software.amazon.awssdk.core.client.protocol;
 import software.amazon.awssdk.annotations.SdkPublicApi;
 
 /**
- * Identifies the pair of message types that a {@link ClientProtocol} produces and consumes and that a
- * {@link ClientTransport} or {@link AsyncClientTransport} sends and receives.
+ * Identifies the pair of message types that a {@link ClientProtocol} produces and consumes.
  *
- * <p>A protocol and a transport can be used together only when their message exchanges are equal. Implementations are
- * usually singletons, such as {@link HttpMessageExchange#INSTANCE}, so equality is identity. An implementation's
- * {@link Object#toString()} should name its request and response types, because a client build that finds a mismatch
- * reports both exchanges.
+ * <p>Implementations are usually singletons, such as {@link HttpMessageExchange#INSTANCE}, so equality is identity. An
+ * implementation's {@link Object#toString()} should name its request and response types.
  *
  * <p>Port of smithy-java {@code software.amazon.smithy.java.client.core.MessageExchange}.
  *

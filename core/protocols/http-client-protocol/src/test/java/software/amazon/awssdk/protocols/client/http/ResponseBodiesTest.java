@@ -22,24 +22,14 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.net.URI;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
-import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import software.amazon.awssdk.core.async.AsyncRequestBody;
-import software.amazon.awssdk.core.client.protocol.OwnedResponseBody;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
-import software.amazon.awssdk.core.internal.http.transport.SdkAsyncHttpClientTransport;
 import software.amazon.awssdk.http.AbortableInputStream;
-import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
-import software.amazon.awssdk.http.SdkHttpMethod;
-import software.amazon.awssdk.http.SdkHttpResponse;
-import software.amazon.awssdk.http.async.AsyncExecuteRequest;
-import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
 
 class ResponseBodiesTest {
 
@@ -160,66 +150,6 @@ class ResponseBodiesTest {
         assertThatThrownBy(() -> ResponseBodies.asByteBuffer(null, response))
             .isInstanceOf(UncheckedIOException.class)
             .hasRootCauseMessage("reset");
-    }
-
-    @Test
-    void ownedBufferFromTheAsyncTransportIsReturnedWithoutCopy() {
-        byte[] body = bytes(4096);
-        ExecutionAttributes context = new ExecutionAttributes();
-        SdkHttpFullResponse response = sendThroughAsyncTransport(context, body);
-
-        ByteBuffer owned = OwnedResponseBody.ownedBuffer(context, response);
-        assertThat(owned).isNotNull();
-
-        ByteBuffer buffer = ResponseBodies.asByteBuffer(context, response);
-        assertThat(buffer.array()).isSameAs(owned.array());
-        assertThat(toArray(buffer)).isEqualTo(body);
-        assertThat(ResponseBodies.asByteBuffer(context, response, 16).array()).isSameAs(owned.array());
-
-        // Without the call's attributes the body is read from the stream into a new array.
-        ByteBuffer copied = ResponseBodies.asByteBuffer(null, response);
-        assertThat(copied.array()).isNotSameAs(owned.array());
-        assertThat(toArray(copied)).isEqualTo(body);
-    }
-
-    @Test
-    void replacedContentIsReadFromTheStream() {
-        byte[] body = bytes(64);
-        ExecutionAttributes context = new ExecutionAttributes();
-        SdkHttpFullResponse response = sendThroughAsyncTransport(context, body);
-        byte[] replacement = bytes(16);
-        SdkHttpFullResponse modified = response.toBuilder()
-                                               .content(AbortableInputStream.create(new ByteArrayInputStream(replacement)))
-                                               .putHeader("Content-Length", "16")
-                                               .build();
-
-        assertThat(toArray(ResponseBodies.asByteBuffer(context, modified))).isEqualTo(replacement);
-    }
-
-    private static SdkHttpFullResponse sendThroughAsyncTransport(ExecutionAttributes context, byte[] body) {
-        SdkAsyncHttpClient client = new SdkAsyncHttpClient() {
-            @Override
-            public CompletableFuture<Void> execute(AsyncExecuteRequest request) {
-                request.responseHandler().onHeaders(SdkHttpResponse.builder()
-                                                                   .statusCode(200)
-                                                                   .putHeader("Content-Length",
-                                                                              String.valueOf(body.length))
-                                                                   .build());
-                request.responseHandler().onStream(AsyncRequestBody.fromBytes(body));
-                return CompletableFuture.completedFuture(null);
-            }
-
-            @Override
-            public void close() {
-            }
-        };
-        SdkHttpFullRequest request = SdkHttpFullRequest.builder()
-                                                       .method(SdkHttpMethod.POST)
-                                                       .uri(URI.create("https://example.com/"))
-                                                       .build();
-        try (SdkAsyncHttpClientTransport transport = SdkAsyncHttpClientTransport.create(client, true)) {
-            return transport.send(context, request, null).join();
-        }
     }
 
     private static SdkHttpFullResponse withBody(byte[] body, String contentLength) {

@@ -183,6 +183,30 @@ class MarshallerDependencyScannerTest {
     }
 
     @Test
+    void scan_allowingPipelineInterfaces_reportsOnlyOtherLegacyTypes() {
+        String marshaller = "software/amazon/awssdk/core/runtime/transform/Marshaller";
+        String jsonHandler = "software/amazon/awssdk/protocols/json/internal/unmarshall/JsonResponseHandler";
+        defineClass("AdapterResponseHandler", "java/lang/Object", new String[] {HTTP_RESPONSE_HANDLER}, cw -> { });
+        define("Adapter", cw -> method(cw, mv -> {
+            mv.visitTypeInsn(Opcodes.NEW, PKG + "AdapterResponseHandler");
+            mv.visitInsn(Opcodes.POP);
+            mv.visitInsn(Opcodes.ACONST_NULL);
+            mv.visitTypeInsn(Opcodes.CHECKCAST, marshaller);
+            mv.visitInsn(Opcodes.POP);
+            mv.visitInsn(Opcodes.ACONST_NULL);
+            mv.visitTypeInsn(Opcodes.CHECKCAST, jsonHandler);
+            mv.visitInsn(Opcodes.POP);
+        }));
+
+        List<String> violations = MarshallerDependencyScanner.allowingPipelineInterfaces(
+            Arrays.asList(marshaller, HTTP_RESPONSE_HANDLER)).scan(classes);
+
+        assertThat(violations).containsExactlyInAnyOrder(
+            violation("Adapter", jsonHandler, Rule.SERDE_PACKAGE),
+            violation("Adapter", jsonHandler, Rule.LEGACY_PROTOCOL));
+    }
+
+    @Test
     void scan_sdkTypeNotOnClasspath_isReportedAsUnresolved() {
         String missing = "software/amazon/awssdk/nonexistent/MissingType";
         define("UsesMissingType", cw -> cw.visitField(Opcodes.ACC_PRIVATE, "x", "L" + missing + ";", null, null)
@@ -196,7 +220,7 @@ class MarshallerDependencyScannerTest {
         List<String> shared = Arrays.asList(
             "software/amazon/awssdk/schema/ApiOperation",
             "software/amazon/awssdk/core/client/protocol/ClientProtocol",
-            "software/amazon/awssdk/core/internal/http/ProtocolMarshalling",
+            "software/amazon/awssdk/protocols/client/http/ClientProtocolHandlers",
             "software/amazon/awssdk/core/client/handler/ClientExecutionParams",
             "software/amazon/awssdk/core/http/ExecutionContext",
             "software/amazon/awssdk/core/internal/http/pipeline/stages/utils/ExceptionReportingUtils",

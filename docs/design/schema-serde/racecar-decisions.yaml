@@ -46,13 +46,12 @@
 - id: "A"
   optimization: "Materialized-body zero-copy contract (`ContentStreamProvider.contentAsByteBufferOrNull`, wrapper propagation, Apache5 `ByteArrayEntity`, `SimpleHttpContentPublisher`)"
   decision: "Applied (re-implemented here)"
-  component: "Codec `ByteBufferOutputStream.toContentStreamProvider()` → `ContentStreamProvider.contentAsByteBufferOrNull()`, kept visible through the interceptor `RequestBody` (`LengthAwareContentStreamProvider`) → `SdkHttpClientTransport` (body passed unwrapped) and `SdkAsyncHttpClientTransport` (`SimpleHttpContentPublisher`); `Apache5HttpRequestFactory` sends the buffer as a `ByteArrayEntity`"
+  component: "Codec `ByteBufferOutputStream.toContentStreamProvider()` → `ContentStreamProvider.contentAsByteBufferOrNull()`, kept visible through the interceptor `RequestBody` (`LengthAwareContentStreamProvider` in `BaseClientHandler.getBody`) → `MakeHttpRequestStage` (sync: the buffer is forwarded when it holds exactly `Content-Length` bytes) and `SimpleHttpContentPublisher` (async); `Apache5HttpRequestFactory` sends the buffer as a `ByteArrayEntity`"
   reason: "Requirement 13.6"
-  classes: ["software.amazon.awssdk.codecs.commons.ByteBufferOutputStream", "software.amazon.awssdk.http.ContentStreamProvider", "software.amazon.awssdk.core.internal.http.LengthAwareContentStreamProvider", "software.amazon.awssdk.core.internal.http.transport.SdkHttpClientTransport", "software.amazon.awssdk.core.internal.http.transport.SdkAsyncHttpClientTransport", "software.amazon.awssdk.core.internal.http.async.SimpleHttpContentPublisher", "software.amazon.awssdk.http.apache5.internal.impl.Apache5HttpRequestFactory"]
+  classes: ["software.amazon.awssdk.codecs.commons.ByteBufferOutputStream", "software.amazon.awssdk.http.ContentStreamProvider", "software.amazon.awssdk.core.internal.handler.LengthAwareContentStreamProvider", "software.amazon.awssdk.core.internal.http.pipeline.stages.MakeHttpRequestStage", "software.amazon.awssdk.core.internal.http.async.SimpleHttpContentPublisher", "software.amazon.awssdk.http.apache5.internal.impl.Apache5HttpRequestFactory"]
   applied_in_phase: 2
   task: "3.4, 3.17"
-  note: "Until fix-async-body-copy the interceptor `RequestBody` wrapper (`ProtocolMarshalling.requestBody`) hid the buffer of every body with a `Content-Length` (e2e metal report 6.2); racecar part 5 fixed the same wrapper in `BaseClientHandler.getBody`. The same fix made the URL connection and CRT sync clients send a buffer-backed body from its buffer; this fixes FU-26"
-
+  note: "The interceptor `RequestBody` wrapper in `BaseClientHandler.getBody` hid the buffer of every body with a `Content-Length` (e2e metal report 6.2; racecar part 5 fixed the same wrapper), and `MakeHttpRequestStage` hid it from sync HTTP clients; both now keep it visible, for generated marshallers and client protocols alike. A sync body sent from its buffer reports no `WRITE_THROUGHPUT`, as a single-buffer async body. The same fix made the URL connection and CRT sync clients send a buffer-backed body from its buffer; this fixes FU-26"
 - id: "E1"
   optimization: "Marshall buffer sized from history (`MarshallBufferSizeHints`)"
   decision: "Applied (re-implemented here)"
@@ -74,22 +73,20 @@
 
 - id: "G1"
   optimization: "Straight-line sync pipeline"
-  decision: "Applied (re-implemented here)"
-  component: "`SyncApiCallPipeline`: one instance per client configuration; each call is a fixed sequence of direct method calls over the shared stages (`RequestMutationStages`, `RequestSigning`, `RetryDecisions`, `ProtocolMarshalling`, `ProtocolResponseHandling`)"
+  decision: "Deferred (later individual optimization)"
+  component: "The shared request pipeline (`RequestPipelineBuilder` stages), unchanged"
   reason: "Base of the new path"
-  classes: ["software.amazon.awssdk.core.internal.http.SyncApiCallPipeline"]
-  applied_in_phase: 2
   task: "3.26"
-
+  d6_decision: "Applied (re-implemented here)"
+  note: "Implemented on the duplicate schema-serde request pipeline, which the shared request pipeline replaced; removed with it. Can be proposed later as a change to the shared pipeline"
 - id: "G2"
   optimization: "Straight-line async pipeline"
-  decision: "Applied (re-implemented here)"
-  component: "`AsyncApiCallPipeline`: one instance per client configuration; each call is one `AsyncCall` whose steps start each other directly, over the same shared stages as `SyncApiCallPipeline`"
+  decision: "Deferred (later individual optimization)"
+  component: "The shared asynchronous request pipeline (`RequestPipelineBuilder` stages), unchanged"
   reason: "Base of the new path"
-  classes: ["software.amazon.awssdk.core.internal.http.AsyncApiCallPipeline"]
-  applied_in_phase: 2
   task: "3.27"
-
+  d6_decision: "Applied (re-implemented here)"
+  note: "Implemented on the duplicate schema-serde request pipeline, which the shared request pipeline replaced; removed with it. Can be proposed later as a change to the shared pipeline"
 - id: "E2.1"
   optimization: "`FastJsonGenerator` (hand-rolled JSON writer)"
   decision: "Superseded"
@@ -159,10 +156,9 @@
   decision: "Applied (re-implemented here)"
   component: "`ResponseBodies.asByteBuffer` (shared reader `ResponseBodyReader`): an exact-size array for a valid `Content-Length`; else an array starting at the operation's last response body size + 1/8 (`HttpClientProtocol.readResponseBody`; 1 KiB for errors), then doubling"
   reason: "The first E3.3 run regressed small responses by +82–91%"
-  classes: ["software.amazon.awssdk.protocols.client.http.ResponseBodies", "software.amazon.awssdk.core.client.protocol.ResponseBodyReader"]
+  classes: ["software.amazon.awssdk.protocols.client.http.ResponseBodies", "software.amazon.awssdk.protocols.client.http.internal.ResponseBodyReader"]
   applied_in_phase: 2
   task: "3.19"
-
 - id: "D2"
   optimization: "Dense-array `ExecutionAttributes`"
   decision: "Deferred (later individual optimization)"
@@ -173,36 +169,31 @@
   optimization: "Idempotent re-signing (ignore `authorization` in canonicalization)"
   decision: "Deferred (later individual optimization)"
   component: "Signer"
-  reason: "The new path does not need it: `RequestSigning` signs each attempt from that attempt's unsigned request (task 3.25)"
-
+  reason: "Signer change. The shared pipeline signs each attempt as before; the duplicate pipeline's per-attempt signing from the unsigned request (task 3.25) was removed with it"
 - id: "C"
   optimization: "De-futuring (inline signing when identity is done)"
-  decision: "Applied (re-implemented here)"
-  component: "`RequestSigning.signAsync` signs inline and returns a completed future when the identity is resolved and there is no async body; `AsyncApiCallPipeline` then sends with no future chained"
+  decision: "Deferred (later individual optimization)"
+  component: "Signing in the shared pipeline's signing stage, unchanged"
   reason: "−6.6% async small-get in racecar"
-  classes: ["software.amazon.awssdk.core.internal.http.RequestSigning", "software.amazon.awssdk.core.internal.http.AsyncApiCallPipeline"]
-  applied_in_phase: 2
   task: "3.25, 3.27"
-
+  d6_decision: "Applied (re-implemented here)"
+  note: "Implemented on the duplicate schema-serde request pipeline, which the shared request pipeline replaced; removed with it. Can be proposed later as a change to the shared pipeline"
 - id: "B2.b"
   optimization: "Retry-info header stamped in mutation"
-  decision: "Applied (re-implemented here)"
-  component: "`RequestMutationStages.prepare` stamps `amz-sdk-request: attempt=1; max=<n>` in its one mutation pass; `RetryDecisions.startAttempt` copies the request only for retries"
+  decision: "Deferred (later individual optimization)"
+  component: "The shared pipeline's retry stages stamp `amz-sdk-request` per attempt, unchanged"
   reason: "−649 B/op in racecar"
-  classes: ["software.amazon.awssdk.core.internal.http.RequestMutationStages", "software.amazon.awssdk.core.internal.http.RetryDecisions"]
-  applied_in_phase: 2
   task: "3.25"
-  note: "Observable difference that D.6 does not list: `RetryPolicyContext.request()` and the DEBUG `Sending Request:` entry now show the `amz-sdk-request` header (task 3.25)"
-
+  d6_decision: "Applied (re-implemented here)"
+  note: "Implemented on the duplicate schema-serde request pipeline, which the shared request pipeline replaced; removed with it. Can be proposed later as a change to the shared pipeline"
 - id: "E4"
   optimization: "Copy constructor adopts collections (response `toBuilder` tax)"
-  decision: "Superseded"
-  component: "`HttpClientProtocol.buildOutput` sets `sdkHttpResponse` and `responseMetadata` on the builder before `build()` (`SchemaSerdeSupport.buildResponse`); `ProtocolResponseHandling` copies through `toBuilder()` only when the output does not carry the response"
+  decision: "Deferred (later individual optimization)"
+  component: "`BaseClientHandler` attaches the HTTP response to the output through `toBuilder()`, as for generated unmarshallers"
   reason: "Removes the copy entirely"
-  classes: ["software.amazon.awssdk.protocols.client.http.HttpClientProtocol", "software.amazon.awssdk.core.schema.SchemaSerdeSupport", "software.amazon.awssdk.core.internal.http.ProtocolResponseHandling"]
   task: "3.21, 3.24"
-  note: "Interceptor-visible difference accepted in task 3.29: `afterUnmarshalling`, `modifyResponse` and `afterExecution` see the output with `sdkHttpResponse` set (Baseline_Build: null)"
-
+  d6_decision: "Superseded"
+  note: "The duplicate pipeline's response step skipped the copy when the output carried the response; the shared pipeline's `BaseClientHandler.attachHttpResponseToResult` always copies. Can be proposed later as a change to the shared pipeline"
 - id: "E5"
   optimization: "Union `EnumSet` → bitmask"
   decision: "Rejected"
@@ -239,23 +230,20 @@
 
 - id: "E10"
   optimization: "Single-copy async response aggregation (`BufferedResponseBody`)"
-  decision: "Applied (re-implemented here)"
-  component: "`ResponseBodyAggregator` in `SdkAsyncHttpClientTransport`: each chunk is copied once into an array presized from `Content-Length`"
+  decision: "Deferred (later individual optimization)"
+  component: "The shared pipeline's async response aggregation, unchanged"
   reason: "−128 KB/op on batch-get in racecar"
-  classes: ["software.amazon.awssdk.core.internal.http.transport.ResponseBodyAggregator", "software.amazon.awssdk.core.internal.http.transport.SdkAsyncHttpClientTransport"]
-  applied_in_phase: 2
   task: "3.17"
-
+  d6_decision: "Applied (re-implemented here)"
+  note: "Lived in the client transport (`SdkAsyncHttpClientTransport`, `ResponseBodyAggregator`), removed with the transport SPI; on the shared pipeline the async body goes through the legacy `AsyncResponseHandler` aggregation. Can be proposed later as a change to that code"
 - id: "E11"
   optimization: "Parse the owned async buffer directly"
-  decision: "Applied (re-implemented here)"
-  component: "`ResponseBodies.asByteBuffer` returns the async transport's buffer (`OwnedResponseBody`) without a copy, then `Codec.createDeserializer(ByteBuffer)`"
+  decision: "Deferred (later individual optimization)"
+  component: "`ResponseBodies.asByteBuffer` reads the response stream into an exact-size array (E3.3 gate)"
   reason: "0 B/op body copy"
-  classes: ["software.amazon.awssdk.core.client.protocol.OwnedResponseBody", "software.amazon.awssdk.protocols.client.http.ResponseBodies", "software.amazon.awssdk.codecs.commons.Codec"]
-  applied_in_phase: 2
   task: "3.17, 3.19"
-  note: "The owned-buffer marker is `OwnedResponseBody` in `core.client.protocol` (`@SdkProtectedApi`), not a transport-internal type, because the protocol modules read it (task 3.17)"
-
+  d6_decision: "Applied (re-implemented here)"
+  note: "Needed E10's owned buffer (`OwnedResponseBody`), removed with the transport SPI. Can be proposed later together with E10"
 - id: "E12"
   optimization: "Direct CRT header array"
   decision: "Applied (re-implemented here)"
@@ -317,11 +305,10 @@
 - id: "H4"
   optimization: "Placeholder auth scheme once per client; `withHttpRequest`"
   decision: "Deferred (later individual optimization)"
-  component: "`AuthSchemeResolutionCache.seedResolvedChecksumSpecs` (present, not called). The aws-core context factory (`AwsExecutionContextBuilder`) still writes `RESOLVED_CHECKSUM_SPECS`, which builds the placeholder auth scheme per call"
-  reason: "Calling it needs a new-path variant of `AwsExecutionContextBuilder` in aws-core, which the legacy path shares. Values are correct either way; only allocations differ"
+  component: "The aws-core context factory (`AwsExecutionContextBuilder`) writes `RESOLVED_CHECKSUM_SPECS`, which builds the placeholder auth scheme per call"
+  reason: "Needs a change to `AwsExecutionContextBuilder` in aws-core, which every client uses. Values are correct either way; only allocations differ"
   d6_decision: "Applied (re-implemented here)"
-  note: "D.6 records H4 as Applied. Task 3.25 added the per-client placeholder, but tasks 3.26 and 3.28 left `RESOLVED_CHECKSUM_SPECS` to the context factory and deferred the call to the phase 5 pipeline optimizations, which have no task for it yet"
-
+  note: "D.6 records H4 as Applied. Task 3.25 added a per-client placeholder (`AuthSchemeResolutionCache`) to the duplicate request pipeline, which was never called and was removed with that pipeline"
 - id: "H5"
   optimization: "Interceptor chain built once; per-hook target arrays; checksum validation as a direct call"
   decision: "Deferred (later individual optimization)"
@@ -336,45 +323,40 @@
 
 - id: "H7"
   optimization: "Auth resolution cached per client"
-  decision: "Applied (re-implemented here)"
-  component: "`AuthSchemeResolutionCache`: the auth scheme, identity provider and signer per scheme ID are looked up once per client when the call uses the client's auth schemes and identity providers; auth scheme options are still resolved per call"
+  decision: "Deferred (later individual optimization)"
+  component: "The shared pipeline resolves the auth scheme per call, unchanged"
   reason: "Per-client configuration computed once"
-  classes: ["software.amazon.awssdk.core.internal.http.AuthSchemeResolutionCache"]
-  applied_in_phase: 2
   task: "3.25"
-
+  d6_decision: "Applied (re-implemented here)"
+  note: "Implemented on the duplicate schema-serde request pipeline, which the shared request pipeline replaced; removed with it. Can be proposed later as a change to the shared pipeline"
 - id: "H8"
   optimization: "Skip measurement with no metric publisher"
-  decision: "Applied (re-implemented here)"
-  component: "`MetricUtils.collectsMetrics`: the new path neither times nor reports metrics for a non-collecting collector, and both pipelines default a missing collector to `NoOpMetricCollector`"
+  decision: "Deferred (later individual optimization)"
+  component: "The shared pipeline measures and reports metrics as before (`MetricUtils`, unchanged)"
   reason: "Fewer per-call allocations"
-  classes: ["software.amazon.awssdk.core.internal.util.MetricUtils", "software.amazon.awssdk.metrics.NoOpMetricCollector"]
-  applied_in_phase: 2
   task: "3.25, 3.28"
-
+  d6_decision: "Applied (re-implemented here)"
+  note: "Implemented on the duplicate schema-serde request pipeline, which the shared request pipeline replaced; removed with it. Can be proposed later as a change to the shared pipeline"
 - id: "H9"
   optimization: "Cached User-Agent; fewer future links"
-  decision: "Applied (re-implemented here)"
-  component: "`UserAgentHeaderCache` in `RequestMutationStages`; `AsyncApiCallPipeline` adds a signing, aggregation or timeout future only when that step needs one"
+  decision: "Deferred (later individual optimization)"
+  component: "The shared pipeline builds the User-Agent header per call, unchanged"
   reason: "Fewer per-call allocations"
-  classes: ["software.amazon.awssdk.core.internal.http.UserAgentHeaderCache", "software.amazon.awssdk.core.internal.http.RequestMutationStages", "software.amazon.awssdk.core.internal.http.AsyncApiCallPipeline"]
-  applied_in_phase: 2
   task: "3.25, 3.27"
-
+  d6_decision: "Applied (re-implemented here)"
+  note: "Implemented on the duplicate schema-serde request pipeline, which the shared request pipeline replaced; removed with it. Can be proposed later as a change to the shared pipeline"
 - id: "H10"
   optimization: "Execution attributes seeded from a template"
   decision: "Deferred (later individual optimization)"
-  component: "`ExecutionAttributesTemplate` (built once per pipeline and applied to each call; it also seeds `CLIENT_PROTOCOL` and `ERROR_REGISTRY`). The aws-core context factory (`AwsExecutionContextBuilder`) still writes the same client-level attributes after it"
-  reason: "The template saves nothing per call until the context factory stops writing the values it seeds, which needs a new-path variant of `AwsExecutionContextBuilder` in aws-core"
+  component: "The aws-core context factory (`AwsExecutionContextBuilder`) writes the client-level execution attributes per call"
+  reason: "A per-client template saves nothing per call until the context factory stops writing the values it would seed, which needs a change to `AwsExecutionContextBuilder` in aws-core"
   d6_decision: "Applied (re-implemented here)"
-  note: "D.6 records H10 as Applied. Task 3.26 applies the template, but task 3.28 deferred trimming the context factory to the phase 5 pipeline optimizations, which have no task for it yet"
-
+  note: "D.6 records H10 as Applied. Task 3.26 applied a template (`ExecutionAttributesTemplate`) in the duplicate request pipeline, without trimming the context factory; it was removed with that pipeline"
 - id: "H11"
   optimization: "Stage graph built once per configuration (`PipelineCache`)"
-  decision: "Applied (re-implemented here)"
-  component: "`PipelineCache` in `BaseSyncClientHandler`/`BaseAsyncClientHandler`, over `SyncApiCallPipeline`/`AsyncApiCallPipeline`"
+  decision: "Deferred (later individual optimization)"
+  component: "The shared pipeline builds its stage graph per call, unchanged"
   reason: "Requirement 37.4"
-  classes: ["software.amazon.awssdk.core.internal.http.PipelineCache"]
-  applied_in_phase: 2
   task: "3.28, 3.30"
-  note: "The graph is built on the client's first new-path call, not when the client is built, and the cache keeps one configuration by identity. A request with plugins (a new configuration per call) builds a pipeline for that call only, as the legacy handlers build their stage graph per call (tasks 3.28, 3.30)"
+  d6_decision: "Applied (re-implemented here)"
+  note: "Implemented on the duplicate schema-serde request pipeline, which the shared request pipeline replaced; removed with it. Can be proposed later as a change to the shared pipeline"

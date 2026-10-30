@@ -23,21 +23,16 @@ import java.lang.reflect.Proxy;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.core.ClientType;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
-import software.amazon.awssdk.core.client.protocol.AsyncClientTransport;
-import software.amazon.awssdk.core.client.protocol.AsyncResponseHandoff;
 import software.amazon.awssdk.core.client.protocol.ClientProtocol;
 import software.amazon.awssdk.core.client.protocol.ClientProtocolFactory;
-import software.amazon.awssdk.core.client.protocol.ClientTransport;
 import software.amazon.awssdk.core.client.protocol.HttpMessageExchange;
 import software.amazon.awssdk.core.client.protocol.MessageExchange;
 import software.amazon.awssdk.core.client.protocol.ProtocolSettings;
-import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.schema.Schema;
 import software.amazon.awssdk.schema.ShapeId;
 import software.amazon.awssdk.schema.traits.AwsJson1_0Trait;
@@ -45,8 +40,7 @@ import software.amazon.awssdk.schema.traits.AwsQueryTrait;
 import software.amazon.awssdk.schema.traits.Rpcv2CborTrait;
 
 /**
- * Runtime protocol selection support for generated builders (tasks 3.23 and 15.2, Requirements 12.3, 12.5, 12.9,
- * 12.10, 13.3).
+ * Runtime protocol selection support for generated builders.
  */
 class ClientProtocolSupportTest {
     private static final ShapeId SERVICE_ID = ShapeId.fromParts("demo", "DemoService");
@@ -168,7 +162,7 @@ class ClientProtocolSupportTest {
     }
 
     @Test
-    void validateMessageExchange_httpProtocolAndDefaultTransport_passes() {
+    void validateMessageExchange_httpProtocol_passes() {
         ClientProtocol<?, ?> protocol = protocol(HttpMessageExchange.INSTANCE);
 
         assertThatCode(() -> ClientProtocolSupport.validateMessageExchange(config(ClientType.SYNC, protocol)))
@@ -178,54 +172,25 @@ class ClientProtocolSupportTest {
     }
 
     @Test
-    void validateMessageExchange_mismatchWithTheDefaultTransport_namesBothTypePairs() {
+    void validateMessageExchange_protocolOfAnotherExchange_namesTheProtocolItsExchangeAndTheHttpExchange() {
         ClientProtocol<?, ?> protocol = protocol(STRING_EXCHANGE);
 
         for (ClientType type : new ClientType[] {ClientType.SYNC, ClientType.ASYNC}) {
             assertThatThrownBy(() -> ClientProtocolSupport.validateMessageExchange(config(type, protocol)))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("StringExchange(request=java.lang.String, response=java.lang.String)")
+                .hasMessage("The client protocol must exchange SDK HTTP requests and responses. Protocol TestProtocol "
+                            + "exchanges StringExchange(request=java.lang.String, response=java.lang.String); the "
+                            + "request pipeline exchanges " + HttpMessageExchange.INSTANCE + ".")
                 .hasMessageContaining("request=software.amazon.awssdk.http.SdkHttpFullRequest")
-                .hasMessageContaining("response=software.amazon.awssdk.http.SdkHttpFullResponse")
-                .hasMessageContaining("the SDK HTTP client transport");
+                .hasMessageContaining("response=software.amazon.awssdk.http.SdkHttpFullResponse");
         }
     }
 
     @Test
-    void validateMessageExchange_usesTheTransportOfTheClientType() {
-        ClientProtocol<?, ?> protocol = protocol(STRING_EXCHANGE);
-        SdkClientConfiguration sync = config(ClientType.SYNC, protocol).toBuilder()
-                                                                       .option(SdkClientOption.CLIENT_TRANSPORT,
-                                                                               new StringTransport())
-                                                                       .build();
-        assertThatCode(() -> ClientProtocolSupport.validateMessageExchange(sync)).doesNotThrowAnyException();
-
-        // The async client ignores the sync transport and checks its own.
-        SdkClientConfiguration asyncWithSyncTransport = sync.toBuilder()
-                                                            .option(SdkClientOption.CLIENT_TYPE, ClientType.ASYNC)
-                                                            .build();
-        assertThatThrownBy(() -> ClientProtocolSupport.validateMessageExchange(asyncWithSyncTransport))
-            .isInstanceOf(IllegalStateException.class);
-
-        SdkClientConfiguration async = asyncWithSyncTransport.toBuilder()
-                                                             .option(SdkClientOption.ASYNC_CLIENT_TRANSPORT,
-                                                                     new StringAsyncTransport())
-                                                             .build();
-        assertThatCode(() -> ClientProtocolSupport.validateMessageExchange(async)).doesNotThrowAnyException();
-    }
-
-    @Test
-    void validateMessageExchange_mismatchWithAConfiguredTransport_namesTheTransport() {
-        SdkClientConfiguration config = config(ClientType.SYNC, protocol(HttpMessageExchange.INSTANCE))
-            .toBuilder()
-            .option(SdkClientOption.CLIENT_TRANSPORT, new StringTransport())
-            .build();
-
-        assertThatThrownBy(() -> ClientProtocolSupport.validateMessageExchange(config))
+    void validateMessageExchange_protocolWithANullExchange_fails() {
+        assertThatThrownBy(() -> ClientProtocolSupport.validateMessageExchange(config(ClientType.SYNC, protocol(null))))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("transport StringTransport exchanges StringExchange(request=java.lang.String, "
-                                  + "response=java.lang.String)")
-            .hasMessageContaining("request=software.amazon.awssdk.http.SdkHttpFullRequest");
+            .hasMessageContaining("Protocol TestProtocol exchanges null");
     }
 
     private static SdkClientConfiguration config(ClientType type, ClientProtocol<?, ?> protocol) {
@@ -283,44 +248,6 @@ class ClientProtocolSupportTest {
             this.settings.set(settings);
             this.trait.set(protocolTrait);
             return created;
-        }
-    }
-
-    private static final class StringTransport implements ClientTransport<String, String> {
-        @Override
-        public MessageExchange<String, String> messageExchange() {
-            return STRING_EXCHANGE;
-        }
-
-        @Override
-        public String send(ExecutionAttributes context, String request) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void close() {
-        }
-
-        @Override
-        public String toString() {
-            return "StringTransport";
-        }
-    }
-
-    private static final class StringAsyncTransport implements AsyncClientTransport<String, String> {
-        @Override
-        public MessageExchange<String, String> messageExchange() {
-            return STRING_EXCHANGE;
-        }
-
-        @Override
-        public CompletableFuture<String> send(ExecutionAttributes context, String request,
-                                              AsyncResponseHandoff<String> streamingHandoff) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void close() {
         }
     }
 }
