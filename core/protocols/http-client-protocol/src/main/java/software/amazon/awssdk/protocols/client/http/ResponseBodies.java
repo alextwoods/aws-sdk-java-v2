@@ -22,10 +22,10 @@ import java.util.Optional;
 import software.amazon.awssdk.annotations.SdkProtectedApi;
 import software.amazon.awssdk.codecs.commons.Codec;
 import software.amazon.awssdk.core.client.protocol.OwnedResponseBody;
-import software.amazon.awssdk.core.client.protocol.ResponseBodyReader;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.http.AbortableInputStream;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
+import software.amazon.awssdk.protocols.client.http.internal.ResponseBodyReader;
 
 /**
  * Reads a buffered HTTP response body into one {@link ByteBuffer} for a {@link Codec} to parse.
