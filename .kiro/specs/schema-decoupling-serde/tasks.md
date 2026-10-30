@@ -829,24 +829,24 @@ Phase 1 generates Schemas only; generated model classes are otherwise unchanged.
   - Exit criteria: DC-1…DC-30 pass; Properties 40, 42–45, 47 and 49 pass; existing suites of the touched modules pass
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 15. Phase 9: Client configuration ergonomics
-  - [ ] 15.1 Finish the protocol-selection API design (OD-21: per-service generated enum, decided by the user)
+- [x] 15. Phase 9: Client configuration ergonomics
+  - [x] 15.1 Finish the protocol-selection API design (OD-21: per-service generated enum, decided by the user)
     - Pick the builder method's name or shape. `protocol(<Svc>Protocol)` as an overload makes `protocol(null)` ambiguous for new code. `protocol(ClientProtocol)` isn't in the Baseline_Build, so no released caller breaks. Record the choice and the reason in design.md (A.11) and porting-deviations.md.
     - Record the enum's size cost on the 7 services in the size report.
     - _Requirements: 12.8, 12.9, 12.10, 16.1, 16.3_
-  - [ ] 15.2 Generate protocol selection by constant in the client builders
+  - [x] 15.2 Generate protocol selection by constant in the client builders
     - The builder creates the Client_Protocol from the selected constant with the generated `protocolSettings()` and the service-schema trait, exactly as it creates the default, and stores it in `SdkClientOption.CLIENT_PROTOCOL`.
     - `build()` rejects a protocol the service doesn't declare, naming the declared protocols, and rejects a builder that sets both a constant and a `ClientProtocol` instance.
     - The existing `protocol(ClientProtocol)` override keeps working unchanged, including `protocol(null)`.
     - Javadoc on the new public API shows the one-line use.
     - _Requirements: 12.8, 12.9, 12.10, 12.1, 12.2, 16.3_
-  - [ ] 15.3 Test protocol selection by constant
+  - [x] 15.3 Test protocol selection by constant
     - Rewrite the CloudWatch protocol-swap tests (`CloudWatchProtocolOverrideTest`; Requirements 12.6 and 12.7) to select `rpcv2Cbor`, `awsJson1_0` and `awsQuery` by constant, with no `ProtocolSettings` in the test. Keep one test of the `ClientProtocol` instance path.
     - Add build-failure tests for an undeclared protocol and for both settings set, plus source-compat fixtures for `protocol(null)` and `protocol(ClientProtocol)`.
     - Gates: japicmp shows additions only; `schema-serde-source-compat`, the 7 services' tests and the protocol tests pass.
     - _Requirements: 12.6, 12.7, 12.8, 12.9, 12.10, 16.1_
 
-- [ ] 16. Checkpoint: Phase 9 exit tests
+- [x] 16. Checkpoint: Phase 9 exit tests
   - Build once: `mvn clean install -pl :cloudwatch,:schema-serde-source-compat -P quick --am`
   - Run tests: `mvn clean install -pl :codegen`, `mvn clean install -pl :aws-core`, then the seven prototype service modules, `:schema-serde-source-compat` and `:smithy-protocol-tests`
   - Exit criteria: a CloudWatch client switches among its three protocols with one constant each; undeclared and conflicting selections fail at build with the required messages; the public API diff is additions only
