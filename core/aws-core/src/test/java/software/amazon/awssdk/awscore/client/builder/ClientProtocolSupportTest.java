@@ -144,6 +144,10 @@ class ClientProtocolSupportTest {
             .isInstanceOf(IllegalStateException.class)
             .hasMessage("The client builder sets both serviceProtocol(DemoProtocol.AWS_JSON_1_0) and "
                         + "protocol(TestProtocol). Set only one of them.");
+        assertThatThrownBy(() -> ClientProtocolSupport.validateSingleProtocolSelection(
+            "custom", protocol(HttpMessageExchange.INSTANCE)))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageStartingWith("The client builder sets both serviceProtocol(custom) and protocol(TestProtocol).");
     }
 
     @Test

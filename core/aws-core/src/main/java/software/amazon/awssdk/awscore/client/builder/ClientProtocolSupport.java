@@ -41,7 +41,7 @@ import software.amazon.awssdk.utils.Validate;
  * {@link #validateMessageExchange(SdkClientConfiguration)} when the client is built.
  *
  * <p>When a protocol is selected by constant ({@code serviceProtocol(<Svc>Protocol)}, Requirements 12.8–12.10), the
- * generated builder calls {@link #validateSingleProtocolSelection(Enum, ClientProtocol)} and then creates the selected
+ * generated builder calls {@link #validateSingleProtocolSelection(Object, ClientProtocol)} and then creates the selected
  * protocol with {@link #createDeclaredProtocol(ClientProtocolFactory, List, ProtocolSettings)}, using the same settings
  * as the default protocol.
  */
@@ -81,15 +81,20 @@ public final class ClientProtocolSupport {
      * Checks that a builder does not both select a protocol by constant and set a {@link ClientProtocol} instance
      * (Requirement 12.10). Nothing is checked when either is null.
      *
-     * @param selected the protocol constant set with {@code serviceProtocol(...)}, or null
+     * @param selected the {@code <Svc>Protocol} constant set with {@code serviceProtocol(...)}, or null. Typed
+     *     {@code Object}, not {@code Enum}, so that verifying a generated builder does not load its enum class when no
+     *     constant is selected
      * @param protocol the protocol instance set with {@code protocol(...)}, or null
      * @throws IllegalStateException if both are set; the message names both settings
      */
-    public static void validateSingleProtocolSelection(Enum<?> selected, ClientProtocol<?, ?> protocol) {
+    public static void validateSingleProtocolSelection(Object selected, ClientProtocol<?, ?> protocol) {
         if (selected != null && protocol != null) {
+            String constant = selected instanceof Enum
+                              ? ((Enum<?>) selected).getDeclaringClass().getSimpleName() + "." + ((Enum<?>) selected).name()
+                              : String.valueOf(selected);
             throw new IllegalStateException(String.format(
-                "The client builder sets both serviceProtocol(%s.%s) and protocol(%s). Set only one of them.",
-                selected.getDeclaringClass().getSimpleName(), selected.name(), protocol));
+                "The client builder sets both serviceProtocol(%s) and protocol(%s). Set only one of them.",
+                constant, protocol));
         }
     }
 
