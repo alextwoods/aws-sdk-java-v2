@@ -25,6 +25,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -46,6 +48,7 @@ import software.amazon.awssdk.services.account.model.AlternateContactType;
 import software.amazon.awssdk.services.account.model.GetAlternateContactResponse;
 import software.amazon.awssdk.services.account.model.PutAccountNameResponse;
 import software.amazon.awssdk.services.account.model.ResourceNotFoundException;
+import software.amazon.awssdk.testutils.LogCaptor;
 import software.amazon.awssdk.testutils.service.http.MockAsyncHttpClient;
 import software.amazon.awssdk.testutils.service.http.MockSyncHttpClient;
 import software.amazon.awssdk.utils.FunctionalUtils;
@@ -53,19 +56,19 @@ import software.amazon.awssdk.utils.IoUtils;
 import software.amazon.awssdk.utils.StringInputStream;
 
 /**
- * The generated Account clients, built from the native Smithy model, run on the schema-based pipeline path with the
- * restJson1 client protocol (task 9.3). Every Account operation is {@code POST /<operation>} with a JSON body; the only
+ * The generated Account clients, built from the native Smithy model, serialize with the restJson1 client protocol,
+ * through the request pipeline that clients with generated marshallers use, and have no generated marshallers. Every Account operation is {@code POST /<operation>} with a JSON body; the only
  * HTTP binding is the {@code x-amzn-ErrorType} header member {@code errorType} of the errors.
  */
-class AccountNewPathTest {
-    private static final String SYNC_PIPELINE = "software.amazon.awssdk.core.internal.http.SyncApiCallPipeline";
-    private static final String ASYNC_PIPELINE = "software.amazon.awssdk.core.internal.http.AsyncApiCallPipeline";
-    private static final String LEGACY_PIPELINE = "software.amazon.awssdk.core.internal.http.pipeline.RequestPipeline";
+class AccountSchemaSerdeTest {
+    private static final String PIPELINE_STAGES = "software.amazon.awssdk.core.internal.http.pipeline.stages.";
+    private static final String CLIENT_PROTOCOL_HANDLERS =
+        "software.amazon.awssdk.protocols.client.http.ClientProtocolHandlers";
     private static final String ACCOUNT_ID = "123456789012";
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void getAlternateContact_runsOnTheNewPipeline(boolean async) {
+    void getAlternateContact_runsOnTheSharedPipeline(boolean async) {
         Recorder recorder = new Recorder();
 
         String body = "{\"AlternateContact\":{\"Name\":\"n\",\"AlternateContactType\":\"BILLING\"}}";
@@ -77,7 +80,7 @@ class AccountNewPathTest {
 
         assertThat(response.alternateContact().name()).isEqualTo("n");
         assertThat(response.alternateContact().alternateContactType()).isEqualTo(AlternateContactType.BILLING);
-        recorder.assertRanOnTheNewPipeline(async, AccountOperations.getAlternateContact());
+        recorder.assertRanOnTheSharedPipeline(AccountOperations.getAlternateContact());
         SdkHttpRequest sent = recorder.sent.get(0);
         assertThat(sent.method()).isEqualTo(SdkHttpMethod.POST);
         assertThat(sent.encodedPath()).isEqualTo("/getAlternateContact");
@@ -144,7 +147,7 @@ class AccountNewPathTest {
         assertThat(error.awsErrorDetails().errorCode()).isEqualTo("ResourceNotFoundException");
         assertThat(error.errorType()).isEqualTo(errorType);
         assertThat(error.statusCode()).isEqualTo(404);
-        recorder.assertRanOnTheNewPipeline(async, AccountOperations.getAlternateContact());
+        recorder.assertRanOnTheSharedPipeline(AccountOperations.getAlternateContact());
     }
 
     private static <R> R call(boolean async, Recorder recorder, URI endpoint, HttpExecuteResponse response,
@@ -202,15 +205,27 @@ class AccountNewPathTest {
     }
 
     /**
-     * Records the sent request and its body, and checks at {@code beforeTransmission} which pipeline is on the calling
-     * thread's stack and the call's operation and protocol.
+     * Records the sent request and its body, the calling thread's stack at {@code beforeTransmission} and while the
+     * request is marshalled, and the call's operation and protocol.
      */
     private static final class Recorder implements ExecutionInterceptor {
         private final List<SdkHttpRequest> sent = new CopyOnWriteArrayList<>();
         private final List<String> stacks = new CopyOnWriteArrayList<>();
+        private final List<String> marshallingStacks = new CopyOnWriteArrayList<>();
+        private volatile MarshallingStackCaptor marshalling;
         private volatile byte[] body;
         private volatile ApiOperation<?, ?> operation;
         private volatile Object protocol;
+
+        @Override
+        public void beforeMarshalling(Context.BeforeMarshalling context, ExecutionAttributes attributes) {
+            marshalling = new MarshallingStackCaptor(marshallingStacks);
+        }
+
+        @Override
+        public void afterMarshalling(Context.AfterMarshalling context, ExecutionAttributes attributes) {
+            marshalling.close();
+        }
 
         @Override
         public void beforeTransmission(Context.BeforeTransmission context, ExecutionAttributes attributes) {
@@ -219,11 +234,7 @@ class AccountNewPathTest {
                 body = FunctionalUtils.invokeSafely(
                     () -> IoUtils.toByteArray(context.requestBody().get().contentStreamProvider().newStream()));
             }
-            StringBuilder stack = new StringBuilder();
-            for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
-                stack.append(frame.getClassName()).append('\n');
-            }
-            stacks.add(stack.toString());
+            stacks.add(stack());
             operation = attributes.getAttribute(SdkExecutionAttribute.API_OPERATION);
             protocol = attributes.getAttribute(SdkExecutionAttribute.CLIENT_PROTOCOL);
         }
@@ -239,11 +250,59 @@ class AccountNewPathTest {
             return new String(body, StandardCharsets.UTF_8);
         }
 
-        void assertRanOnTheNewPipeline(boolean async, ApiOperation<?, ?> expected) {
+        /**
+         * The call ran once through the request pipeline stages, the client protocol adapters marshalled its
+         * request, the operation has no generated marshaller, and the interceptors saw the operation and the
+         * protocol.
+         */
+        void assertRanOnTheSharedPipeline(ApiOperation<?, ?> expected) {
             assertThat(stacks).hasSize(1);
-            assertThat(stacks.get(0)).contains(async ? ASYNC_PIPELINE : SYNC_PIPELINE).doesNotContain(LEGACY_PIPELINE);
+            assertThat(stacks.get(0)).contains(PIPELINE_STAGES);
+            assertThat(marshallingStacks).hasSize(1);
+            assertThat(marshallingStacks.get(0)).contains(CLIENT_PROTOCOL_HANDLERS);
+            assertThat(marshallerExists(expected)).as("generated marshaller of %s", expected.name()).isFalse();
             assertThat(operation).isSameAs(expected);
             assertThat(protocol).isInstanceOf(RestJsonClientProtocol.class);
+        }
+    }
+
+    private static boolean marshallerExists(ApiOperation<?, ?> operation) {
+        String marshaller = AccountClient.class.getPackage().getName() + ".transform." + operation.name()
+                            + "RequestMarshaller";
+        try {
+            Class.forName(marshaller, false, AccountClient.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
+    }
+
+    private static String stack() {
+        StringBuilder stack = new StringBuilder();
+        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
+            stack.append(frame.getClassName()).append('\n');
+        }
+        return stack.toString();
+    }
+
+    /**
+     * Records the calling thread's stack when the client protocol adapters log, at DEBUG level, the protocol they
+     * marshal a request with. Created at {@code beforeMarshalling} and closed at {@code afterMarshalling}.
+     */
+    private static final class MarshallingStackCaptor extends LogCaptor.LogCaptorTestBase {
+        private final List<String> stacks;
+
+        MarshallingStackCaptor(List<String> stacks) {
+            super(Level.DEBUG);
+            this.stacks = stacks;
+        }
+
+        @Override
+        public void append(LogEvent event) {
+            // The superclass constructor starts capturing before stacks is assigned.
+            if (stacks != null && event.getMessage().getFormattedMessage().startsWith("Using protocol ")) {
+                stacks.add(stack());
+            }
         }
     }
 }

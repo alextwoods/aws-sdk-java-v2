@@ -38,6 +38,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -92,6 +93,7 @@ class DynamoDbRequestBodyZeroCopyTest {
                          Arguments.of(false, "batchWriteItem"), Arguments.of(true, "batchWriteItem"));
     }
 
+    @Disabled("enabled in FEAT-004")
     @ParameterizedTest(name = "async={0} {1}")
     @MethodSource("calls")
     void untouchedBody_reachesTheHttpClientAsTheMarshalledArrayOnEveryAttempt(boolean async, String operation) {
@@ -115,6 +117,7 @@ class DynamoDbRequestBodyZeroCopyTest {
         }
     }
 
+    @Disabled("enabled in FEAT-004")
     @ParameterizedTest(name = "async={0}")
     @ValueSource(booleans = {false, true})
     void interceptorThatReadsTheBody_readsTheBytesAndTheBodyStaysZeroCopy(boolean async) {

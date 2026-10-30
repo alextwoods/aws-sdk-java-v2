@@ -47,7 +47,6 @@ import software.amazon.awssdk.codecs.cbor.Rpcv2CborCodec;
 import software.amazon.awssdk.core.async.SdkPublisher;
 import software.amazon.awssdk.core.retry.RetryMode;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
-import software.amazon.awssdk.core.internal.http.transport.TransportExecutionAttribute;
 import software.amazon.awssdk.http.AbortableInputStream;
 import software.amazon.awssdk.http.ExecutableHttpRequest;
 import software.amazon.awssdk.http.HttpExecuteRequest;
@@ -68,12 +67,10 @@ import software.amazon.awssdk.services.cloudwatch.model.GetDashboardResponse;
  * hook's {@code Context} exposes and the {@code ExecutionAttributes} keys present at each hook equal the
  * Baseline_Build's, recorded here, as do the caller's result and the number of attempts.
  *
- * <p>The test runs on whichever pipeline the generated client methods use. Until task 3.32 they call the legacy
- * pipeline; after it they call {@code withOperation(CloudWatchOperations.…)} and run on the schema-based path. The
- * only differences allowed on the new path, which the test detects by the {@link SdkExecutionAttribute#API_OPERATION}
- * key at {@code beforeExecution}, are the ones {@code ApiCallPipelineInterceptorOrderTest} (sdk-core) pins for the
- * client handlers (porting-deviations.md, task 3.29): the schema attributes and the transport's attributes are
- * additional keys, and the outputs the hooks see already hold the HTTP response.
+ * <p>The generated client methods run on the request pipeline of clients with generated marshallers; with
+ * schema-based serialization only their marshaller and response handlers differ. The only differences allowed then,
+ * which the test detects by the {@link SdkExecutionAttribute#API_OPERATION} key at {@code beforeExecution}, are that
+ * the schema attributes are additional keys and that the outputs the hooks see already hold the HTTP response.
  */
 class CloudWatchInterceptorOrderTest {
     private static final long TIMEOUT_SECONDS = 10;
@@ -130,20 +127,12 @@ class CloudWatchInterceptorOrderTest {
     private static final String BASELINE_KEY_FROM_AFTER_TRANSMISSION = "HeadersReadEndNanoTime";
 
     /**
-     * New path only: the schema attributes, seeded before {@code beforeExecution}; the sync transport's abort listener,
-     * written after the context builder; and, once the first request is sent, the transport's per-attempt inputs (async:
-     * also the request body slot and the SDK async transport's owned response body).
+     * Schema-based serialization only: the schema attributes, which the client protocol adapters add to the execution
+     * parameters, so they are present from {@code beforeExecution}.
      */
-    private static final List<String> NEW_PATH_SCHEMA_KEYS = Arrays.asList(
+    private static final List<String> SCHEMA_KEYS = Arrays.asList(
         SdkExecutionAttribute.API_OPERATION.toString(), SdkExecutionAttribute.CLIENT_PROTOCOL.toString(),
         SdkExecutionAttribute.ERROR_REGISTRY.toString());
-    private static final String NEW_PATH_SYNC_KEY_FROM_BEFORE_MARSHALLING =
-        TransportExecutionAttribute.ABORTABLE_LISTENER.toString();
-    private static final List<String> NEW_PATH_SYNC_KEYS_AFTER_SEND = Collections.singletonList(
-        TransportExecutionAttribute.HTTP_METRIC_COLLECTOR.toString());
-    private static final List<String> NEW_PATH_ASYNC_KEYS_AFTER_SEND = Arrays.asList(
-        TransportExecutionAttribute.HTTP_METRIC_COLLECTOR.toString(),
-        TransportExecutionAttribute.ASYNC_REQUEST_BODY.toString(), "OwnedResponseBody");
 
     enum Mode {
         SYNC, ASYNC
@@ -204,8 +193,8 @@ class CloudWatchInterceptorOrderTest {
     }
 
     /**
-     * Asserts that a call's record is the Baseline_Build's for the scenario, allowing only the new path's documented
-     * differences when the call ran on it.
+     * Asserts that a call's record is the Baseline_Build's for the scenario, allowing only the documented differences
+     * of schema-based serialization when the call used it.
      */
     static void assertMatchesBaseline(Mode mode, Scenario scenario, Outcome outcome) {
         List<Expected> expected = expected(mode, scenario);
@@ -215,9 +204,10 @@ class CloudWatchInterceptorOrderTest {
         assertThat(outcome.contexts()).isEqualTo(expected.stream()
                                                          .map(e -> e.hook + ": " + e.context)
                                                          .collect(Collectors.toList()));
-        boolean newPath = outcome.records.get(0).attributeKeys().contains(SdkExecutionAttribute.API_OPERATION.toString());
-        assertThat(outcome.attributeKeys()).isEqualTo(expectedAttributeKeys(mode, newPath, expected));
-        assertThat(outcome.httpResponsesOnOutputs()).isEqualTo(expectedHttpResponsesOnOutputs(newPath, expected));
+        boolean schemaSerde =
+            outcome.records.get(0).attributeKeys().contains(SdkExecutionAttribute.API_OPERATION.toString());
+        assertThat(outcome.attributeKeys()).isEqualTo(expectedAttributeKeys(schemaSerde, expected));
+        assertThat(outcome.httpResponsesOnOutputs()).isEqualTo(expectedHttpResponsesOnOutputs(schemaSerde, expected));
         assertThat(outcome.result).isEqualTo(scenario.result);
         assertThat(outcome.attempts).isEqualTo(scenario.attempts.size());
     }
@@ -347,19 +337,20 @@ class CloudWatchInterceptorOrderTest {
                + ", responsePublisher=" + (publisher ? "present" : "none");
     }
 
-    private static List<String> expectedAttributeKeys(Mode mode, boolean newPath, List<Expected> expected) {
+    private static List<String> expectedAttributeKeys(boolean schemaSerde, List<Expected> expected) {
         return expected.stream()
-                       .map(e -> e.hook + ": " + new ArrayList<>(e.attributeKeys(mode, newPath)))
+                       .map(e -> e.hook + ": " + new ArrayList<>(e.attributeKeys(schemaSerde)))
                        .collect(Collectors.toList());
     }
 
     /**
      * Baseline: no hook sees an output holding the HTTP response (the legacy handler attaches it to the copy only the
-     * caller receives). New path: the protocol sets it on the output builder, so every hook that sees the output does.
+     * caller receives). Schema-based serialization: the protocol sets it on the output builder, so every hook that sees
+     * the output does.
      */
-    private static List<String> expectedHttpResponsesOnOutputs(boolean newPath, List<Expected> expected) {
+    private static List<String> expectedHttpResponsesOnOutputs(boolean schemaSerde, List<Expected> expected) {
         return expected.stream()
-                       .map(e -> e.hook + ": " + (newPath && e.seesOutput ? Integer.valueOf(200) : null))
+                       .map(e -> e.hook + ": " + (schemaSerde && e.seesOutput ? Integer.valueOf(200) : null))
                        .collect(Collectors.toList());
     }
 
@@ -419,7 +410,7 @@ class CloudWatchInterceptorOrderTest {
             this.headersRead = progress.headersRead;
         }
 
-        TreeSet<String> attributeKeys(Mode mode, boolean newPath) {
+        TreeSet<String> attributeKeys(boolean schemaSerde) {
             TreeSet<String> keys = new TreeSet<>(BASELINE_KEYS_AT_BEFORE_EXECUTION);
             if (marshalling) {
                 keys.addAll(BASELINE_KEYS_FROM_BEFORE_MARSHALLING);
@@ -436,15 +427,8 @@ class CloudWatchInterceptorOrderTest {
             if (headersRead) {
                 keys.add(BASELINE_KEY_FROM_AFTER_TRANSMISSION);
             }
-            if (!newPath) {
-                return keys;
-            }
-            keys.addAll(NEW_PATH_SCHEMA_KEYS);
-            if (mode == Mode.SYNC && marshalling) {
-                keys.add(NEW_PATH_SYNC_KEY_FROM_BEFORE_MARSHALLING);
-            }
-            if (sent) {
-                keys.addAll(mode == Mode.SYNC ? NEW_PATH_SYNC_KEYS_AFTER_SEND : NEW_PATH_ASYNC_KEYS_AFTER_SEND);
+            if (schemaSerde) {
+                keys.addAll(SCHEMA_KEYS);
             }
             return keys;
         }

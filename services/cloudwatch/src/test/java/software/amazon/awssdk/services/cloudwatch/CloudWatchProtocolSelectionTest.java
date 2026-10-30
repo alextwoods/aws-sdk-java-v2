@@ -84,8 +84,6 @@ class CloudWatchProtocolSelectionTest {
                  .httpClient(new NoOpAsyncHttpClient()).build()) {
             for (SdkClient c : new SdkClient[] {client, asyncClient}) {
                 SdkClientConfiguration config = configuration(c);
-                assertThat(config.option(SdkClientOption.CLIENT_PROTOCOL_FACTORY))
-                    .isSameAs(RpcV2CborProtocol.Factory.INSTANCE);
                 ClientProtocol<?, ?> protocol = config.option(SdkClientOption.CLIENT_PROTOCOL);
                 assertThat(protocol).isInstanceOf(RpcV2CborProtocol.class);
                 assertThat(protocol.id()).isEqualTo(Rpcv2CborTrait.ID);

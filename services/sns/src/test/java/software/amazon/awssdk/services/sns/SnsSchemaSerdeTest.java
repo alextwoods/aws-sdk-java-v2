@@ -26,6 +26,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -48,6 +50,7 @@ import software.amazon.awssdk.services.sns.model.MessageAttributeValue;
 import software.amazon.awssdk.services.sns.model.NotFoundException;
 import software.amazon.awssdk.services.sns.model.PublishResponse;
 import software.amazon.awssdk.services.sns.model.SnsOperations;
+import software.amazon.awssdk.testutils.LogCaptor;
 import software.amazon.awssdk.testutils.service.http.MockAsyncHttpClient;
 import software.amazon.awssdk.testutils.service.http.MockSyncHttpClient;
 import software.amazon.awssdk.utils.FunctionalUtils;
@@ -55,22 +58,23 @@ import software.amazon.awssdk.utils.IoUtils;
 import software.amazon.awssdk.utils.StringInputStream;
 
 /**
- * The generated SNS clients run on the schema-based pipeline path with the awsQuery client protocol (task 9.4). The
+ * The generated SNS clients serialize with the awsQuery client protocol, through the request pipeline that clients
+ * with generated marshallers use, and have no generated marshallers. The
  * request form keys are the legacy ones: list members as {@code <Name>.member.N}, map entries as
  * {@code <Name>.entry.N.key}/{@code value} or the map's own key and value names ({@code MessageAttributes}), and the
  * {@code emitPropertyName} members of {@code AddPermission} under their wire names. The form encoding, the
  * {@code Content-Type} without a charset and the endpoint path with a trailing slash are Phase 5 policy rows 1–3.
  */
-class SnsNewPathTest {
-    private static final String SYNC_PIPELINE = "software.amazon.awssdk.core.internal.http.SyncApiCallPipeline";
-    private static final String ASYNC_PIPELINE = "software.amazon.awssdk.core.internal.http.AsyncApiCallPipeline";
-    private static final String LEGACY_PIPELINE = "software.amazon.awssdk.core.internal.http.pipeline.RequestPipeline";
+class SnsSchemaSerdeTest {
+    private static final String PIPELINE_STAGES = "software.amazon.awssdk.core.internal.http.pipeline.stages.";
+    private static final String CLIENT_PROTOCOL_HANDLERS =
+        "software.amazon.awssdk.protocols.client.http.ClientProtocolHandlers";
     private static final String TOPIC_ARN = "arn:aws:sns:us-east-1:123456789012:t";
     private static final String ENCODED_TOPIC_ARN = "arn%3Aaws%3Asns%3Aus-east-1%3A123456789012%3At";
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void createTopic_withAttributesAndTags_runsOnTheNewPipeline(boolean async) {
+    void createTopic_withAttributesAndTags_runsOnTheSharedPipeline(boolean async) {
         Recorder recorder = new Recorder();
         String body = "<CreateTopicResponse xmlns=\"http://sns.amazonaws.com/doc/2010-03-31/\">"
                       + "<CreateTopicResult><TopicArn>" + TOPIC_ARN + "</TopicArn></CreateTopicResult>"
@@ -86,7 +90,7 @@ class SnsNewPathTest {
 
         assertThat(response.topicArn()).isEqualTo(TOPIC_ARN);
         assertThat(response.responseMetadata().requestId()).isEqualTo("req-1");
-        recorder.assertRanOnTheNewPipeline(async, SnsOperations.createTopic());
+        recorder.assertRanOnTheSharedPipeline(SnsOperations.createTopic());
         SdkHttpRequest sent = recorder.sent.get(0);
         assertThat(sent.method()).isEqualTo(SdkHttpMethod.POST);
         assertThat(sent.encodedPath()).isEqualTo("/");
@@ -165,7 +169,7 @@ class SnsNewPathTest {
 
         assertThat(response.attributes()).containsEntry("DisplayName", "d").containsEntry("Owner", "123456789012")
                                          .hasSize(2);
-        recorder.assertRanOnTheNewPipeline(async, SnsOperations.getTopicAttributes());
+        recorder.assertRanOnTheSharedPipeline(SnsOperations.getTopicAttributes());
     }
 
     /**
@@ -211,7 +215,7 @@ class SnsNewPathTest {
         assertThat(error.awsErrorDetails().errorCode()).isEqualTo("NotFound");
         assertThat(error.requestId()).isEqualTo("req-5");
         assertThat(error.statusCode()).isEqualTo(404);
-        recorder.assertRanOnTheNewPipeline(async, SnsOperations.getTopicAttributes());
+        recorder.assertRanOnTheSharedPipeline(SnsOperations.getTopicAttributes());
     }
 
     private static <R> R call(boolean async, Recorder recorder, URI endpoint, HttpExecuteResponse response,
@@ -264,15 +268,27 @@ class SnsNewPathTest {
     }
 
     /**
-     * Records the sent request and its body, and checks at {@code beforeTransmission} which pipeline is on the calling
-     * thread's stack and the call's operation and protocol.
+     * Records the sent request and its body, the calling thread's stack at {@code beforeTransmission} and while the
+     * request is marshalled, and the call's operation and protocol.
      */
     private static final class Recorder implements ExecutionInterceptor {
         private final List<SdkHttpRequest> sent = new CopyOnWriteArrayList<>();
         private final List<String> stacks = new CopyOnWriteArrayList<>();
+        private final List<String> marshallingStacks = new CopyOnWriteArrayList<>();
+        private volatile MarshallingStackCaptor marshalling;
         private volatile byte[] body;
         private volatile ApiOperation<?, ?> operation;
         private volatile Object protocol;
+
+        @Override
+        public void beforeMarshalling(Context.BeforeMarshalling context, ExecutionAttributes attributes) {
+            marshalling = new MarshallingStackCaptor(marshallingStacks);
+        }
+
+        @Override
+        public void afterMarshalling(Context.AfterMarshalling context, ExecutionAttributes attributes) {
+            marshalling.close();
+        }
 
         @Override
         public void beforeTransmission(Context.BeforeTransmission context, ExecutionAttributes attributes) {
@@ -281,11 +297,7 @@ class SnsNewPathTest {
                 body = FunctionalUtils.invokeSafely(
                     () -> IoUtils.toByteArray(context.requestBody().get().contentStreamProvider().newStream()));
             }
-            StringBuilder stack = new StringBuilder();
-            for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
-                stack.append(frame.getClassName()).append('\n');
-            }
-            stacks.add(stack.toString());
+            stacks.add(stack());
             operation = attributes.getAttribute(SdkExecutionAttribute.API_OPERATION);
             protocol = attributes.getAttribute(SdkExecutionAttribute.CLIENT_PROTOCOL);
         }
@@ -301,11 +313,59 @@ class SnsNewPathTest {
             return new String(body, StandardCharsets.UTF_8);
         }
 
-        void assertRanOnTheNewPipeline(boolean async, ApiOperation<?, ?> expected) {
+        /**
+         * The call ran once through the request pipeline stages, the client protocol adapters marshalled its
+         * request, the operation has no generated marshaller, and the interceptors saw the operation and the
+         * protocol.
+         */
+        void assertRanOnTheSharedPipeline(ApiOperation<?, ?> expected) {
             assertThat(stacks).hasSize(1);
-            assertThat(stacks.get(0)).contains(async ? ASYNC_PIPELINE : SYNC_PIPELINE).doesNotContain(LEGACY_PIPELINE);
+            assertThat(stacks.get(0)).contains(PIPELINE_STAGES);
+            assertThat(marshallingStacks).hasSize(1);
+            assertThat(marshallingStacks.get(0)).contains(CLIENT_PROTOCOL_HANDLERS);
+            assertThat(marshallerExists(expected)).as("generated marshaller of %s", expected.name()).isFalse();
             assertThat(operation).isSameAs(expected);
             assertThat(protocol).isInstanceOf(AwsQueryClientProtocol.class);
+        }
+    }
+
+    private static boolean marshallerExists(ApiOperation<?, ?> operation) {
+        String marshaller = SnsClient.class.getPackage().getName() + ".transform." + operation.name()
+                            + "RequestMarshaller";
+        try {
+            Class.forName(marshaller, false, SnsClient.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
+    }
+
+    private static String stack() {
+        StringBuilder stack = new StringBuilder();
+        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
+            stack.append(frame.getClassName()).append('\n');
+        }
+        return stack.toString();
+    }
+
+    /**
+     * Records the calling thread's stack when the client protocol adapters log, at DEBUG level, the protocol they
+     * marshal a request with. Created at {@code beforeMarshalling} and closed at {@code afterMarshalling}.
+     */
+    private static final class MarshallingStackCaptor extends LogCaptor.LogCaptorTestBase {
+        private final List<String> stacks;
+
+        MarshallingStackCaptor(List<String> stacks) {
+            super(Level.DEBUG);
+            this.stacks = stacks;
+        }
+
+        @Override
+        public void append(LogEvent event) {
+            // The superclass constructor starts capturing before stacks is assigned.
+            if (stacks != null && event.getMessage().getFormattedMessage().startsWith("Using protocol ")) {
+                stacks.add(stack());
+            }
         }
     }
 }

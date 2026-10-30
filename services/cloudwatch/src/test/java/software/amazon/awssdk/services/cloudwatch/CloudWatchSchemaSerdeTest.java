@@ -21,8 +21,6 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,6 +33,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -72,33 +72,22 @@ import software.amazon.awssdk.services.cloudwatch.model.Metric;
 import software.amazon.awssdk.services.cloudwatch.model.PutMetricDataRequest;
 import software.amazon.awssdk.services.cloudwatch.model.PutMetricDataResponse;
 import software.amazon.awssdk.services.cloudwatch.model.ResourceNotFoundException;
+import software.amazon.awssdk.testutils.LogCaptor;
 
 /**
- * The generated sync and async CloudWatch clients run their calls on the schema-based pipeline path (task 3.32,
- * Requirements 23.6, 30.3, 33.2, 37.2): every interceptor hook is reached from {@code SyncApiCallPipeline} or
- * {@code AsyncApiCallPipeline} and never from the legacy {@code RequestPipelineBuilder} stage graph or the legacy
- * {@code AmazonSyncHttpClient}/{@code AmazonAsyncHttpClient}, the {@code ApiOperation} the hooks see is the
- * one the operation's {@link CloudWatchOperations} accessor returns, and the request is rpcv2Cbor.
+ * The generated sync and async CloudWatch clients serialize with the rpcv2Cbor client protocol, through the request
+ * pipeline that clients with generated marshallers use: each request is sent from the pipeline stages, the client
+ * protocol adapters marshal it, the operations have no generated marshallers, and the {@code ApiOperation} every
+ * interceptor hook sees is the one the operation's {@link CloudWatchOperations} accessor returns.
  */
-class CloudWatchNewPathTest {
+class CloudWatchSchemaSerdeTest {
     private static final long TIMEOUT_SECONDS = 10;
     private static final Rpcv2CborCodec CBOR = Rpcv2CborCodec.builder().build();
     private static final String SERVICE_PATH = "/service/GraniteServiceVersion20100801/operation/";
 
-    private static final String SYNC_PIPELINE = "software.amazon.awssdk.core.internal.http.SyncApiCallPipeline";
-    private static final String ASYNC_PIPELINE = "software.amazon.awssdk.core.internal.http.AsyncApiCallPipeline";
-    /**
-     * The legacy stage graph: {@code RequestPipelineBuilder} and its composed pipelines, every legacy stage, and the
-     * legacy HTTP clients that build and run it. The stateless helpers in {@code pipeline.stages.utils} (such as
-     * {@code ExceptionReportingUtils}, which both paths use to report a failure to the interceptors) are not part of
-     * the graph.
-     */
-    private static final List<String> LEGACY_PIPELINE_PREFIXES = Arrays.asList(
-        "software.amazon.awssdk.core.internal.http.pipeline.RequestPipeline",
-        "software.amazon.awssdk.core.internal.http.pipeline.stages.",
-        "software.amazon.awssdk.core.internal.http.AmazonSyncHttpClient",
-        "software.amazon.awssdk.core.internal.http.AmazonAsyncHttpClient");
-    private static final String SHARED_STAGE_UTILITIES = "software.amazon.awssdk.core.internal.http.pipeline.stages.utils.";
+    private static final String PIPELINE_STAGES = "software.amazon.awssdk.core.internal.http.pipeline.stages.";
+    private static final String CLIENT_PROTOCOL_HANDLERS =
+        "software.amazon.awssdk.protocols.client.http.ClientProtocolHandlers";
 
     enum Mode {
         SYNC, ASYNC
@@ -106,7 +95,7 @@ class CloudWatchNewPathTest {
 
     @ParameterizedTest
     @EnumSource(Mode.class)
-    void getDashboard_whenTheServiceAnswers_runsOnTheNewPipeline(Mode mode) {
+    void getDashboard_whenTheServiceAnswers_runsOnTheSharedPipeline(Mode mode) {
         ScriptedHttp http = new ScriptedHttp().respond(200, cbor(members("DashboardName", "my-dashboard",
                                                                          "DashboardBody", "{}")));
         PipelineRecorder recorder = new PipelineRecorder();
@@ -118,7 +107,7 @@ class CloudWatchNewPathTest {
         assertThat(response.dashboardName()).isEqualTo("my-dashboard");
         assertThat(response.dashboardBody()).isEqualTo("{}");
         assertThat(response.sdkHttpResponse().statusCode()).isEqualTo(200);
-        recorder.assertRanOnTheNewPipeline(mode, CloudWatchOperations.getDashboard());
+        recorder.assertRanOnTheSharedPipeline(CloudWatchOperations.getDashboard());
         assertThat(recorder.hooks()).containsExactly("beforeExecution", "beforeMarshalling", "afterMarshalling",
                                                      "beforeTransmission", "afterTransmission", "beforeUnmarshalling",
                                                      "afterUnmarshalling", "afterExecution");
@@ -128,7 +117,7 @@ class CloudWatchNewPathTest {
 
     @ParameterizedTest
     @EnumSource(Mode.class)
-    void getDashboard_whenTheServiceReturnsAModeledError_throwsItFromTheNewPipeline(Mode mode) {
+    void getDashboard_whenTheServiceReturnsAModeledError_throwsTheModeledException(Mode mode) {
         ScriptedHttp http = new ScriptedHttp().respond(404, cbor(members("__type", "DashboardNotFoundError",
                                                                          "message", "no such dashboard")));
         PipelineRecorder recorder = new PipelineRecorder();
@@ -142,7 +131,7 @@ class CloudWatchNewPathTest {
         assertThat(error.statusCode()).isEqualTo(404);
         assertThat(error.requestId()).isEqualTo("request-404");
         assertThat(error.awsErrorDetails().errorCode()).isEqualTo("DashboardNotFoundError");
-        recorder.assertRanOnTheNewPipeline(mode, CloudWatchOperations.getDashboard());
+        recorder.assertRanOnTheSharedPipeline(CloudWatchOperations.getDashboard());
         assertThat(recorder.hooks()).endsWith("beforeTransmission", "afterTransmission", "beforeUnmarshalling",
                                               "onExecutionFailure");
     }
@@ -159,7 +148,7 @@ class CloudWatchNewPathTest {
                                     c -> c.getDashboard(r -> r.dashboardName("x")));
 
         assertThat(failure).isInstanceOf(ResourceNotFoundException.class).hasMessageContaining("gone");
-        recorder.assertRanOnTheNewPipeline(mode, CloudWatchOperations.getDashboard());
+        recorder.assertRanOnTheSharedPipeline(CloudWatchOperations.getDashboard());
     }
 
     @ParameterizedTest
@@ -175,12 +164,12 @@ class CloudWatchNewPathTest {
         assertThat(failure.getClass()).isEqualTo(CloudWatchException.class);
         assertThat(((CloudWatchException) failure).statusCode()).isEqualTo(400);
         assertThat(((CloudWatchException) failure).awsErrorDetails().errorCode()).isEqualTo("NoSuchErrorShape");
-        recorder.assertRanOnTheNewPipeline(mode, CloudWatchOperations.getDashboard());
+        recorder.assertRanOnTheSharedPipeline(CloudWatchOperations.getDashboard());
     }
 
     @ParameterizedTest
     @EnumSource(Mode.class)
-    void listMetricsPaginator_withTwoPages_fetchesEachPageOnTheNewPipeline(Mode mode) {
+    void listMetricsPaginator_withTwoPages_fetchesEachPageOnTheSharedPipeline(Mode mode) {
         ScriptedHttp http = new ScriptedHttp().respond(200, cbor(page("CPUUtilization", "page-2")))
                                               .respond(200, cbor(page("NetworkIn", null)));
         PipelineRecorder recorder = new PipelineRecorder();
@@ -198,13 +187,13 @@ class CloudWatchNewPathTest {
             .containsExactly("CPUUtilization", "NetworkIn");
         assertThat(pages.get(0).nextToken()).isEqualTo("page-2");
         assertThat(http.requestCount()).isEqualTo(2);
-        recorder.assertRanOnTheNewPipeline(mode, CloudWatchOperations.listMetrics());
+        recorder.assertRanOnTheSharedPipeline(CloudWatchOperations.listMetrics());
         assertThat(recorder.sentPaths()).containsExactly(SERVICE_PATH + "ListMetrics", SERVICE_PATH + "ListMetrics");
     }
 
     @ParameterizedTest
     @EnumSource(Mode.class)
-    void putMetricData_withRequestCompression_runsOnTheNewPipelineWithTheCompressionAttribute(Mode mode) {
+    void putMetricData_withRequestCompression_runsOnTheSharedPipelineWithTheCompressionAttribute(Mode mode) {
         ScriptedHttp http = new ScriptedHttp().respond(200, new byte[0]);
         PipelineRecorder recorder = new PipelineRecorder();
         PutMetricDataRequest request = PutMetricDataRequest.builder()
@@ -216,7 +205,7 @@ class CloudWatchNewPathTest {
                                               c -> c.putMetricData(request));
 
         assertThat(response.sdkHttpResponse().statusCode()).isEqualTo(200);
-        recorder.assertRanOnTheNewPipeline(mode, CloudWatchOperations.putMetricData());
+        recorder.assertRanOnTheSharedPipeline(CloudWatchOperations.putMetricData());
         assertThat(recorder.requestCompressionSet()).isTrue();
         assertThat(recorder.sentPaths()).containsExactly(SERVICE_PATH + "PutMetricData");
     }
@@ -294,13 +283,56 @@ class CloudWatchNewPathTest {
         return bytes;
     }
 
+    private static boolean marshallerExists(ApiOperation<?, ?> operation) {
+        String marshaller = CloudWatchClient.class.getPackage().getName() + ".transform." + operation.name()
+                            + "RequestMarshaller";
+        try {
+            Class.forName(marshaller, false, CloudWatchClient.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
+    }
+
+    private static String stack() {
+        StringBuilder stack = new StringBuilder();
+        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
+            stack.append(frame.getClassName()).append('\n');
+        }
+        return stack.toString();
+    }
+
     /**
-     * Records, at each read-only hook, which pipeline the hook was reached from (by the calling thread's stack), any
-     * legacy pipeline frames on that stack, and the schema attributes.
+     * Records the calling thread's stack when the client protocol adapters log, at DEBUG level, the protocol they
+     * marshal a request with. Created at {@code beforeMarshalling} and closed at {@code afterMarshalling}.
+     */
+    private static final class MarshallingStackCaptor extends LogCaptor.LogCaptorTestBase {
+        private final List<String> stacks;
+
+        MarshallingStackCaptor(List<String> stacks) {
+            super(Level.DEBUG);
+            this.stacks = stacks;
+        }
+
+        @Override
+        public void append(LogEvent event) {
+            // The superclass constructor starts capturing before stacks is assigned.
+            if (stacks != null && event.getMessage().getFormattedMessage().startsWith("Using protocol ")) {
+                stacks.add(stack());
+            }
+        }
+    }
+
+    /**
+     * Records the schema attributes at each read-only hook, and the calling thread's stack at {@code beforeTransmission}
+     * and while each request is marshalled.
      */
     private static final class PipelineRecorder implements ExecutionInterceptor {
         private final List<HookRecord> records = new CopyOnWriteArrayList<>();
         private final List<SdkHttpRequest> sent = new CopyOnWriteArrayList<>();
+        private final List<String> transmissionStacks = new CopyOnWriteArrayList<>();
+        private final List<String> marshallingStacks = new CopyOnWriteArrayList<>();
+        private volatile MarshallingStackCaptor marshalling;
 
         @Override
         public void beforeExecution(Context.BeforeExecution context, ExecutionAttributes attributes) {
@@ -310,10 +342,12 @@ class CloudWatchNewPathTest {
         @Override
         public void beforeMarshalling(Context.BeforeMarshalling context, ExecutionAttributes attributes) {
             record("beforeMarshalling", attributes);
+            marshalling = new MarshallingStackCaptor(marshallingStacks);
         }
 
         @Override
         public void afterMarshalling(Context.AfterMarshalling context, ExecutionAttributes attributes) {
+            marshalling.close();
             record("afterMarshalling", attributes);
         }
 
@@ -321,6 +355,7 @@ class CloudWatchNewPathTest {
         public void beforeTransmission(Context.BeforeTransmission context, ExecutionAttributes attributes) {
             record("beforeTransmission", attributes);
             sent.add(context.httpRequest());
+            transmissionStacks.add(stack());
         }
 
         @Override
@@ -349,40 +384,29 @@ class CloudWatchNewPathTest {
         }
 
         private void record(String hook, ExecutionAttributes attributes) {
-            List<String> pipelines = new ArrayList<>();
-            List<String> legacyFrames = new ArrayList<>();
-            for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
-                String className = frame.getClassName();
-                if (className.startsWith(SYNC_PIPELINE) && !pipelines.contains(SYNC_PIPELINE)) {
-                    pipelines.add(SYNC_PIPELINE);
-                } else if (className.startsWith(ASYNC_PIPELINE) && !pipelines.contains(ASYNC_PIPELINE)) {
-                    pipelines.add(ASYNC_PIPELINE);
-                }
-                if (LEGACY_PIPELINE_PREFIXES.stream().anyMatch(className::startsWith)
-                    && !className.startsWith(SHARED_STAGE_UTILITIES)) {
-                    legacyFrames.add(frame.toString());
-                }
-            }
-            records.add(new HookRecord(hook, pipelines, legacyFrames,
-                                       attributes.getAttribute(SdkExecutionAttribute.API_OPERATION),
-                                       attributes.getAttribute(SdkExecutionAttribute.CLIENT_PROTOCOL) != null
-                                       && attributes.getAttribute(SdkExecutionAttribute.CLIENT_PROTOCOL)
-                                           instanceof RpcV2CborProtocol,
+            Object protocol = attributes.getAttribute(SdkExecutionAttribute.CLIENT_PROTOCOL);
+            records.add(new HookRecord(hook, attributes.getAttribute(SdkExecutionAttribute.API_OPERATION),
+                                       protocol instanceof RpcV2CborProtocol,
                                        attributes.getAttribute(SdkInternalExecutionAttribute.REQUEST_COMPRESSION)
                                        != null));
         }
 
-        void assertRanOnTheNewPipeline(Mode mode, ApiOperation<?, ?> operation) {
-            String pipeline = mode == Mode.SYNC ? SYNC_PIPELINE : ASYNC_PIPELINE;
+        /**
+         * Every request was sent from the request pipeline stages and marshalled by the client protocol adapters, the
+         * operation has no generated marshaller, and every hook saw the operation and the rpcv2Cbor protocol.
+         */
+        void assertRanOnTheSharedPipeline(ApiOperation<?, ?> operation) {
             assertThat(records).isNotEmpty();
             for (HookRecord record : records) {
-                assertThat(record.pipelines).as("pipelines on the stack at %s", record.hook)
-                                            .containsExactly(pipeline);
-                assertThat(record.legacyFrames).as("legacy pipeline frames on the stack at %s", record.hook)
-                                               .isEmpty();
                 assertThat(record.operation).as("API_OPERATION at %s", record.hook).isSameAs(operation);
                 assertThat(record.rpcv2Cbor).as("CLIENT_PROTOCOL is rpcv2Cbor at %s", record.hook).isTrue();
             }
+            assertThat(transmissionStacks).isNotEmpty()
+                                          .allSatisfy(stack -> assertThat(stack).contains(PIPELINE_STAGES));
+            assertThat(marshallingStacks).hasSize((int) records.stream().filter(r -> r.hook.equals("beforeMarshalling"))
+                                                               .count())
+                                         .allSatisfy(stack -> assertThat(stack).contains(CLIENT_PROTOCOL_HANDLERS));
+            assertThat(marshallerExists(operation)).as("generated marshaller of %s", operation.name()).isFalse();
         }
 
         List<String> hooks() {
@@ -406,17 +430,12 @@ class CloudWatchNewPathTest {
 
     private static final class HookRecord {
         private final String hook;
-        private final List<String> pipelines;
-        private final List<String> legacyFrames;
         private final ApiOperation<?, ?> operation;
         private final boolean rpcv2Cbor;
         private final boolean requestCompression;
 
-        private HookRecord(String hook, List<String> pipelines, List<String> legacyFrames, ApiOperation<?, ?> operation,
-                           boolean rpcv2Cbor, boolean requestCompression) {
+        private HookRecord(String hook, ApiOperation<?, ?> operation, boolean rpcv2Cbor, boolean requestCompression) {
             this.hook = hook;
-            this.pipelines = pipelines;
-            this.legacyFrames = legacyFrames;
             this.operation = operation;
             this.rpcv2Cbor = rpcv2Cbor;
             this.requestCompression = requestCompression;

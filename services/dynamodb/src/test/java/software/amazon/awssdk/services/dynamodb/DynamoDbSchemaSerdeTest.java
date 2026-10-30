@@ -27,6 +27,8 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.zip.CRC32;
 import java.util.zip.GZIPOutputStream;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -46,24 +48,25 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.schema.ApiOperation;
 import software.amazon.awssdk.services.dynamodb.model.DynamoDbOperations;
 import software.amazon.awssdk.services.dynamodb.model.GetItemResponse;
+import software.amazon.awssdk.testutils.LogCaptor;
 import software.amazon.awssdk.testutils.service.http.MockAsyncHttpClient;
 import software.amazon.awssdk.testutils.service.http.MockSyncHttpClient;
 
 /**
- * The generated DynamoDB clients run on the schema-based pipeline path with the awsJson1_0 client protocol (task 9.2):
- * the {@code x-amz-crc32} checksum is checked against the gzip-compressed body (DynamoDB's
+ * The generated DynamoDB clients serialize with the awsJson1_0 client protocol, through the request pipeline that
+ * clients with generated marshallers use, and have no generated marshallers: the {@code x-amz-crc32} checksum is checked against the gzip-compressed body (DynamoDB's
  * {@code calculateCrc32FromCompressedData}), a mismatch fails the call with the legacy {@link Crc32MismatchException}, and the
  * account ID of the credentials still selects the account-based endpoint.
  */
-class DynamoDbNewPathTest {
-    private static final String SYNC_PIPELINE = "software.amazon.awssdk.core.internal.http.SyncApiCallPipeline";
-    private static final String ASYNC_PIPELINE = "software.amazon.awssdk.core.internal.http.AsyncApiCallPipeline";
-    private static final String LEGACY_PIPELINE = "software.amazon.awssdk.core.internal.http.pipeline.RequestPipeline";
+class DynamoDbSchemaSerdeTest {
+    private static final String PIPELINE_STAGES = "software.amazon.awssdk.core.internal.http.pipeline.stages.";
+    private static final String CLIENT_PROTOCOL_HANDLERS =
+        "software.amazon.awssdk.protocols.client.http.ClientProtocolHandlers";
     private static final byte[] ITEM = "{\"Item\":{\"id\":{\"S\":\"a\"}}}".getBytes(StandardCharsets.UTF_8);
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void getItem_withGzipAndCompressedChecksum_runsOnTheNewPipelineWithTheAccountEndpoint(boolean async)
+    void getItem_withGzipAndCompressedChecksum_runsOnTheSharedPipelineWithTheAccountEndpoint(boolean async)
         throws IOException {
         Recorder recorder = new Recorder();
         byte[] gzipped = gzip(ITEM);
@@ -71,11 +74,7 @@ class DynamoDbNewPathTest {
         GetItemResponse response = call(async, recorder, gzipResponse(gzipped, crc32(gzipped)));
 
         assertThat(response.item().get("id").s()).isEqualTo("a");
-        assertThat(recorder.stacks).hasSize(1);
-        assertThat(recorder.stacks.get(0)).contains(async ? ASYNC_PIPELINE : SYNC_PIPELINE)
-                                          .doesNotContain(LEGACY_PIPELINE);
-        assertThat(recorder.operation).isSameAs(DynamoDbOperations.getItem());
-        assertThat(recorder.protocol).isInstanceOf(AwsJson1Protocol.class);
+        recorder.assertRanOnTheSharedPipeline(DynamoDbOperations.getItem());
         SdkHttpRequest sent = recorder.sent.get(0);
         assertThat(sent.host()).isEqualTo("123456789012.ddb.us-west-2.amazonaws.com");
         assertThat(sent.firstMatchingHeader("X-Amz-Target")).hasValue("DynamoDB_20120810.GetItem");
@@ -159,25 +158,88 @@ class DynamoDbNewPathTest {
     }
 
     /**
-     * Records the sent requests, and at {@code beforeTransmission} the pipeline on the calling thread's stack and the
-     * call's operation and protocol.
+     * Records the sent requests, the calling thread's stack at {@code beforeTransmission} and while the request is
+     * marshalled, and the call's operation and protocol.
      */
     private static final class Recorder implements ExecutionInterceptor {
         private final List<SdkHttpRequest> sent = new CopyOnWriteArrayList<>();
         private final List<String> stacks = new CopyOnWriteArrayList<>();
+        private final List<String> marshallingStacks = new CopyOnWriteArrayList<>();
+        private volatile MarshallingStackCaptor marshalling;
         private volatile ApiOperation<?, ?> operation;
         private volatile Object protocol;
 
         @Override
+        public void beforeMarshalling(Context.BeforeMarshalling context, ExecutionAttributes attributes) {
+            marshalling = new MarshallingStackCaptor(marshallingStacks);
+        }
+
+        @Override
+        public void afterMarshalling(Context.AfterMarshalling context, ExecutionAttributes attributes) {
+            marshalling.close();
+        }
+
+        @Override
         public void beforeTransmission(Context.BeforeTransmission context, ExecutionAttributes attributes) {
             sent.add(context.httpRequest());
-            StringBuilder stack = new StringBuilder();
-            for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
-                stack.append(frame.getClassName()).append('\n');
-            }
-            stacks.add(stack.toString());
+            stacks.add(stack());
             operation = attributes.getAttribute(SdkExecutionAttribute.API_OPERATION);
             protocol = attributes.getAttribute(SdkExecutionAttribute.CLIENT_PROTOCOL);
+        }
+
+        /**
+         * The call ran once through the request pipeline stages, the client protocol adapters marshalled its
+         * request, the operation has no generated marshaller, and the interceptors saw the operation and the
+         * protocol.
+         */
+        void assertRanOnTheSharedPipeline(ApiOperation<?, ?> expected) {
+            assertThat(stacks).hasSize(1);
+            assertThat(stacks.get(0)).contains(PIPELINE_STAGES);
+            assertThat(marshallingStacks).hasSize(1);
+            assertThat(marshallingStacks.get(0)).contains(CLIENT_PROTOCOL_HANDLERS);
+            assertThat(marshallerExists(expected)).as("generated marshaller of %s", expected.name()).isFalse();
+            assertThat(operation).isSameAs(expected);
+            assertThat(protocol).isInstanceOf(AwsJson1Protocol.class);
+        }
+    }
+
+    private static boolean marshallerExists(ApiOperation<?, ?> operation) {
+        String marshaller = DynamoDbClient.class.getPackage().getName() + ".transform." + operation.name()
+                            + "RequestMarshaller";
+        try {
+            Class.forName(marshaller, false, DynamoDbClient.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
+    }
+
+    private static String stack() {
+        StringBuilder stack = new StringBuilder();
+        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
+            stack.append(frame.getClassName()).append('\n');
+        }
+        return stack.toString();
+    }
+
+    /**
+     * Records the calling thread's stack when the client protocol adapters log, at DEBUG level, the protocol they
+     * marshal a request with. Created at {@code beforeMarshalling} and closed at {@code afterMarshalling}.
+     */
+    private static final class MarshallingStackCaptor extends LogCaptor.LogCaptorTestBase {
+        private final List<String> stacks;
+
+        MarshallingStackCaptor(List<String> stacks) {
+            super(Level.DEBUG);
+            this.stacks = stacks;
+        }
+
+        @Override
+        public void append(LogEvent event) {
+            // The superclass constructor starts capturing before stacks is assigned.
+            if (stacks != null && event.getMessage().getFormattedMessage().startsWith("Using protocol ")) {
+                stacks.add(stack());
+            }
         }
     }
 }
