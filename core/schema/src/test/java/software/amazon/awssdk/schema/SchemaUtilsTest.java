@@ -59,6 +59,36 @@ class SchemaUtilsTest {
     }
 
     @Test
+    void validateMemberOf_memberOfContainerOrEqualMember_passes() {
+        Schema schema = struct("S");
+        SchemaUtils.validateMemberOf(schema, schema.member("b"));
+        SchemaUtils.validateMemberOf(schema, struct("S").member("b"));
+    }
+
+    @Test
+    void validateMemberOf_indexWithoutMemberOrRootSchema_passesForTheDefaultCase() {
+        Schema schema = struct("S");
+        Schema wider = Schema.structureBuilder(ShapeId.fromParts("test", "W"))
+                             .putMember("a", PreludeSchemas.STRING)
+                             .putMember("b", PreludeSchemas.INTEGER)
+                             .putMember("c", PreludeSchemas.INTEGER)
+                             .build();
+        SchemaUtils.validateMemberOf(schema, wider.member("c"));
+        SchemaUtils.validateMemberOf(schema, PreludeSchemas.STRING);
+    }
+
+    @Test
+    void validateMemberOf_otherMemberWithSameIndex_throwsAsValidateSameMember() {
+        Schema schema = struct("S");
+        Schema other = struct("Other");
+        assertThatThrownBy(() -> SchemaUtils.validateMemberOf(schema, other.member("a")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Expected member test#S$a at member index 0, found test#Other$a (member index 0)");
+        assertThatThrownBy(() -> SchemaUtils.validateSameMember(schema.member("a"), other.member("a"), "v"))
+            .hasMessage("Expected member test#S$a at member index 0, found test#Other$a (member index 0)");
+    }
+
+    @Test
     void notAMember_namesTheSchemaAndTheShape() {
         Schema schema = struct("S");
         assertThat(SchemaUtils.notAMember(schema, struct("Other").member("b")))

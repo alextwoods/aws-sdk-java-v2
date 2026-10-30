@@ -98,11 +98,12 @@ public final class ThingNotFoundException extends DemoException implements ToCop
   @Override
   @SuppressWarnings("unchecked")
   public <T> T getMemberValue(Schema member) {
+    SchemaUtils.validateMemberOf(SCHEMA, member);
     switch (member.memberIndex()) {
       case 0:
-        return (T) SchemaUtils.validateSameMember(M_MESSAGE, member, rawMessage());
+        return (T) rawMessage();
       case 1:
-        return (T) SchemaUtils.validateSameMember(M_REASON, member, this.reason);
+        return (T) this.reason;
       default:
         throw SchemaUtils.notAMember(SCHEMA, member);
     }
@@ -236,12 +237,13 @@ public final class ThingNotFoundException extends DemoException implements ToCop
 
     @Override
     public void setMemberValue(Schema member, Object value) {
+      SchemaUtils.validateMemberOf(SCHEMA, member);
       switch (member.memberIndex()) {
         case 0:
-          message((String) SchemaUtils.validateSameMember(M_MESSAGE, member, value));
+          message((String) value);
           break;
         case 1:
-          reason((String) SchemaUtils.validateSameMember(M_REASON, member, value));
+          reason((String) value);
           break;
         default:
           throw SchemaUtils.notAMember(SCHEMA, member);

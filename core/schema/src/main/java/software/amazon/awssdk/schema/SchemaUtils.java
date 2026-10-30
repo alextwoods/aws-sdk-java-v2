@@ -47,6 +47,25 @@ public final class SchemaUtils {
     }
 
     /**
+     * Checks once, before a generated {@code switch} on {@link Schema#memberIndex()}, that {@code member} is the member
+     * of {@code container} at its member index, as {@link #validateSameMember} does in each case. An index with no
+     * member of {@code container} passes, so that the switch's default case throws {@link #notAMember}, as it does
+     * without this check.
+     *
+     * <p>Port of smithy-java {@code SchemaUtils.validateMemberOf} (PR #1430), with this class's member identity rule.
+     *
+     * @param container the shape's schema
+     * @param member the member schema the caller passed
+     * @throws IllegalArgumentException if {@code container}'s member at that index is a different member
+     */
+    public static void validateMemberOf(Schema container, Schema member) {
+        Schema expected = container.member(member.memberIndex());
+        if (expected != null && expected != member && !isSameMember(expected, member)) {
+            throw illegalMember(expected, member);
+        }
+    }
+
+    /**
      * Returns the exception generated code throws when a schema is not a member of a shape.
      *
      * @param container the shape's schema

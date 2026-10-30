@@ -344,25 +344,26 @@ public final class GetThingRequest extends DemoRequest implements ToCopyableBuil
   @Override
   @SuppressWarnings("unchecked")
   public <T> T getMemberValue(Schema member) {
+    SchemaUtils.validateMemberOf(SCHEMA, member);
     switch (member.memberIndex()) {
       case 0:
-        return (T) SchemaUtils.validateSameMember(M_ID, member, this.id);
+        return (T) this.id;
       case 1:
-        return (T) SchemaUtils.validateSameMember(M_TOKEN, member, this.token);
+        return (T) this.token;
       case 2:
-        return (T) SchemaUtils.validateSameMember(M_VERSION, member, this.version);
+        return (T) this.version;
       case 3:
-        return (T) SchemaUtils.validateSameMember(M_TAGS, member, this.tags);
+        return (T) this.tags;
       case 4:
-        return (T) SchemaUtils.validateSameMember(M_NAMES, member, this.names);
+        return (T) this.names;
       case 5:
-        return (T) SchemaUtils.validateSameMember(M_COLOR, member, this.color);
+        return (T) this.color;
       case 6:
-        return (T) SchemaUtils.validateSameMember(M_WHEN, member, this.when);
+        return (T) this.when;
       case 7:
-        return (T) SchemaUtils.validateSameMember(M_DATA, member, this.data);
+        return (T) this.data;
       case 8:
-        return (T) SchemaUtils.validateSameMember(M_NESTED, member, this.nested);
+        return (T) this.nested;
       default:
         throw SchemaUtils.notAMember(SCHEMA, member);
     }
@@ -700,33 +701,34 @@ public final class GetThingRequest extends DemoRequest implements ToCopyableBuil
     @Override
     @SuppressWarnings("unchecked")
     public void setMemberValue(Schema member, Object value) {
+      SchemaUtils.validateMemberOf(SCHEMA, member);
       switch (member.memberIndex()) {
         case 0:
-          id((String) SchemaUtils.validateSameMember(M_ID, member, value));
+          id((String) value);
           break;
         case 1:
-          token((String) SchemaUtils.validateSameMember(M_TOKEN, member, value));
+          token((String) value);
           break;
         case 2:
-          version((Integer) SchemaUtils.validateSameMember(M_VERSION, member, value));
+          version((Integer) value);
           break;
         case 3:
-          tags((Map<String, ? extends Collection<String>>) SchemaUtils.validateSameMember(M_TAGS, member, value));
+          tags((Map<String, ? extends Collection<String>>) value);
           break;
         case 4:
-          names((Collection<String>) SchemaUtils.validateSameMember(M_NAMES, member, value));
+          names((Collection<String>) value);
           break;
         case 5:
-          color((String) SchemaUtils.validateSameMember(M_COLOR, member, value));
+          color((String) value);
           break;
         case 6:
-          when((Instant) SchemaUtils.validateSameMember(M_WHEN, member, value));
+          when((Instant) value);
           break;
         case 7:
-          data((SdkBytes) SchemaUtils.validateSameMember(M_DATA, member, value));
+          data((SdkBytes) value);
           break;
         case 8:
-          nested((Thing) SchemaUtils.validateSameMember(M_NESTED, member, value));
+          nested((Thing) value);
           break;
         default:
           throw SchemaUtils.notAMember(SCHEMA, member);

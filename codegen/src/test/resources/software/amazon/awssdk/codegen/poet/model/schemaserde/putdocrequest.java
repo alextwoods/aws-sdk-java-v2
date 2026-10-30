@@ -207,13 +207,14 @@ public final class PutDocRequest extends DocsRequest implements ToCopyableBuilde
   @Override
   @SuppressWarnings("unchecked")
   public <T> T getMemberValue(Schema member) {
+    SchemaUtils.validateMemberOf(SCHEMA, member);
     switch (member.memberIndex()) {
       case 0:
-        return (T) SchemaUtils.validateSameMember(M_DOC, member, this.doc);
+        return (T) this.doc;
       case 1:
-        return (T) SchemaUtils.validateSameMember(M_DOCS, member, this.docs);
+        return (T) this.docs;
       case 2:
-        return (T) SchemaUtils.validateSameMember(M_DOC_MAP, member, this.docMap);
+        return (T) this.docMap;
       default:
         throw SchemaUtils.notAMember(SCHEMA, member);
     }
@@ -369,15 +370,16 @@ public final class PutDocRequest extends DocsRequest implements ToCopyableBuilde
     @Override
     @SuppressWarnings("unchecked")
     public void setMemberValue(Schema member, Object value) {
+      SchemaUtils.validateMemberOf(SCHEMA, member);
       switch (member.memberIndex()) {
         case 0:
-          doc((Document) SchemaUtils.validateSameMember(M_DOC, member, value));
+          doc((Document) value);
           break;
         case 1:
-          docs((Collection<Document>) SchemaUtils.validateSameMember(M_DOCS, member, value));
+          docs((Collection<Document>) value);
           break;
         case 2:
-          docMap((Map<String, Document>) SchemaUtils.validateSameMember(M_DOC_MAP, member, value));
+          docMap((Map<String, Document>) value);
           break;
         default:
           throw SchemaUtils.notAMember(SCHEMA, member);

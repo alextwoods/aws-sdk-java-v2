@@ -248,13 +248,14 @@ public final class Choice implements SdkPojo, Serializable, ToCopyableBuilder<Ch
     @Override
     @SuppressWarnings("unchecked")
     public <T> T getMemberValue(Schema member) {
+        SchemaUtils.validateMemberOf(SCHEMA, member);
         switch (member.memberIndex()) {
         case 0:
-            return (T) SchemaUtils.validateSameMember(M_TEXT, member, this.text);
+            return (T) this.text;
         case 1:
-            return (T) SchemaUtils.validateSameMember(M_NUMBER, member, this.number);
+            return (T) this.number;
         case 2:
-            return (T) SchemaUtils.validateSameMember(M_NOTHING, member, this.nothing);
+            return (T) this.nothing;
         default:
             throw SchemaUtils.notAMember(SCHEMA, member);
         }
@@ -412,15 +413,16 @@ public final class Choice implements SdkPojo, Serializable, ToCopyableBuilder<Ch
 
         @Override
         public void setMemberValue(Schema member, Object value) {
+            SchemaUtils.validateMemberOf(SCHEMA, member);
             switch (member.memberIndex()) {
             case 0:
-                text((String) SchemaUtils.validateSameMember(M_TEXT, member, value));
+                text((String) value);
                 break;
             case 1:
-                number((Integer) SchemaUtils.validateSameMember(M_NUMBER, member, value));
+                number((Integer) value);
                 break;
             case 2:
-                nothing((Unit) SchemaUtils.validateSameMember(M_NOTHING, member, value));
+                nothing((Unit) value);
                 break;
             default:
                 throw SchemaUtils.notAMember(SCHEMA, member);

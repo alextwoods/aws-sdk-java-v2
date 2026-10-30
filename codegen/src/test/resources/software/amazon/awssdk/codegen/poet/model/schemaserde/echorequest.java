@@ -193,13 +193,14 @@ public final class EchoRequest extends SharedRequest implements ToCopyableBuilde
   @Override
   @SuppressWarnings("unchecked")
   public <T> T getMemberValue(Schema member) {
+    SchemaUtils.validateMemberOf(SCHEMA, member);
     switch (member.memberIndex()) {
       case 0:
-        return (T) SchemaUtils.validateSameMember(M_NAME, member, this.name);
+        return (T) this.name;
       case 1:
-        return (T) SchemaUtils.validateSameMember(M_THING, member, this.thing);
+        return (T) this.thing;
       case 2:
-        return (T) SchemaUtils.validateSameMember(M_THINGS, member, this.things);
+        return (T) this.things;
       default:
         throw SchemaUtils.notAMember(SCHEMA, member);
     }
@@ -387,15 +388,16 @@ public final class EchoRequest extends SharedRequest implements ToCopyableBuilde
     @Override
     @SuppressWarnings("unchecked")
     public void setMemberValue(Schema member, Object value) {
+      SchemaUtils.validateMemberOf(SCHEMA, member);
       switch (member.memberIndex()) {
         case 0:
-          name((String) SchemaUtils.validateSameMember(M_NAME, member, value));
+          name((String) value);
           break;
         case 1:
-          thing((Thing) SchemaUtils.validateSameMember(M_THING, member, value));
+          thing((Thing) value);
           break;
         case 2:
-          things((Collection<Thing>) SchemaUtils.validateSameMember(M_THINGS, member, value));
+          things((Collection<Thing>) value);
           break;
         default:
           throw SchemaUtils.notAMember(SCHEMA, member);

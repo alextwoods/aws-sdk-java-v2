@@ -248,6 +248,7 @@ final class SchemaSerdeClassSpec {
             return method.addStatement("throw $T.notAMember($N, $N)", SchemaRuntimeType.SCHEMA_UTILS, SCHEMA_FIELD, MEMBER)
                          .build();
         }
+        method.addStatement("$T.validateMemberOf($N, $N)", SchemaRuntimeType.SCHEMA_UTILS, SCHEMA_FIELD, MEMBER);
         method.beginControlFlow("switch ($N.memberIndex())", MEMBER);
         for (MemberBinding binding : entry.members()) {
             CodeBlock value = binding.isStreaming()
@@ -256,8 +257,7 @@ final class SchemaSerdeClassSpec {
                               ? CodeBlock.of("rawMessage()")
                               : CodeBlock.of("this.$N", binding.member().getVariable().getVariableName());
             method.addCode("case $L:\n", binding.index())
-                  .addStatement("$>return ($T) $T.validateSameMember($N, $N, $L)$<", t, SchemaRuntimeType.SCHEMA_UTILS,
-                                binding.constantName(), MEMBER, value);
+                  .addStatement("$>return ($T) $L$<", t, value);
         }
         method.addCode("default:\n")
               .addStatement("$>throw $T.notAMember($N, $N)$<", SchemaRuntimeType.SCHEMA_UTILS, SCHEMA_FIELD, MEMBER)
@@ -383,14 +383,13 @@ final class SchemaSerdeClassSpec {
                          .build();
         }
         boolean unchecked = false;
+        method.addStatement("$T.validateMemberOf($N, $N)", SchemaRuntimeType.SCHEMA_UTILS, SCHEMA_FIELD, MEMBER);
         method.beginControlFlow("switch ($N.memberIndex())", MEMBER);
         for (MemberBinding binding : entry.members()) {
             if (binding.isStreaming()) {
                 // The class does not hold the stream: the member is checked and the value ignored.
                 method.addCode("case $L:\n", binding.index())
-                      .addStatement("$>$T.validateSameMember($N, $N, value)", SchemaRuntimeType.SCHEMA_UTILS,
-                                    binding.constantName(), MEMBER)
-                      .addStatement("break$<");
+                      .addStatement("$>break$<");
                 continue;
             }
             MemberModel member = binding.member();
@@ -398,8 +397,7 @@ final class SchemaSerdeClassSpec {
             TypeName type = member == null ? ClassName.get(String.class) : typeProvider.parameterType(member);
             unchecked |= type instanceof ParameterizedTypeName;
             method.addCode("case $L:\n", binding.index())
-                  .addStatement("$>$N(($T) $T.validateSameMember($N, $N, value))", setter, type,
-                                SchemaRuntimeType.SCHEMA_UTILS, binding.constantName(), MEMBER)
+                  .addStatement("$>$N(($T) value)", setter, type)
                   .addStatement("break$<");
         }
         method.addCode("default:\n")

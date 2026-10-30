@@ -220,17 +220,18 @@ public final class Thing implements SdkPojo, Serializable, ToCopyableBuilder<Thi
   @Override
   @SuppressWarnings("unchecked")
   public <T> T getMemberValue(Schema member) {
+    SchemaUtils.validateMemberOf(SCHEMA, member);
     switch (member.memberIndex()) {
       case 0:
-        return (T) SchemaUtils.validateSameMember(M_NAME, member, this.name);
+        return (T) this.name;
       case 1:
-        return (T) SchemaUtils.validateSameMember(M_SECRET, member, this.secret);
+        return (T) this.secret;
       case 2:
-        return (T) SchemaUtils.validateSameMember(M_COUNT, member, this.count);
+        return (T) this.count;
       case 3:
-        return (T) SchemaUtils.validateSameMember(M_ENABLED, member, this.enabled);
+        return (T) this.enabled;
       case 4:
-        return (T) SchemaUtils.validateSameMember(M_CHILDREN, member, this.children);
+        return (T) this.children;
       default:
         throw SchemaUtils.notAMember(SCHEMA, member);
     }
@@ -433,21 +434,22 @@ public final class Thing implements SdkPojo, Serializable, ToCopyableBuilder<Thi
     @Override
     @SuppressWarnings("unchecked")
     public void setMemberValue(Schema member, Object value) {
+      SchemaUtils.validateMemberOf(SCHEMA, member);
       switch (member.memberIndex()) {
         case 0:
-          name((String) SchemaUtils.validateSameMember(M_NAME, member, value));
+          name((String) value);
           break;
         case 1:
-          secret((String) SchemaUtils.validateSameMember(M_SECRET, member, value));
+          secret((String) value);
           break;
         case 2:
-          count((Long) SchemaUtils.validateSameMember(M_COUNT, member, value));
+          count((Long) value);
           break;
         case 3:
-          enabled((Boolean) SchemaUtils.validateSameMember(M_ENABLED, member, value));
+          enabled((Boolean) value);
           break;
         case 4:
-          children((Collection<Thing>) SchemaUtils.validateSameMember(M_CHILDREN, member, value));
+          children((Collection<Thing>) value);
           break;
         default:
           throw SchemaUtils.notAMember(SCHEMA, member);

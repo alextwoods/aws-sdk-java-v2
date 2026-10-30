@@ -191,13 +191,14 @@ public final class GetObjectRequest extends GreedyRequest implements
     @Override
     @SuppressWarnings("unchecked")
     public <T> T getMemberValue(Schema member) {
+        SchemaUtils.validateMemberOf(SCHEMA, member);
         switch (member.memberIndex()) {
         case 0:
-            return (T) SchemaUtils.validateSameMember(M_BUCKET, member, this.bucket);
+            return (T) this.bucket;
         case 1:
-            return (T) SchemaUtils.validateSameMember(M_KEY, member, this.key);
+            return (T) this.key;
         case 2:
-            return (T) SchemaUtils.validateSameMember(M_VERSION, member, this.version);
+            return (T) this.version;
         default:
             throw SchemaUtils.notAMember(SCHEMA, member);
         }
@@ -350,15 +351,16 @@ public final class GetObjectRequest extends GreedyRequest implements
 
         @Override
         public void setMemberValue(Schema member, Object value) {
+            SchemaUtils.validateMemberOf(SCHEMA, member);
             switch (member.memberIndex()) {
             case 0:
-                bucket((String) SchemaUtils.validateSameMember(M_BUCKET, member, value));
+                bucket((String) value);
                 break;
             case 1:
-                key((String) SchemaUtils.validateSameMember(M_KEY, member, value));
+                key((String) value);
                 break;
             case 2:
-                version((String) SchemaUtils.validateSameMember(M_VERSION, member, value));
+                version((String) value);
                 break;
             default:
                 throw SchemaUtils.notAMember(SCHEMA, member);
