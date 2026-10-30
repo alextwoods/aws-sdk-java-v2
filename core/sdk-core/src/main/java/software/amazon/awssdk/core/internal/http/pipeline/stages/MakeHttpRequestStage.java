@@ -18,6 +18,7 @@ package software.amazon.awssdk.core.internal.http.pipeline.stages;
 import static software.amazon.awssdk.http.Header.CONTENT_LENGTH;
 
 import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.Optional;
 import software.amazon.awssdk.annotations.SdkInternalApi;
@@ -76,7 +77,10 @@ public class MakeHttpRequestStage
 
         MetricCollector httpMetricCollector = MetricUtils.createHttpMetricsCollector(context);
 
-        request = wrapRequestContentStream(request, context);
+        TrackingContentStreamProvider body = wrapRequestContentStream(request, context);
+        if (body != null) {
+            request = request.toBuilder().contentStreamProvider(body).build();
+        }
 
         ExecutableHttpRequest requestCallable = sdkHttpClient
             .prepareRequest(HttpExecuteRequest.builder()
@@ -95,39 +99,27 @@ public class MakeHttpRequestStage
 
         attemptMetricCollector.reportMetric(CoreMetric.TIME_TO_FIRST_BYTE, executeDuration);
 
+        long headersReadEnd = start + executeDuration.toNanos();
         context.executionAttributes().putAttribute(SdkInternalExecutionAttribute.HEADERS_READ_END_NANO_TIME,
-                                                   start + executeDuration.toNanos());
+                                                   headersReadEnd);
+        if (body != null) {
+            body.recordBufferWritten(headersReadEnd);
+        }
 
         return measuredExecute.left();
     }
 
-    private SdkHttpFullRequest wrapRequestContentStream(SdkHttpFullRequest request, RequestExecutionContext context) {
+    private TrackingContentStreamProvider wrapRequestContentStream(SdkHttpFullRequest request,
+                                                                   RequestExecutionContext context) {
         Optional<ContentStreamProvider> contentStreamProvider = request.contentStreamProvider();
         if (!contentStreamProvider.isPresent()) {
-            return request;
+            return null;
         }
 
         RequestBodyMetrics metrics = context.executionAttributes()
                                             .getAttribute(InternalCoreExecutionAttribute.REQUEST_BODY_METRICS);
-
-        // This wrapper does not expose the delegate's contentAsByteBufferOrNull(): the HTTP client must read the stream so
-        // that bytes written are tracked and the content length is validated.
-        ContentStreamProvider wrapped = () -> {
-            InputStream stream = contentStreamProvider.get().newStream();
-            stream = new BytesWrittenTrackingInputStream(stream, metrics);
-
-            Optional<Long> contentLength = contentLength(request);
-            if (!contentLength.isPresent()) {
-                LOG.debug(() -> String.format("Request contains a body but does not have a Content-Length header. Not validating "
-                                              + "the amount of data sent to the service: %s", request));
-                return stream;
-            }
-
-            stream = new LengthAwareInputStream(stream, contentLength.get());
-            return stream;
-        };
-
-        return request.toBuilder().contentStreamProvider(wrapped).build();
+        return new TrackingContentStreamProvider(request, contentStreamProvider.get(), contentLength(request).orElse(null),
+                                                 metrics);
     }
 
     private static long updateMetricCollectionAttributes(RequestExecutionContext context) {
@@ -148,5 +140,72 @@ public class MakeHttpRequestStage
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * The request body given to the HTTP client.
+     *
+     * <p>{@link #newStream()} counts the bytes the HTTP client reads and fails the request if the body is shorter than
+     * its {@code Content-Length}. {@link #contentAsByteBufferOrNull()} returns the delegate's buffer only when it holds
+     * exactly {@code Content-Length} bytes (or the request has no {@code Content-Length}), so an HTTP client that sends
+     * the buffer without a copy sends the bytes the stream would. A buffer of any other length is not returned, so the
+     * body is read through the stream and its length check.
+     */
+    private static final class TrackingContentStreamProvider implements ContentStreamProvider {
+        private final SdkHttpFullRequest request;
+        private final ContentStreamProvider delegate;
+        private final Long contentLength;
+        private final RequestBodyMetrics metrics;
+        private volatile int bufferBytes = -1;
+
+        private TrackingContentStreamProvider(SdkHttpFullRequest request,
+                                              ContentStreamProvider delegate,
+                                              Long contentLength,
+                                              RequestBodyMetrics metrics) {
+            this.request = request;
+            this.delegate = delegate;
+            this.contentLength = contentLength;
+            this.metrics = metrics;
+        }
+
+        @Override
+        public InputStream newStream() {
+            InputStream stream = delegate.newStream();
+            stream = new BytesWrittenTrackingInputStream(stream, metrics);
+
+            if (contentLength == null) {
+                LOG.debug(() -> String.format("Request contains a body but does not have a Content-Length header. Not validating "
+                                              + "the amount of data sent to the service: %s", request));
+                return stream;
+            }
+
+            return new LengthAwareInputStream(stream, contentLength);
+        }
+
+        @Override
+        public ByteBuffer contentAsByteBufferOrNull() {
+            ByteBuffer buffer = delegate.contentAsByteBufferOrNull();
+            if (buffer == null || contentLength != null && contentLength != buffer.remaining()) {
+                return null;
+            }
+            bufferBytes = buffer.remaining();
+            return buffer;
+        }
+
+        /**
+         * Records the request bytes written for a body the HTTP client sent from its buffer: no bytes were read from
+         * {@link #newStream()}, and the whole buffer was sent by the time the response headers arrived. A single write
+         * has no measurable duration, so the first and last byte times are equal and {@code WRITE_THROUGHPUT} is not
+         * reported for it, as for a single-buffer body on the asynchronous path.
+         */
+        private void recordBufferWritten(long headersReadEnd) {
+            int bytes = bufferBytes;
+            if (bytes <= 0 || metrics == null || metrics.bytesWritten().get() != 0) {
+                return;
+            }
+            metrics.firstByteWrittenNanoTime().compareAndSet(0, headersReadEnd);
+            metrics.bytesWritten().addAndGet(bytes);
+            metrics.lastByteWrittenNanoTime().set(headersReadEnd);
+        }
     }
 }

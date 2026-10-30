@@ -38,7 +38,6 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -71,7 +70,7 @@ import software.amazon.awssdk.services.dynamodb.model.WriteRequest;
 import software.amazon.awssdk.utils.IoUtils;
 
 /**
- * The generated DynamoDB clients (schema-based pipeline, awsJson1_0) hand the HTTP client the body the codec serialized,
+ * The generated DynamoDB clients (schema-based serialization, awsJson1_0) hand the HTTP client the body the codec serialized,
  * without a copy (fix-async-body-copy): the sync HTTP client gets a provider whose
  * {@link ContentStreamProvider#contentAsByteBufferOrNull()} is a view of the array interceptors see after marshalling, and
  * the async HTTP client gets that array published as one buffer, on every attempt. An interceptor that reads the body
@@ -93,7 +92,6 @@ class DynamoDbRequestBodyZeroCopyTest {
                          Arguments.of(false, "batchWriteItem"), Arguments.of(true, "batchWriteItem"));
     }
 
-    @Disabled("enabled in FEAT-004")
     @ParameterizedTest(name = "async={0} {1}")
     @MethodSource("calls")
     void untouchedBody_reachesTheHttpClientAsTheMarshalledArrayOnEveryAttempt(boolean async, String operation) {
@@ -117,7 +115,6 @@ class DynamoDbRequestBodyZeroCopyTest {
         }
     }
 
-    @Disabled("enabled in FEAT-004")
     @ParameterizedTest(name = "async={0}")
     @ValueSource(booleans = {false, true})
     void interceptorThatReadsTheBody_readsTheBytesAndTheBodyStaysZeroCopy(boolean async) {

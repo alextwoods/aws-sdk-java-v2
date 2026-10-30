@@ -48,7 +48,6 @@ import software.amazon.awssdk.http.SdkHttpRequest;
 import software.amazon.awssdk.metrics.MetricCollector;
 import software.amazon.awssdk.utils.Pair;
 import software.amazon.awssdk.utils.StringUtils;
-import software.amazon.awssdk.utils.io.LengthAwareInputStream;
 
 @SdkInternalApi
 public abstract class BaseClientHandler {
@@ -144,8 +143,7 @@ public abstract class BaseClientHandler {
             // Enforce the content length specified only if it was present on the request (and not the default).
             ContentStreamProvider streamProvider = contentStreamProviderOptional.get();
             if (contentLengthOptional.isPresent()) {
-                ContentStreamProvider toWrap = contentStreamProviderOptional.get();
-                streamProvider = () -> new LengthAwareInputStream(toWrap.newStream(), contentLength);
+                streamProvider = new LengthAwareContentStreamProvider(streamProvider, contentLength);
             }
 
             return new SdkInternalOnlyRequestBody(streamProvider,
