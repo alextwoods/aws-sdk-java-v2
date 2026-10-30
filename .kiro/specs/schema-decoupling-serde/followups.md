@@ -291,6 +291,60 @@ The default is HL-D: shape-local schemas with lazily resolved enum classes and l
 - **Evidence:** `docs/design/schema-serde/porting-deviations.md`, "Fleet rollout: protocol module dependencies"; `.agents/tasks/protocol-enum/review.md` (finding 2).
 - **Next step:** For the fleet, add the dependencies when a multi-protocol service moves to the schema path. Then add a codegen or build check that fails when a declared protocol's module isn't a compile dependency.
 
+## Public API surface (from the public API review)
+
+Source: `.agents/tasks/public-api-surface/report.md` (uncommitted) and the round 3 design draft, `schema_design_doc/round3_design_content_agent_draft.md` "Public API added". The branch adds 167 top-level `@SdkPublicApi` types in `src/main`, mostly because requirement 1.8 maps every smithy-java `public` type to `@SdkPublicApi`. The rule adopted: a type is `@SdkPublicApi` only if a phase 3 customer path needs it; generated code and SDK modules use `@SdkProtectedApi`, as `SdkPojo` and `SdkField` already do. Protected to Public later is non-breaking; the reverse is breaking. Protected types still stay backward compatible for generated code (`SdkProtectedApi.java` L25–32).
+
+### FU-39 Re-annotate the new types to the phase 3 classification
+- **Status:** Open (classification decided; user decision)
+- **Context:** 35 types stay `@SdkPublicApi`, 107 become `@SdkProtectedApi`, 4 become `@SdkInternalApi` (`ListSerializer`, `XmlUtil`, `ErrorTypeUtils`, `InitialEventType`; each needs a move to `.internal` for `PackageContainmentTest`), and 21 don't ship (FU-40). The 35 cover three customer paths:
+  - Standalone serde (in scope for phase 3): `Schema`, `ShapeId`, `ShapeIdSyntaxException`, `ShapeType`, `MemberLookup`, `SerializableShape`, `SerializableStruct`, `ShapeBuilder`, `SmithyEnum`, `ShapeSerializer`, `ShapeDeserializer`, `MapSerializer`, `SerializationException`, `Document`, `DataStream`, `TimestampFormatTrait` (for `Format`), `Codec`, `CodecSettings`, `JsonCodec`, `JsonSettings`, `Rpcv2CborCodec`, `CborSettings`, `XmlCodec`, `XmlSettings` (XML kept public: user decision).
+  - `protocol(ClientProtocol)`: `ClientProtocol`, `ProtocolSettings` and the seven protocol classes (FU-41).
+  - Event streams: `EventStreamingProtocolException`, `EventStreamingException` (FU-45).
+- **Method-level `@SdkProtectedApi` on public types:** `Schema`'s trait methods (`getTrait` … `traits()`), `getExtension`, the `create*`/`*Builder` factories and `assertMemberTargetIs`; `Document.equals(Object, Object, int)`; `JsonSettings.timestampResolver()`/`fieldMapper()`/`provider()`, `JsonCodec.Builder.overrideSerdeProvider`, `CborSettings.provider()`, `Rpcv2CborCodec.Builder.overrideSerdeProvider`.
+- **Also:** move `API_OPERATION`, `CLIENT_PROTOCOL` and `ERROR_REGISTRY` from the public `SdkExecutionAttribute` (L177–189) to the Protected `SdkInternalExecutionAttribute`. `sdk-core` is japicmp-checked, so this must happen before the first release.
+- **Conflicts to update:** requirement 1.8 (amend the mapping instead of ~111 Porting_Map deviation entries), REQ 11.11 and 12.2 (third-party protocols), design A.10 and A.2–A.6 type listings, and the per-task annotation notes in `docs/design/schema-serde/porting-deviations.md`.
+- **Next step:** re-annotate in one change per module, then update the spec and porting notes. `DiscriminatorException` is counted Protected, but `Document.getDiscriminator()`/`expectDiscriminator()` stay Public and it extends `RuntimeException`, so decide whether it should stay Public too.
+
+### FU-40 Keep non-phase-3 modules and generated types out of the release
+- **Status:** Open (user decision: none of these ship in phase 3)
+- **Context:**
+  - `core/dynamic-client` (13 public types): a proof of concept that the design supports a future dynamic client. It is in `core/pom.xml` L63, `bom/pom.xml` L193 and `.brazil.json` L136. A future dynamic client is an SDK module and can use Protected types, so it is never a reason to make a type Public.
+  - `test-utils/client-mock-plugin` (6): test-only. In `bom/pom.xml` L198 (OD-9 had proposed publishing it).
+  - `services-custom/message-payloads` (2: `MessagePayloads`, `MessagePayloadException`), `bom/pom.xml` L323, and the `SnsNotification.message(Codec, ...)` overloads (`services-custom/sns-message-manager/.../SnsNotification.java` L96, L116 and the `ShapeId` variant). `sns-message-manager` is released and japicmp-checked, so the overloads must be removed before release, not re-annotated.
+  - The generated public `<Svc>TypeRegistry` (`INSTANCE = TypeRegistry.empty()`, `TypeRegistrySpec`): don't generate it until Smithy's service shape has a `shapes` property and a consumer exists. Also consider deferring the ServiceLoader registration of `<Svc>SchemaIndex`; nothing calls `SchemaIndex.getCombinedSchemaIndex()`.
+- **Next step:** remove the three modules from the BOM and the published reactor (keep them buildable for tests), annotate dynamic-client types Protected, drop the `SnsNotification` overloads, and stop generating `<Svc>TypeRegistry`.
+
+### FU-41 `protocol(ClientProtocol)` stays a customer API; the instance path is accepted as lossy
+- **Status:** Open (decided; user decision). Docs and Javadoc work left.
+- **Context:** Customers select a protocol with `serviceProtocol(<Svc>Protocol)` (primary) or pass an instance, for example `protocol(new AwsJson1Protocol(ProtocolSettings...))`. `ClientProtocol` is public to hold and pass, not to implement. A customer-built `ProtocolSettings` has no service schema, because the generated `protocolSettings()` is private, so the instance path loses `awsQueryCompatible` and the service `xmlNamespace`. Accepted: no fix planned. The nested `Factory` classes and `ClientProtocolFactory` become Protected (no customer path calls them). The types in `ClientProtocol`'s method signatures (`ApiOperation`, `TypeRegistry`, `MessageExchange`) can be Protected, following the `SdkPojo` precedent.
+- **Next step:** state "implemented only by the SDK" in the `ClientProtocol` Javadoc, document the lossy instance path on `protocol(...)`, and recommend `serviceProtocol(...)` in both.
+
+### FU-42 No third-party codecs or SPIs in phase 3
+- **Status:** Open (decided; user decision)
+- **Context:** `Codec`, `ShapeSerializer`, `ShapeDeserializer` and `MapSerializer` stay Public for standalone serde but are implemented only by the SDK, so the SDK can add abstract methods to them. Requirement 8.8 (`requirements.md` L232) and the `Codec` Javadoc (L38) currently invite third-party implementations. `TraitFactory`, `SchemaExtensionProvider`, `ClientProtocolFactory` (as an SPI), `JsonSerdeProvider` and `CborSerdeProvider` become Protected; none has a third-party implementation.
+- **Next step:** add the "implemented only by the SDK" note to the four interfaces, and amend requirement 8.8 and the `Codec` Javadoc.
+
+### FU-43 Public typed `ShapeBuilder` accessor on model classes
+- **Status:** Open (user decision: add it)
+- **Context:** Standalone serde gets a builder through `X.SCHEMA.shapeBuilder()`, which returns `ShapeBuilder<? extends SerializableShape>`, so the caller casts the result (`MetricAlarm copy = (MetricAlarm) json.deserializeShape(text, MetricAlarm.SCHEMA.shapeBuilder())`). The typed `newShapeBuilder()` is package-private (golden `poet/model/schemaserde/getthingrequest.java` L370).
+- **Next step:** design the public accessor (name, static or instance, how it avoids the reserved POJO method names in `DefaultSmithyNamingStrategy`), add it in codegen, and update the goldens and the standalone-serde example.
+
+### FU-44 `ContentStreamProvider.contentAsByteBufferOrNull()` stays Public
+- **Status:** Open (decided; user decision). Docs work left.
+- **Context:** Kept Public so third-party HTTP clients can send the marshalled buffer without a copy (`http-client-spi/.../ContentStreamProvider.java` L199). It is a released, japicmp-checked module, so the zero-copy contract (buffer ownership, when it returns null) is a long-term promise.
+- **Next step:** make sure its Javadoc states the contract fully before release.
+
+### FU-45 Event stream exceptions stay Public
+- **Status:** Open (decided; user decision)
+- **Context:** `AwsEventShapeDecoder` throws `EventStreamingProtocolException` and `EventStreamingException` (both `RuntimeException`, not `SdkException`) and they reach customer handlers unwrapped. This applies only once event-stream operations route to the schema path; `SchemaOperationRouting` keeps them on the legacy path today.
+- **Next step:** when event streams move to the schema path, list the difference from the legacy exceptions under the design doc's intentional behavior changes.
+
+### FU-46 japicmp for the new modules
+- **Status:** Deferred (user decision: leave out for now)
+- **Context:** None of the new modules (`schema`, the codecs, `http-binding`, the client protocols) is in japicmp's `includeModules` (`pom.xml` L626–672), whatever its annotation. `sdk-core` and `sns-message-manager` are checked.
+- **Next step:** revisit once the new modules have a released baseline.
+
 ## Still open from the spec (`design.md` §D.15)
 
 Not re-checked against the branch; listed so they aren't lost.
