@@ -76,8 +76,8 @@
         <module>v2-migration</module>
         <module>test-utils</module>
         <module>test/http-client-tests</module>
-        <!-- Schema-serde branch (Requirement 32.9): the C2J-based test/protocol-tests and test/protocol-tests-core
-             are no longer built; their sources stay on disk for the legacy disposition tool. -->
+        <module>test/protocol-tests</module>
+        <module>test/protocol-tests-core</module>
         <module>test/smithy-protocol-tests-core</module>
         <module>test/smithy-protocol-tests</module>
         <module>test/service-test-utils</module>

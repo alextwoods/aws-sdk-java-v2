@@ -385,9 +385,9 @@
                         </configuration>
                     </execution>
                     <!--
-                      The schema-serde benchmark services (task 9.16): one C2J model per Supported_Protocol, generated on
-                      the schema path ("stagedClientProtocols"). Kept apart from codegen-resources, the models of the
-                      existing serde benchmarks.
+                      The schema-serde benchmark services: one C2J model per supported protocol, generated with
+                      schema-based serialization ("schemaSerde" in each customization.config). Kept apart from
+                      codegen-resources, the models of the existing serde benchmarks.
                     -->
                     <execution>
                         <id>schema-serde-benchmark-models</id>

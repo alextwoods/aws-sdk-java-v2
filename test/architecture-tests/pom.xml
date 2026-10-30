@@ -33,12 +33,7 @@
         <port-compliance.asm.version>9.7</port-compliance.asm.version>
         <port-compliance.animal-sniffer.version>1.24</port-compliance.animal-sniffer.version>
         <port-compliance.java18-signature.version>1.0</port-compliance.java18-signature.version>
-        <!--
-          Schema-serde branch (OD-7): without -P fleet-services the non-prototype service classes are not on the
-          classpath, and ArchUnit would prune their frozen violations from the committed archunit_store. The
-          default build therefore freezes against a copy in target/; -P fleet-services uses the committed store.
-        -->
-        <archtests.freeze.storePath>${project.build.directory}/archunit_store</archtests.freeze.storePath>
+        <archtests.freeze.storePath>${project.basedir}/archunit_store</archtests.freeze.storePath>
         <!-- RacecarDecisionTableTest (task 9.1) runs the racecar decision table generator in its check mode -->
         <racecar-decisions.python>python3</racecar-decisions.python>
         <!-- LibraryIntegrationAnalysisTest (task 11.23) runs the Library_Integration_Analysis generator in its check mode -->
@@ -89,6 +84,56 @@
         </dependency>
         <dependency>
             <artifactId>dynamodb</artifactId>
+            <groupId>software.amazon.awssdk</groupId>
+            <version>${awsjavasdk.version}</version>
+        </dependency>
+        <dependency>
+            <artifactId>s3</artifactId>
+            <groupId>software.amazon.awssdk</groupId>
+            <version>${awsjavasdk.version}</version>
+        </dependency>
+        <dependency>
+            <artifactId>sts</artifactId>
+            <groupId>software.amazon.awssdk</groupId>
+            <version>${awsjavasdk.version}</version>
+        </dependency>
+        <dependency>
+            <artifactId>rds</artifactId>
+            <groupId>software.amazon.awssdk</groupId>
+            <version>${awsjavasdk.version}</version>
+        </dependency>
+        <dependency>
+            <artifactId>iam</artifactId>
+            <groupId>software.amazon.awssdk</groupId>
+            <version>${awsjavasdk.version}</version>
+        </dependency>
+        <dependency>
+            <artifactId>kinesis</artifactId>
+            <groupId>software.amazon.awssdk</groupId>
+            <version>${awsjavasdk.version}</version>
+        </dependency>
+        <dependency>
+            <artifactId>transcribestreaming</artifactId>
+            <groupId>software.amazon.awssdk</groupId>
+            <version>${awsjavasdk.version}</version>
+        </dependency>
+        <dependency>
+            <artifactId>glacier</artifactId>
+            <groupId>software.amazon.awssdk</groupId>
+            <version>${awsjavasdk.version}</version>
+        </dependency>
+        <dependency>
+            <artifactId>s3-transfer-manager</artifactId>
+            <groupId>software.amazon.awssdk</groupId>
+            <version>${awsjavasdk.version}</version>
+        </dependency>
+        <dependency>
+            <artifactId>sso</artifactId>
+            <groupId>software.amazon.awssdk</groupId>
+            <version>${awsjavasdk.version}</version>
+        </dependency>
+        <dependency>
+            <artifactId>cloudfront</artifactId>
             <groupId>software.amazon.awssdk</groupId>
             <version>${awsjavasdk.version}</version>
         </dependency>
@@ -380,28 +425,6 @@
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-resources-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <!-- Working copy of the frozen violations for the default (prototype-only) build -->
-                        <id>copy-archunit-store</id>
-                        <phase>process-test-resources</phase>
-                        <goals>
-                            <goal>copy-resources</goal>
-                        </goals>
-                        <configuration>
-                            <outputDirectory>${project.build.directory}/archunit_store</outputDirectory>
-                            <resources>
-                                <resource>
-                                    <directory>${project.basedir}/archunit_store</directory>
-                                </resource>
-                            </resources>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <systemPropertyVariables>
@@ -418,20 +441,6 @@
                 </configuration>
             </plugin>
             <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <configuration>
-                    <!--
-                      Schema-serde branch (OD-7): these tests reference classes of non-prototype services
-                      (S3), which the default reactor no longer builds. They compile and run with -P fleet-services.
-                    -->
-                    <testExcludes>
-                        <testExclude>**/archtests/CodingConventionWithSuppressionTest.java</testExclude>
-                        <testExclude>**/archtests/NamingConventionWithSuppressionTest.java</testExclude>
-                    </testExcludes>
-                </configuration>
-            </plugin>
-            <plugin>
                 <groupId>com.github.spotbugs</groupId>
                 <artifactId>spotbugs-maven-plugin</artifactId>
                 <configuration>
@@ -441,79 +450,4 @@
             </plugin>
         </plugins>
     </build>
-    <profiles>
-        <!--
-          Schema-serde branch (OD-7): non-prototype services are only built with -P fleet-services
-          (see services/pom.xml). Their dependencies, and the tests that reference their classes, live here.
-        -->
-        <profile>
-            <id>fleet-services</id>
-            <properties>
-                <archtests.freeze.storePath>${project.basedir}/archunit_store</archtests.freeze.storePath>
-            </properties>
-            <dependencies>
-                <dependency>
-                    <artifactId>s3</artifactId>
-                    <groupId>software.amazon.awssdk</groupId>
-                    <version>${awsjavasdk.version}</version>
-                </dependency>
-                <dependency>
-                    <artifactId>sts</artifactId>
-                    <groupId>software.amazon.awssdk</groupId>
-                    <version>${awsjavasdk.version}</version>
-                </dependency>
-                <dependency>
-                    <artifactId>rds</artifactId>
-                    <groupId>software.amazon.awssdk</groupId>
-                    <version>${awsjavasdk.version}</version>
-                </dependency>
-                <dependency>
-                    <artifactId>iam</artifactId>
-                    <groupId>software.amazon.awssdk</groupId>
-                    <version>${awsjavasdk.version}</version>
-                </dependency>
-                <dependency>
-                    <artifactId>kinesis</artifactId>
-                    <groupId>software.amazon.awssdk</groupId>
-                    <version>${awsjavasdk.version}</version>
-                </dependency>
-                <dependency>
-                    <artifactId>transcribestreaming</artifactId>
-                    <groupId>software.amazon.awssdk</groupId>
-                    <version>${awsjavasdk.version}</version>
-                </dependency>
-                <dependency>
-                    <artifactId>glacier</artifactId>
-                    <groupId>software.amazon.awssdk</groupId>
-                    <version>${awsjavasdk.version}</version>
-                </dependency>
-                <dependency>
-                    <artifactId>s3-transfer-manager</artifactId>
-                    <groupId>software.amazon.awssdk</groupId>
-                    <version>${awsjavasdk.version}</version>
-                </dependency>
-                <dependency>
-                    <artifactId>sso</artifactId>
-                    <groupId>software.amazon.awssdk</groupId>
-                    <version>${awsjavasdk.version}</version>
-                </dependency>
-                <dependency>
-                    <artifactId>cloudfront</artifactId>
-                    <groupId>software.amazon.awssdk</groupId>
-                    <version>${awsjavasdk.version}</version>
-                </dependency>
-            </dependencies>
-            <build>
-                <plugins>
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-compiler-plugin</artifactId>
-                        <configuration>
-                            <testExcludes combine.self="override"/>
-                        </configuration>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-    </profiles>
 </project>

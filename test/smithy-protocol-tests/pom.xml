@@ -81,9 +81,8 @@
             <version>${awsjavasdk.version}</version>
         </dependency>
         <!--
-          The default client protocol of the awsJson1_0 and awsJson1_1 projections, which customization.config opts into
-          with stagedClientProtocols (task 7.11). Their operations with schema serde members run on the new pipeline path;
-          the others still use the aws-json-protocol marshallers.
+          The default client protocol of the awsJson1_0 and awsJson1_1 projections. Their operations with schema serde
+          members serialize with it; the others still use the aws-json-protocol marshallers.
         -->
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
@@ -91,9 +90,8 @@
             <version>${awsjavasdk.version}</version>
         </dependency>
         <!--
-          The default client protocol of the restJson1 projections, also opted into with stagedClientProtocols (task 7.13).
-          Their operations with schema serde members run on the new pipeline path; the others still use the
-          aws-json-protocol marshallers.
+          The default client protocol of the restJson1 projections. Their operations with schema serde members serialize
+          with it; the others still use the aws-json-protocol marshallers.
         -->
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
@@ -101,9 +99,8 @@
             <version>${awsjavasdk.version}</version>
         </dependency>
         <!--
-          The default client protocol of the restXml projections, also opted into with stagedClientProtocols (task 7.14).
-          Every restXml operation has schema serde members and runs on the new pipeline path, so the legacy
-          aws-xml-protocol marshallers are no longer a dependency.
+          The default client protocol of the restXml projections. Every restXml operation has schema serde members and
+          serializes with it, so the legacy aws-xml-protocol marshallers are no longer a dependency.
         -->
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
@@ -111,9 +108,9 @@
             <version>${awsjavasdk.version}</version>
         </dependency>
         <!--
-          The default client protocols of the awsQuery and ec2Query projections, also opted into with
-          stagedClientProtocols (task 7.15). Every awsQuery and ec2Query operation has schema serde members and runs on
-          the new pipeline path, so the legacy aws-query-protocol marshallers are no longer a dependency.
+          The default client protocols of the awsQuery and ec2Query projections. Every awsQuery and ec2Query operation
+          has schema serde members and serializes with them, so the legacy aws-query-protocol marshallers are no longer a
+          dependency.
         -->
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
