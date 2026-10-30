@@ -152,6 +152,24 @@ public class ModelOpsBenchmark {
         return legacySerde.get();
     }
 
+    /**
+     * Loads the model of a test case as {@link #setup()} does: an {@code awsJson1_0_GetItemOutput*} response from the
+     * unmarshall test data, else an {@code awsJson1_0_*} or {@code awsQuery_*} request from the marshall test data.
+     * Every call returns a new instance.
+     */
+    static SdkPojo loadModel(String testCaseId) throws Exception {
+        if (testCaseId.startsWith("awsJson1_0_GetItemOutput")) {
+            BenchmarkTestCaseLoader.UnmarshallTestCase testCase = unmarshallCase(testCaseId);
+            byte[] body = testCase.getResponseBody().getBytes(StandardCharsets.UTF_8);
+            Method builder = Class.forName(JSON_PACKAGE + testCase.getOperationName() + "Response").getMethod("builder");
+            return jsonUnmarshall(body, ((SdkResponse.Builder) builder.invoke(null)).build());
+        }
+        if (testCaseId.startsWith("awsJson1_0_")) {
+            return marshallInput(JSON_MODEL, JSON_INPUT, testCaseId).request;
+        }
+        return marshallInput(QUERY_MODEL, QUERY_INPUT, testCaseId).request;
+    }
+
     private static MarshallInput marshallInput(String modelPath, String dataPath, String testCaseId) {
         BenchmarkTestCaseLoader.MarshallTestCase testCase = BenchmarkTestCaseLoader.loadMarshallTestCases(dataPath)
                 .stream()
