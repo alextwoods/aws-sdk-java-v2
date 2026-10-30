@@ -155,6 +155,12 @@
             <artifactId>rest-json-client-protocol</artifactId>
             <version>${awsjavasdk.version}</version>
         </dependency>
+        <!-- ClientProtocolHandlers: the marshaller and response handlers of the generated clients. -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>http-client-protocol</artifactId>
+            <version>${awsjavasdk.version}</version>
+        </dependency>
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>http-auth-aws</artifactId>

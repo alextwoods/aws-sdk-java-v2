@@ -149,6 +149,12 @@
             <artifactId>aws-query-client-protocol</artifactId>
             <version>${awsjavasdk.version}</version>
         </dependency>
+        <!-- ClientProtocolHandlers: the marshaller and response handlers of the generated clients. -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>http-client-protocol</artifactId>
+            <version>${awsjavasdk.version}</version>
+        </dependency>
         <dependency>
             <artifactId>sqs</artifactId>
             <groupId>software.amazon.awssdk</groupId>

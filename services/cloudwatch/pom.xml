@@ -179,6 +179,12 @@
             <artifactId>rpcv2-cbor-client-protocol</artifactId>
             <version>${awsjavasdk.version}</version>
         </dependency>
+        <!-- ClientProtocolHandlers: the marshaller and response handlers of the generated clients. -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>http-client-protocol</artifactId>
+            <version>${awsjavasdk.version}</version>
+        </dependency>
         <!-- The other two protocols CloudWatch declares (aws.protocols#awsJson1_0 and aws.protocols#awsQuery). The
              generated CloudWatchProtocol enum references their factories (AWS_JSON_1_0 and AWS_QUERY), so a user selects
              either with serviceProtocol(...) without regeneration (tasks 9.5 and 15.2, Requirements 12.2, 12.6–12.8,
