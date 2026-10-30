@@ -283,6 +283,14 @@ The default is HL-D: shape-local schemas with lazily resolved enum classes and l
 - **Context:** The cold-start arms were measured on JDK 21 and 25 only. Lambda linkage is slower on JDK 8 and 11, which should favor HL-D further (fewer lambda proxies on the first request), but it is not measured.
 - **Evidence:** `.agents/tasks/ec2-cold-start/report.md` section 11 (A12).
 - **Next step:** run the EC2 `first_response` comparison of P-A, HL-D and BASE on JDK 8 and 11 on the metal host.
+## Fleet rollout
+
+### FU-38 Multi-protocol services need every declared protocol module as a dependency
+- **Status:** Open (rollout list, phase 6)
+- **Context:** Each constant of the generated `<Svc>Protocol` enum is built with its protocol factory's `INSTANCE`, so loading the enum loads every declared protocol's factory class. Codegen doesn't emit service pom dependencies. A service that declares several Supported_Protocols needs a `compile` dependency on each one's client-protocol module (`aws-json-client-protocol`, `aws-query-client-protocol`, `rpcv2-cbor-client-protocol`, and so on). Without it, `serviceProtocol(...)` throws `NoClassDefFoundError` when a user's class path lacks one. CloudWatch already has them; the other six prototype services declare one protocol each.
+- **Evidence:** `docs/design/schema-serde/porting-deviations.md`, "Fleet rollout: protocol module dependencies"; `.agents/tasks/protocol-enum/review.md` (finding 2).
+- **Next step:** For the fleet, add the dependencies when a multi-protocol service moves to the schema path. Then add a codegen or build check that fails when a declared protocol's module isn't a compile dependency.
+
 ## Still open from the spec (`design.md` §D.15)
 
 Not re-checked against the branch; listed so they aren't lost.
