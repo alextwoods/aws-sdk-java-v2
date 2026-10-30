@@ -32,7 +32,7 @@ import software.amazon.awssdk.schema.serde.TypeRegistry;
  */
 final class StubClientProtocol implements ClientProtocol<Object, Object> {
     /**
-     * A message exchange that no SDK transport uses.
+     * A message exchange that no SDK HTTP client sends.
      */
     static final MessageExchange<Object, Object> OTHER_EXCHANGE = new MessageExchange<Object, Object>() {
         @Override

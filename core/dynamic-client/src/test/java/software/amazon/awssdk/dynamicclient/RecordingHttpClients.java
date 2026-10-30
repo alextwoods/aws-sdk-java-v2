@@ -38,7 +38,6 @@ import software.amazon.awssdk.http.ExecutableHttpRequest;
 import software.amazon.awssdk.http.HttpExecuteRequest;
 import software.amazon.awssdk.http.HttpExecuteResponse;
 import software.amazon.awssdk.http.SdkHttpClient;
-import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.http.SdkHttpRequest;
 import software.amazon.awssdk.http.SdkHttpResponse;
 import software.amazon.awssdk.http.async.AsyncExecuteRequest;
@@ -112,17 +111,6 @@ final class RecordingHttpClients {
             }
             response.putHeader("Content-Length", String.valueOf(body.length));
             return new Stub(response.build(), body.clone());
-        }
-
-        /**
-         * The stub as a full response with its body, for transports that answer without an HTTP client.
-         */
-        SdkHttpFullResponse fullResponse() {
-            return SdkHttpFullResponse.builder()
-                                      .statusCode(response.statusCode())
-                                      .headers(response.headers())
-                                      .content(AbortableInputStream.create(new ByteArrayInputStream(body)))
-                                      .build();
         }
     }
 

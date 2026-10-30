@@ -61,7 +61,7 @@ final class CallTestClients {
 
     /**
      * The client options behind the configuration builder a plugin receives, for plugins that set options the
-     * configuration builder does not expose, such as the transport.
+     * configuration builder does not expose, such as the HTTP clients.
      */
     static SdkClientConfiguration.Builder clientOptions(SdkServiceClientConfiguration.Builder config) {
         try {

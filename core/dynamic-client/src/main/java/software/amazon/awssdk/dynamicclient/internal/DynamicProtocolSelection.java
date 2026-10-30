@@ -118,18 +118,19 @@ public final class DynamicProtocolSelection {
 
     /**
      * Creates the protocol of a client: the first candidate, in priority order, whose message exchange is the
-     * transport's. When no candidate exchanges the transport's messages, the first candidate is returned, so that the
-     * build fails on the protocol and transport mismatch and names both (Requirement 27.8).
+     * client's, which is {@code HttpMessageExchange.INSTANCE} for a client that sends its requests with an SDK HTTP
+     * client. When no candidate exchanges those messages, the first candidate is returned, so that the build fails on
+     * the mismatch and names the protocol.
      *
      * @param settings the protocol settings of the service
-     * @param transportExchange the message exchange of the client's transport
+     * @param exchange the message exchange of the client
      * @return the protocol, or null when the service carries none of the SDK's protocol traits
      */
-    public ClientProtocol<?, ?> select(ProtocolSettings settings, MessageExchange<?, ?> transportExchange) {
+    public ClientProtocol<?, ?> select(ProtocolSettings settings, MessageExchange<?, ?> exchange) {
         ClientProtocol<?, ?> first = null;
         for (ClientProtocolFactory<?> factory : candidates) {
             ClientProtocol<?, ?> protocol = ClientProtocolSupport.createProtocol(factory, settings);
-            if (transportExchange.equals(protocol.messageExchange())) {
+            if (exchange.equals(protocol.messageExchange())) {
                 return protocol;
             }
             if (first == null) {

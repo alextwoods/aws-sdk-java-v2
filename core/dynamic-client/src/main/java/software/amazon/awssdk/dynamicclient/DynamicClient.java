@@ -48,7 +48,6 @@ import software.amazon.awssdk.awscore.internal.AwsProtocolMetadata;
 import software.amazon.awssdk.awscore.internal.AwsServiceProtocol;
 import software.amazon.awssdk.awscore.retry.AwsRetryStrategy;
 import software.amazon.awssdk.core.ApiName;
-import software.amazon.awssdk.core.ClientType;
 import software.amazon.awssdk.core.RequestOverrideConfiguration;
 import software.amazon.awssdk.core.SdkPlugin;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
@@ -65,11 +64,8 @@ import software.amazon.awssdk.core.client.config.SdkClientOption;
 import software.amazon.awssdk.core.client.handler.AsyncClientHandler;
 import software.amazon.awssdk.core.client.handler.ClientExecutionParams;
 import software.amazon.awssdk.core.client.handler.SyncClientHandler;
-import software.amazon.awssdk.core.client.protocol.AsyncClientTransport;
 import software.amazon.awssdk.core.client.protocol.ClientProtocol;
-import software.amazon.awssdk.core.client.protocol.ClientTransport;
 import software.amazon.awssdk.core.client.protocol.HttpMessageExchange;
-import software.amazon.awssdk.core.client.protocol.MessageExchange;
 import software.amazon.awssdk.core.client.protocol.ProtocolSettings;
 import software.amazon.awssdk.core.metrics.CoreMetric;
 import software.amazon.awssdk.core.pagination.async.AsyncPageFetcher;
@@ -100,6 +96,7 @@ import software.amazon.awssdk.http.auth.spi.scheme.AuthSchemeProvider;
 import software.amazon.awssdk.metrics.MetricCollector;
 import software.amazon.awssdk.metrics.MetricPublisher;
 import software.amazon.awssdk.metrics.NoOpMetricCollector;
+import software.amazon.awssdk.protocols.client.http.ClientProtocolHandlers;
 import software.amazon.awssdk.regions.ServiceMetadataAdvancedOption;
 import software.amazon.awssdk.retries.api.RetryStrategy;
 import software.amazon.awssdk.schema.ApiService;
@@ -135,8 +132,9 @@ import software.amazon.smithy.model.shapes.ShapeId;
  * declares, not protocol-specific names such as {@code jsonName}. The input is coerced to the operation's input schema
  * with the rules of {@link #createStruct}, and the output is a structure document whose discriminator is the
  * operation's output ShapeId. Calls run through the same client handler and request pipeline as a generated client's,
- * with a {@link DynamicOperation} as the operation and {@link DynamicRequest} and {@link DynamicResponse} as the
- * request and response that interceptors see.
+ * which serializes the input and deserializes the response with the client's protocol, with a {@link DynamicOperation}
+ * as the operation and {@link DynamicRequest} and {@link DynamicResponse} as the request and response that
+ * interceptors see.
  *
  * <p>The features that generated clients configure per operation come from the operation's schemas and traits: the
  * host prefix of {@code smithy.api#endpoint}, {@code smithy.api#idempotencyToken} members filled with a generated
@@ -207,6 +205,13 @@ public final class DynamicClient implements AwsClient {
      */
     private final SdkClientConfiguration syncCallConfiguration;
     private final SdkClientConfiguration asyncCallConfiguration;
+
+    /**
+     * The marshallers and response handlers of the protocol of {@link #syncCallConfiguration} and
+     * {@link #asyncCallConfiguration}, created once, as the constructor of a generated client creates them.
+     */
+    private final ClientProtocolHandlers syncProtocolHandlers;
+    private final ClientProtocolHandlers asyncProtocolHandlers;
     private final SyncClientHandler syncClientHandler;
     private final AsyncClientHandler asyncClientHandler;
 
@@ -241,6 +246,8 @@ public final class DynamicClient implements AwsClient {
         String apiMetadata = apiMetadata(sdkId);
         this.syncCallConfiguration = callConfiguration(syncClientConfiguration, apiMetadata);
         this.asyncCallConfiguration = callConfiguration(asyncClientConfiguration, apiMetadata);
+        this.syncProtocolHandlers = protocolHandlers(syncCallConfiguration);
+        this.asyncProtocolHandlers = protocolHandlers(asyncCallConfiguration);
         Map<String, OperationShape> shapes = new HashMap<>();
         for (OperationShape operation : TopDownIndex.of(model).getContainedOperations(serviceShape)) {
             shapes.put(operation.getId().getName(serviceShape), operation);
@@ -732,10 +739,7 @@ public final class DynamicClient implements AwsClient {
             resolveMetricPublishers(clientConfiguration, request.overrideConfiguration().orElse(null));
         MetricCollector apiCallMetricCollector = apiCallMetricCollector(metricPublishers, operation);
         try {
-            ClientExecutionParams<DynamicRequest, DynamicResponse> params =
-                executionParams(operation, request, clientConfiguration, apiCallMetricCollector);
-            DynamicStreaming.requestBody(operation, request.document()).ifPresent(params::withRequestBody);
-            return handler.apply(params);
+            return handler.apply(syncExecutionParams(operation, request, clientConfiguration, apiCallMetricCollector));
         } finally {
             publish(metricPublishers, apiCallMetricCollector);
         }
@@ -797,14 +801,42 @@ public final class DynamicClient implements AwsClient {
     }
 
     /**
-     * The parameters of an asynchronous call, with the request body of a streaming blob input.
+     * The parameters of a synchronous call. A streaming blob input's request body goes on the parameters, and the
+     * operation's marshaller is wrapped in a {@code StreamingRequestMarshaller} that binds it, as a generated client's
+     * streaming operation method does.
      */
-    private static ClientExecutionParams<DynamicRequest, DynamicResponse> asyncExecutionParams(
+    private ClientExecutionParams<DynamicRequest, DynamicResponse> syncExecutionParams(
         DynamicOperation operation, DynamicRequest request, SdkClientConfiguration clientConfiguration,
         MetricCollector apiCallMetricCollector) {
+        ClientProtocolHandlers protocolHandlers =
+            callProtocolHandlers(clientConfiguration, syncCallConfiguration, syncProtocolHandlers);
         ClientExecutionParams<DynamicRequest, DynamicResponse> params =
-            executionParams(operation, request, clientConfiguration, apiCallMetricCollector);
-        DynamicStreaming.asyncRequestBody(operation, request.document()).ifPresent(params::withAsyncRequestBody);
+            executionParams(protocolHandlers, operation, request, clientConfiguration, apiCallMetricCollector);
+        DynamicStreaming.requestBody(operation, request.document()).ifPresent(body -> {
+            params.withRequestBody(body)
+                  .withMarshaller(operation.metadata().streamingMarshaller(protocolHandlers.marshaller(operation),
+                                                                           body));
+        });
+        return params;
+    }
+
+    /**
+     * The parameters of an asynchronous call. A streaming blob input's request body goes on the parameters, and the
+     * operation's marshaller is wrapped in an {@code AsyncStreamingRequestMarshaller} that sets its headers, as a
+     * generated asynchronous client's streaming operation method does.
+     */
+    private ClientExecutionParams<DynamicRequest, DynamicResponse> asyncExecutionParams(
+        DynamicOperation operation, DynamicRequest request, SdkClientConfiguration clientConfiguration,
+        MetricCollector apiCallMetricCollector) {
+        ClientProtocolHandlers protocolHandlers =
+            callProtocolHandlers(clientConfiguration, asyncCallConfiguration, asyncProtocolHandlers);
+        ClientExecutionParams<DynamicRequest, DynamicResponse> params =
+            executionParams(protocolHandlers, operation, request, clientConfiguration, apiCallMetricCollector);
+        DynamicStreaming.asyncRequestBody(operation, request.document()).ifPresent(body -> {
+            params.withAsyncRequestBody(body)
+                  .withMarshaller(operation.metadata().asyncStreamingMarshaller(protocolHandlers.marshaller(operation),
+                                                                                body));
+        });
         return params;
     }
 
@@ -821,35 +853,51 @@ public final class DynamicClient implements AwsClient {
     }
 
     /**
-     * The parameters of a call on the schema-based pipeline, with the settings a generated client's operation method
-     * passes (codegen's {@code SchemaOperationsProtocolSpec}). {@code withOperation} routes the call to the pipeline
-     * that generated clients use, with the operation as {@code SdkExecutionAttribute.API_OPERATION}. The protocol
-     * metadata is that of the configuration's protocol, and the host prefix, credential type, checksum and compression
-     * attributes come from the operation's schemas.
+     * The marshallers and response handlers of a configuration's protocol.
+     */
+    private static ClientProtocolHandlers protocolHandlers(SdkClientConfiguration configuration) {
+        return ClientProtocolHandlers.create(configuration.option(SdkClientOption.CLIENT_PROTOCOL), configuration);
+    }
+
+    /**
+     * The protocol handlers of a call: the client's, unless the plugins of the call's override configuration changed
+     * the configuration, in which case they are created from the call's configuration, so that a plugin that sets the
+     * protocol or the endpoint changes them for that call only.
+     */
+    private static ClientProtocolHandlers callProtocolHandlers(SdkClientConfiguration callConfiguration,
+                                                               SdkClientConfiguration clientConfiguration,
+                                                               ClientProtocolHandlers clientProtocolHandlers) {
+        return callConfiguration == clientConfiguration ? clientProtocolHandlers : protocolHandlers(callConfiguration);
+    }
+
+    /**
+     * The parameters of a call, with the settings a generated client's operation method passes (codegen's
+     * {@code SchemaOperationsProtocolSpec}). The protocol handlers give the operation name, the marshaller, the
+     * response handlers and the operation, protocol and error registry execution attributes; the protocol metadata is
+     * that of the handlers' protocol, and the host prefix, credential type, checksum and compression attributes come
+     * from the operation's schemas.
      */
     private static ClientExecutionParams<DynamicRequest, DynamicResponse> executionParams(
-        DynamicOperation operation, DynamicRequest request, SdkClientConfiguration clientConfiguration,
-        MetricCollector apiCallMetricCollector) {
+        ClientProtocolHandlers protocolHandlers, DynamicOperation operation, DynamicRequest request,
+        SdkClientConfiguration clientConfiguration, MetricCollector apiCallMetricCollector) {
         ClientExecutionParams<DynamicRequest, DynamicResponse> params =
-            new ClientExecutionParams<DynamicRequest, DynamicResponse>()
-                .withOperation(operation)
-                .withProtocolMetadata(protocolMetadata(clientConfiguration))
-                .withRequestConfiguration(clientConfiguration)
-                .withInput(request)
-                .withMetricCollector(apiCallMetricCollector)
-                .withAuthSchemeOptionsResolver(DynamicCallResolvers.authSchemeOptionsResolver())
-                .withEndpointResolver(DynamicCallResolvers.endpointResolver());
+            protocolHandlers.executionParams(operation)
+                            .withProtocolMetadata(protocolMetadata(protocolHandlers.protocol()))
+                            .withRequestConfiguration(clientConfiguration)
+                            .withInput(request)
+                            .withMetricCollector(apiCallMetricCollector)
+                            .withAuthSchemeOptionsResolver(DynamicCallResolvers.authSchemeOptionsResolver())
+                            .withEndpointResolver(DynamicCallResolvers.endpointResolver());
         operation.metadata().apply(params, request);
         return params;
     }
 
     /**
-     * The protocol metadata a generated client of the configuration's protocol passes ({@code AwsServiceProtocol} of
-     * the protocol), or null for a protocol the SDK does not define, such as a third-party protocol.
+     * The protocol metadata a generated client of a protocol passes ({@code AwsServiceProtocol} of the protocol), or
+     * null for a protocol the SDK does not define, such as a third-party protocol.
      */
-    private static AwsProtocolMetadata protocolMetadata(SdkClientConfiguration clientConfiguration) {
-        ClientProtocol<?, ?> protocol = clientConfiguration.option(SdkClientOption.CLIENT_PROTOCOL);
-        return protocol == null ? null : PROTOCOL_METADATA.get(protocol.id().toString());
+    private static AwsProtocolMetadata protocolMetadata(ClientProtocol<?, ?> protocol) {
+        return PROTOCOL_METADATA.get(protocol.id().toString());
     }
 
     private static AwsProtocolMetadata protocolMetadata(AwsServiceProtocol protocol) {
@@ -1036,8 +1084,8 @@ public final class DynamicClient implements AwsClient {
          *
          * <p>When no protocol is set, the client uses the first protocol of the SDK's priority list
          * ({@code rpcv2Cbor}, {@code awsJson1_0}, {@code awsJson1_1}, {@code restJson1}, {@code restXml},
-         * {@code awsQuery}, {@code ec2Query}) whose trait the service carries and whose messages the client's transport
-         * exchanges.
+         * {@code awsQuery}, {@code ec2Query}) whose trait the service carries. The protocol must exchange SDK HTTP
+         * requests and responses ({@code HttpMessageExchange}), as every SDK protocol does.
          *
          * @param protocol the protocol, or null to select one from the model
          * @return this builder
@@ -1081,8 +1129,9 @@ public final class DynamicClient implements AwsClient {
          * @throws IllegalArgumentException if the service ID does not name a service shape in the model; the message
          *     names the ID and lists the services of the model
          * @throws IllegalStateException if no protocol is configured and the service has none of the SDK's protocol
-         *     traits (the message lists the service's protocol traits, or says none were found), or if the protocol and
-         *     the client's transport exchange different message types (the message names both)
+         *     traits (the message lists the service's protocol traits, or says none were found), or if the
+         *     protocol does not exchange SDK HTTP requests and responses (the message names the protocol and its
+         *     message exchange)
          */
         @Override
         DynamicClient build();
@@ -1207,7 +1256,7 @@ public final class DynamicClient implements AwsClient {
          * {@code AWS_ENDPOINT_URL_<SDK ID>} environment variable, the {@code aws.endpointUrl<Service>} system property
          * and the service's section of the profile file. Then adds, unless configured, the auth scheme resolver of the
          * model and the protocol selected from the service's protocol traits. Both are lazy: a plugin that changes the
-         * auth schemes or the transport changes what they resolve to.
+         * auth schemes changes what the auth scheme resolver resolves to, and a plugin that sets either replaces it.
          */
         @Override
         protected SdkClientConfiguration finalizeServiceConfiguration(SdkClientConfiguration config) {
@@ -1240,7 +1289,7 @@ public final class DynamicClient implements AwsClient {
             DynamicProtocolSelection protocolSelection = resolvedState.protocolSelection;
             ProtocolSettings protocolSettings = resolvedState.protocolSettings;
             builder.lazyOptionIfAbsent(SdkClientOption.CLIENT_PROTOCOL,
-                                       c -> protocolSelection.select(protocolSettings, transportExchange(c)));
+                                       c -> protocolSelection.select(protocolSettings, HttpMessageExchange.INSTANCE));
             // As the generated builder of a service with flexible checksums: the profile file and system setting, else
             // WHEN_SUPPORTED, only for services that have them, so other services' calls record no checksum metrics.
             if (resolvedState.requestChecksums) {
@@ -1283,8 +1332,8 @@ public final class DynamicClient implements AwsClient {
         }
 
         /**
-         * Fails the build when no protocol is configured and the service has none of the SDK's protocol traits
-         * (Requirement 27.2), or when the protocol and the transport exchange different messages (Requirement 27.8).
+         * Fails the build when no protocol is configured and the service has none of the SDK's protocol traits, or
+         * when the protocol does not exchange the SDK HTTP messages that the client's HTTP clients send.
          */
         private static void validateProtocol(SdkClientConfiguration config, BuildState buildState) {
             if (config.option(SdkClientOption.CLIENT_PROTOCOL) == null) {
@@ -1338,19 +1387,6 @@ public final class DynamicClient implements AwsClient {
                                                .profileName(config.get(SdkClientOption.PROFILE_NAME))
                                                .build()
                                                .resolveAuthSchemePreference();
-        }
-
-        /**
-         * The message exchange of the client's transport, as {@link ClientProtocolSupport#validateMessageExchange}
-         * reads it: the configured transport of the client type, or the SDK HTTP client transport.
-         */
-        private static MessageExchange<?, ?> transportExchange(AttributeMap.LazyValueSource config) {
-            if (config.get(SdkClientOption.CLIENT_TYPE) == ClientType.ASYNC) {
-                AsyncClientTransport<?, ?> transport = config.get(SdkClientOption.ASYNC_CLIENT_TRANSPORT);
-                return transport == null ? HttpMessageExchange.INSTANCE : transport.messageExchange();
-            }
-            ClientTransport<?, ?> transport = config.get(SdkClientOption.CLIENT_TRANSPORT);
-            return transport == null ? HttpMessageExchange.INSTANCE : transport.messageExchange();
         }
 
     }

@@ -28,22 +28,30 @@ import software.amazon.awssdk.annotations.ThreadSafe;
 import software.amazon.awssdk.checksums.DefaultChecksumAlgorithm;
 import software.amazon.awssdk.checksums.spi.ChecksumAlgorithm;
 import software.amazon.awssdk.core.CredentialType;
+import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.client.handler.ClientExecutionParams;
 import software.amazon.awssdk.core.interceptor.ExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.trait.HttpChecksum;
 import software.amazon.awssdk.core.interceptor.trait.HttpChecksumRequired;
 import software.amazon.awssdk.core.internal.interceptor.trait.RequestCompression;
+import software.amazon.awssdk.core.runtime.transform.AsyncStreamingRequestMarshaller;
+import software.amazon.awssdk.core.runtime.transform.Marshaller;
+import software.amazon.awssdk.core.runtime.transform.StreamingRequestMarshaller;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.schema.ApiOperation;
 import software.amazon.awssdk.schema.Schema;
 import software.amazon.awssdk.schema.SerializableStruct;
 import software.amazon.awssdk.schema.ShapeId;
 import software.amazon.awssdk.schema.TraitKey;
+import software.amazon.awssdk.schema.traits.AwsProtocolTrait;
 import software.amazon.awssdk.schema.traits.EndpointTrait;
 import software.amazon.awssdk.schema.traits.HttpChecksumTrait;
 import software.amazon.awssdk.schema.traits.HttpHeaderTrait;
 import software.amazon.awssdk.schema.traits.PaginatedTrait;
 import software.amazon.awssdk.schema.traits.RequestCompressionTrait;
+import software.amazon.awssdk.schema.traits.Rpcv2ProtocolTrait;
+import software.amazon.awssdk.schema.traits.Trait;
 import software.amazon.awssdk.utils.HostnameValidator;
 import software.amazon.awssdk.utils.Logger;
 import software.amazon.awssdk.utils.StringUtils;
@@ -52,14 +60,18 @@ import software.amazon.awssdk.utils.StringUtils;
  * The per-operation settings of a dynamic call that a generated client hard-codes in each operation method, derived
  * once per operation from the operation's schemas and runtime traits only (Requirement 30.4): the
  * {@code smithy.api#endpoint} host prefix, {@code smithy.api#requestCompression}, {@code aws.protocols#httpChecksum},
- * {@code smithy.api#httpChecksumRequired}, the bearer credential type and the {@code smithy.api#paginated} trait merged
- * with the service's.
+ * {@code smithy.api#httpChecksumRequired}, the bearer credential type, the settings of the streaming request
+ * marshallers and the {@code smithy.api#paginated} trait merged with the service's.
  *
  * <p>{@link #apply} puts them on a call's {@link ClientExecutionParams} as a generated client's operation method does
  * (codegen's {@code SchemaOperationsProtocolSpec}): {@code hostPrefixExpression}, {@code credentialType} and the
  * {@code HTTP_CHECKSUM_REQUIRED}, {@code HTTP_CHECKSUM} and {@code REQUEST_COMPRESSION} execution attributes, so the
  * shared pipeline's compression and checksum stages do the rest. The members that hold per-call values (host labels,
  * the request checksum algorithm and the response validation mode) are read from the call's input.
+ *
+ * <p>{@link #streamingMarshaller} and {@link #asyncStreamingMarshaller} wrap the operation's marshaller for a streaming
+ * blob input as a generated client's streaming operation method does (codegen's
+ * {@code ProtocolSpec.streamingMarshallerCode}).
  *
  * <p>Instances are immutable and safe to use from multiple threads.
  */
@@ -75,6 +87,7 @@ public final class DynamicOperationMetadata {
     private static final Logger log = Logger.loggerFor(DynamicOperationMetadata.class);
     private static final Pattern HOST_LABEL = Pattern.compile("\\{([^}]+)}");
     private static final ShapeId BEARER_AUTH = ShapeId.fromParts("smithy.api", "httpBearerAuth");
+    private static final String H2 = "h2";
 
     /**
      * The response checksum algorithms in the order codegen's {@code HttpChecksumTrait} sorts them, fastest first.
@@ -94,6 +107,9 @@ public final class DynamicOperationMetadata {
     private final boolean httpChecksumRequired;
     private final HttpChecksumTrait httpChecksumTrait;
     private final boolean inputStreaming;
+    private final boolean requiresLength;
+    private final boolean transferEncoding;
+    private final boolean useHttp2;
     private final Schema requestAlgorithmMember;
     private final String requestAlgorithmHeader;
     private final Schema requestValidationModeMember;
@@ -107,6 +123,9 @@ public final class DynamicOperationMetadata {
         this.operationName = operation.name();
         this.inputName = StringUtils.uncapitalize(input.id().getName());
         this.inputStreaming = operation.inputStreamMember() != null;
+        this.requiresLength = inputStreaming && operation.inputStreamMember().hasTrait(TraitKey.REQUIRES_LENGTH_TRAIT);
+        this.transferEncoding = schema.hasTrait(TraitKey.UNSIGNED_PAYLOAD_TRAIT);
+        this.useHttp2 = supportsHttp2(operation.service().schema());
 
         EndpointTrait endpoint = schema.getTrait(TraitKey.ENDPOINT_TRAIT);
         this.hostPrefix = endpoint == null || StringUtils.isEmpty(endpoint.getHostPrefix()) ? null
@@ -182,6 +201,48 @@ public final class DynamicOperationMetadata {
         if (requestCompression != null) {
             params.putExecutionAttribute(SdkInternalExecutionAttribute.REQUEST_COMPRESSION, requestCompression);
         }
+    }
+
+    /**
+     * Wraps the operation's marshaller in a {@link StreamingRequestMarshaller} that binds a synchronous call's
+     * request body and sets its {@code Content-Type} and {@code Content-Length} headers, with the settings of the
+     * operation's schemas: {@code requiresLength} when the streaming member has {@code smithy.api#requiresLength},
+     * {@code transferEncoding} when the operation has {@code aws.auth#unsignedPayload}, and {@code useHttp2} when a
+     * protocol trait of the service lists {@code h2} in {@code http} or {@code eventStreamHttp}.
+     *
+     * @param delegate the operation's marshaller
+     * @param requestBody the call's request body
+     * @param <T> the input type
+     * @return the streaming marshaller
+     */
+    public <T> Marshaller<T> streamingMarshaller(Marshaller<T> delegate, RequestBody requestBody) {
+        return StreamingRequestMarshaller.builder()
+                                         .delegateMarshaller(delegate)
+                                         .requestBody(requestBody)
+                                         .requiresLength(requiresLength)
+                                         .transferEncoding(transferEncoding)
+                                         .useHttp2(useHttp2)
+                                         .build();
+    }
+
+    /**
+     * Wraps the operation's marshaller in an {@link AsyncStreamingRequestMarshaller} that sets the headers of an
+     * asynchronous call's request body, with the settings of {@link #streamingMarshaller}. The request pipeline sends
+     * the body itself.
+     *
+     * @param delegate the operation's marshaller
+     * @param requestBody the call's request body
+     * @param <T> the input type
+     * @return the streaming marshaller
+     */
+    public <T> Marshaller<T> asyncStreamingMarshaller(Marshaller<T> delegate, AsyncRequestBody requestBody) {
+        return AsyncStreamingRequestMarshaller.builder()
+                                              .delegateMarshaller(delegate)
+                                              .asyncRequestBody(requestBody)
+                                              .requiresLength(requiresLength)
+                                              .transferEncoding(transferEncoding)
+                                              .useHttp2(useHttp2)
+                                              .build();
     }
 
     /**
@@ -329,6 +390,26 @@ public final class DynamicOperationMetadata {
         }
         algorithms.sort(Comparator.comparingInt(CHECKSUM_ALGORITHM_PRIORITY::indexOf));
         return Collections.unmodifiableList(algorithms);
+    }
+
+    /**
+     * Whether a protocol trait of the service lists {@code h2}, as codegen's {@code supportsH2}.
+     */
+    private static boolean supportsHttp2(Schema service) {
+        for (Trait trait : service.traits()) {
+            if (trait instanceof AwsProtocolTrait) {
+                AwsProtocolTrait protocol = (AwsProtocolTrait) trait;
+                if (protocol.getHttp().contains(H2) || protocol.getEventStreamHttp().contains(H2)) {
+                    return true;
+                }
+            } else if (trait instanceof Rpcv2ProtocolTrait) {
+                Rpcv2ProtocolTrait protocol = (Rpcv2ProtocolTrait) trait;
+                if (protocol.getHttp().contains(H2) || protocol.getEventStreamHttp().contains(H2)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static PaginatedTrait paginated(PaginatedTrait operation, PaginatedTrait service) {

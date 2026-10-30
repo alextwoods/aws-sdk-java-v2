@@ -41,12 +41,11 @@ import software.amazon.awssdk.schema.serde.document.Document;
  * streaming blob outputs.
  *
  * <p>A streaming blob input member holds a data stream document over a {@link RequestBody} for a synchronous call or an
- * {@link AsyncRequestBody} for an asynchronous call; the call passes the body to the client handler, as a generated
- * client's operation method does, and the request pipeline binds it. A streaming blob output is delivered to the
- * caller's response transformer with the output document.
+ * {@link AsyncRequestBody} for an asynchronous call; the call passes the body to the client handler and wraps the
+ * operation's marshaller in a streaming request marshaller, as a generated client's operation method does. A streaming
+ * blob output is delivered to the caller's response transformer with the output document.
  *
- * <p>Event streams are not supported yet: the schema-based request pipeline cannot send or receive event streams
- * (task 7.20 stage (c) is deferred), so a call of an operation with an event stream fails before sending, after its
+ * <p>Event streams are not supported yet: a call of an operation with an event stream fails before sending, after its
  * input event stream member is checked.
  */
 @SdkInternalApi

@@ -25,7 +25,7 @@ import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
 import software.amazon.awssdk.utils.AttributeMap;
 
 /**
- * HTTP clients that send nothing and count how often they are closed. Construction tests need no transport.
+ * HTTP clients that send nothing and count how often they are closed. Construction tests need no responses.
  */
 final class StubHttpClients {
     private StubHttpClients() {

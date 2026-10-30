@@ -84,7 +84,7 @@ class DynamicProtocolSelectionTest {
     }
 
     @Test
-    void select_whenNoCandidateMatchesTheTransport_returnsTheFirstCandidateForTheMismatchCheck() {
+    void select_whenNoCandidateMatchesTheExchange_returnsTheFirstCandidateForTheMismatchCheck() {
         Model model = serviceWith("aws.protocols#restJson1", "aws.protocols#awsJson1_0");
 
         ClientProtocol<?, ?> protocol = select(model, OTHER_EXCHANGE);

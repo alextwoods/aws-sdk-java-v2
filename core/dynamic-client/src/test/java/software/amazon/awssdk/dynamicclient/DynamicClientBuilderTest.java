@@ -170,8 +170,7 @@ class DynamicClientBuilderTest {
 
         assertThatThrownBy(builder::build)
             .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("The client protocol and the client transport exchange different message types")
-            .hasMessageContaining("OtherExchange")
+            .hasMessageContaining("StubClientProtocol(OtherExchange)")
             .hasMessageContaining("HttpMessageExchange");
         assertThat(sync.client.closed).hasValue(1);
     }

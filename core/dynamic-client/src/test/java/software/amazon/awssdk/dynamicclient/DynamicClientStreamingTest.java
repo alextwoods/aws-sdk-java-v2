@@ -54,7 +54,7 @@ import software.amazon.awssdk.utils.IoUtils;
 /**
  * Streaming members on dynamic calls through the shared pipeline (Requirement 31): streaming blob inputs from request
  * bodies, streaming blob outputs through response transformers, and the checks that fail a call before anything is
- * sent, including every event stream call (event streams are not supported by the schema-based pipeline yet).
+ * sent, including every event stream call (the dynamic client does not support event streams yet).
  */
 class DynamicClientStreamingTest {
     private static final byte[] CONTENT = "archive bytes".getBytes(StandardCharsets.UTF_8);

@@ -21,7 +21,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.net.URL;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
@@ -29,11 +28,6 @@ import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.core.SdkPlugin;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
-import software.amazon.awssdk.core.client.protocol.AsyncClientTransport;
-import software.amazon.awssdk.core.client.protocol.AsyncResponseHandoff;
-import software.amazon.awssdk.core.client.protocol.ClientTransport;
-import software.amazon.awssdk.core.client.protocol.MessageExchange;
-import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.dynamicclient.internal.ModelAuthSchemeResolver;
 import software.amazon.awssdk.dynamicclient.internal.RulesEndpointProvider;
 import software.amazon.awssdk.http.auth.spi.scheme.AuthScheme;
@@ -48,7 +42,7 @@ import software.amazon.awssdk.testutils.LogCaptor;
 import software.amazon.smithy.model.Model;
 
 /**
- * The protocol, transport, auth and endpoint resolution of {@link DynamicClient.Builder#build()} (Requirement 27).
+ * The protocol, auth and endpoint resolution of {@link DynamicClient.Builder#build()} (Requirement 27).
  */
 class DynamicClientResolutionTest {
     private static final Model AUTH_MODEL = assemble("/software/amazon/awssdk/dynamicclient/internal/auth.smithy");
@@ -97,19 +91,16 @@ class DynamicClientResolutionTest {
     }
 
     @Test
-    void build_transportOfAnotherMessageExchange_failsNamingTheProtocolAndTheTransport() {
-        SdkPlugin otherTransport = config -> {
+    void build_pluginProtocolOfAnotherMessageExchange_failsNamingTheProtocolAndTheHttpExchange() {
+        SdkPlugin otherProtocol = config -> {
             SdkClientConfiguration.Builder options = CallTestClients.clientOptions(config);
-            options.option(SdkClientOption.CLIENT_TRANSPORT, new OtherSyncTransport());
-            options.option(SdkClientOption.ASYNC_CLIENT_TRANSPORT, new OtherAsyncTransport());
+            options.option(SdkClientOption.CLIENT_PROTOCOL, StubClientProtocol.otherExchange());
         };
 
-        assertThatThrownBy(() -> builder().addPlugin(otherTransport).build())
+        assertThatThrownBy(() -> builder().addPlugin(otherProtocol).build())
             .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("The client protocol and the client transport exchange different message types")
-            .hasMessageContaining("RestJsonClientProtocol")
-            .hasMessageContaining("OtherSyncTransport")
-            .hasMessageContaining("exchanges OtherExchange");
+            .hasMessageContaining("StubClientProtocol(OtherExchange)")
+            .hasMessageContaining("HttpMessageExchange");
     }
 
     @Test
@@ -214,49 +205,6 @@ class DynamicClientResolutionTest {
                             .credentialsProvider(TestCredentials.PROVIDER)
                             .httpClient(new StubHttpClients.Sync())
                             .httpClient(new StubHttpClients.Async());
-    }
-
-    private static final class OtherSyncTransport implements ClientTransport<Object, Object> {
-        @Override
-        public MessageExchange<Object, Object> messageExchange() {
-            return StubClientProtocol.OTHER_EXCHANGE;
-        }
-
-        @Override
-        public Object send(ExecutionAttributes context, Object request) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void close() {
-        }
-
-        @Override
-        public String toString() {
-            return "OtherSyncTransport";
-        }
-    }
-
-    private static final class OtherAsyncTransport implements AsyncClientTransport<Object, Object> {
-        @Override
-        public MessageExchange<Object, Object> messageExchange() {
-            return StubClientProtocol.OTHER_EXCHANGE;
-        }
-
-        @Override
-        public CompletableFuture<Object> send(ExecutionAttributes context, Object request,
-                                              AsyncResponseHandoff<Object> streamingHandoff) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void close() {
-        }
-
-        @Override
-        public String toString() {
-            return "OtherAsyncTransport";
-        }
     }
 
     private static final class TestAuthScheme implements AuthScheme<AwsCredentialsIdentity> {

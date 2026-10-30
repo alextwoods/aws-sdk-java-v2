@@ -59,12 +59,8 @@ import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
-import software.amazon.awssdk.core.client.protocol.AsyncClientTransport;
-import software.amazon.awssdk.core.client.protocol.AsyncResponseHandoff;
 import software.amazon.awssdk.core.client.protocol.ClientProtocol;
-import software.amazon.awssdk.core.client.protocol.ClientTransport;
 import software.amazon.awssdk.core.client.protocol.HttpMessageExchange;
-import software.amazon.awssdk.core.client.protocol.MessageExchange;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.interceptor.Context;
@@ -76,8 +72,6 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.dynamicclient.schema.internal.ModelConversions;
 import software.amazon.awssdk.http.ContentStreamProvider;
-import software.amazon.awssdk.http.SdkHttpFullRequest;
-import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.http.SdkHttpRequest;
 import software.amazon.awssdk.http.auth.aws.signer.AwsV4HttpSigner;
 import software.amazon.awssdk.http.auth.signer.BearerHttpSigner;
@@ -224,15 +218,18 @@ class DynamicClientBehaviorTest {
 
     @ParameterizedTest
     @EnumSource(SprocketsProtocol.class)
-    void dc07_explicitTransportOfTheProtocolsMessageExchange_selectsTheMatchingProtocol(SprocketsProtocol protocol) {
-        RecordingTransport transport = new RecordingTransport(() -> protocol.output("GetSprocket", "id", "1"));
-        SdkPlugin explicitTransport = config -> {
+    void dc07_explicitHttpClientsOfTheProtocolsMessageExchange_selectTheMatchingProtocol(SprocketsProtocol protocol) {
+        RecordingHttpClients.Sync explicitSync = new RecordingHttpClients.Sync();
+        RecordingHttpClients.Async explicitAsync = new RecordingHttpClients.Async();
+        explicitSync.stub(protocol.output("GetSprocket", "id", "1"));
+        explicitAsync.stub(protocol.output("GetSprocket", "id", "1"));
+        SdkPlugin explicitHttpClients = config -> {
             SdkClientConfiguration.Builder options = CallTestClients.clientOptions(config);
-            options.option(SdkClientOption.CLIENT_TRANSPORT, transport.sync);
-            options.option(SdkClientOption.ASYNC_CLIENT_TRANSPORT, transport.async);
+            options.option(SdkClientOption.SYNC_HTTP_CLIENT, explicitSync);
+            options.option(SdkClientOption.ASYNC_HTTP_CLIENT, explicitAsync);
         };
         DynamicClient client = track(clientBuilder(SprocketsModels.forProtocol(protocol))
-                                         .addPlugin(explicitTransport)
+                                         .addPlugin(explicitHttpClients)
                                          .build());
 
         ClientProtocol<?, ?> selected = client.syncClientConfiguration().option(SdkClientOption.CLIENT_PROTOCOL);
@@ -240,10 +237,11 @@ class DynamicClientBehaviorTest {
         Document asyncOutput = client.callAsync("GetSprocket", map("id", "1")).join();
 
         assertThat(selected).isInstanceOf(protocol.protocolClass());
-        assertThat(selected.messageExchange()).isEqualTo(transport.sync.messageExchange());
+        assertThat(selected.messageExchange()).isEqualTo(HttpMessageExchange.INSTANCE);
         assertThat(output.getMember("id").asString()).isEqualTo("1");
         assertThat(asyncOutput.getMember("id").asString()).isEqualTo("1");
-        assertThat(transport.requests).hasSize(2);
+        assertThat(explicitSync.requests()).hasSize(1);
+        assertThat(explicitAsync.requests()).hasSize(1);
         assertThat(sync.requests()).isEmpty();
         assertThat(async.requests()).isEmpty();
     }
@@ -518,8 +516,9 @@ class DynamicClientBehaviorTest {
     }
 
     /**
-     * restJson1 and restXml send the stream as the HTTP payload: nothing opens the body before the transport. The SDK
-     * has no streaming blob binding for the RPC protocols (task 7.19), so they fail while marshalling, before sending.
+     * restJson1 and restXml send the stream as the HTTP payload: nothing opens the body before the HTTP client. The
+     * SDK has no streaming blob binding for the RPC protocols (task 7.19), so they fail while marshalling, before
+     * sending.
      */
     @ParameterizedTest
     @EnumSource(SprocketsProtocol.class)
@@ -667,7 +666,7 @@ class DynamicClientBehaviorTest {
             String rejection = "output is not supported by " + protocol.traitId();
             assertThatThrownBy(() -> client.call("DownloadSprocket", map("id", "1"), ResponseTransformer.toBytes()))
                 .isInstanceOf(SdkClientException.class)
-                .hasMessageStartingWith("Unable to unmarshall DownloadSprocket: Streaming ")
+                .hasMessageStartingWith("Unable to unmarshall response (Unable to unmarshall DownloadSprocket: Streaming ")
                 .hasMessageContaining(rejection);
             assertThat(client.callAsync("DownloadSprocket", map("id", "1"), AsyncResponseTransformer.toBytes()))
                 .failsWithin(Duration.ofSeconds(5))
@@ -892,7 +891,7 @@ class DynamicClientBehaviorTest {
 
     /**
      * Records the type of the {@code data} member interceptors see, and how often the request body had been opened
-     * when the request reached the transport.
+     * when the request reached the HTTP client.
      */
     private static final class StreamRecorder implements ExecutionInterceptor {
         private final List<ShapeType> dataTypes = new CopyOnWriteArrayList<>();
@@ -958,52 +957,6 @@ class DynamicClientBehaviorTest {
         public void subscribe(Subscriber<? super Document> subscriber) {
             subscriptions.incrementAndGet();
             throw new UnsupportedOperationException("Event streams are deferred");
-        }
-    }
-
-    /**
-     * A transport of SDK HTTP messages, set by a plugin, that records requests and answers with a stub.
-     */
-    private static final class RecordingTransport {
-        private final List<SdkHttpFullRequest> requests = new CopyOnWriteArrayList<>();
-        private final ClientTransport<SdkHttpFullRequest, SdkHttpFullResponse> sync;
-        private final AsyncClientTransport<SdkHttpFullRequest, SdkHttpFullResponse> async;
-
-        private RecordingTransport(java.util.function.Supplier<RecordingHttpClients.Stub> response) {
-            this.sync = new ClientTransport<SdkHttpFullRequest, SdkHttpFullResponse>() {
-                @Override
-                public MessageExchange<SdkHttpFullRequest, SdkHttpFullResponse> messageExchange() {
-                    return HttpMessageExchange.INSTANCE;
-                }
-
-                @Override
-                public SdkHttpFullResponse send(ExecutionAttributes context, SdkHttpFullRequest request) {
-                    requests.add(request);
-                    return response.get().fullResponse();
-                }
-
-                @Override
-                public void close() {
-                }
-            };
-            this.async = new AsyncClientTransport<SdkHttpFullRequest, SdkHttpFullResponse>() {
-                @Override
-                public MessageExchange<SdkHttpFullRequest, SdkHttpFullResponse> messageExchange() {
-                    return HttpMessageExchange.INSTANCE;
-                }
-
-                @Override
-                public CompletableFuture<SdkHttpFullResponse> send(
-                    ExecutionAttributes context, SdkHttpFullRequest request,
-                    AsyncResponseHandoff<SdkHttpFullResponse> streamingHandoff) {
-                    requests.add(request);
-                    return CompletableFuture.completedFuture(response.get().fullResponse());
-                }
-
-                @Override
-                public void close() {
-                }
-            };
         }
     }
 
