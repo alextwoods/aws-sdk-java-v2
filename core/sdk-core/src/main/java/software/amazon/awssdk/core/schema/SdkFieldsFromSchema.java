@@ -92,6 +92,11 @@ import software.amazon.awssdk.utils.StringUtils;
  * mode of the class's role (request, response or error, or other). A class whose settings differ from its package's,
  * such as a request with greedy URI labels, uses its own settings in both overrides.
  *
+ * <p>Because the settings are a runtime annotation on the model package's {@code package-info} class, an application
+ * that shrinks or obfuscates its code (for example with ProGuard or R8) must keep both, with
+ * {@code -keep class **.package-info} and {@code -keepattributes RuntimeVisibleAnnotations}. Without them,
+ * {@code sdkFields()} and {@code sdkFieldNameToField()} of the generated classes throw {@link IllegalStateException}.
+ *
  * <p>Nothing on the schema serde path calls this class: it is the bridge between schemas and the {@code SdkField}
  * world only.
  */
@@ -103,20 +108,21 @@ public final class SdkFieldsFromSchema {
     private static final ClassValue<SdkFieldsFromSchema> CLASS_SETTINGS = new ClassValue<SdkFieldsFromSchema>() {
         @Override
         protected SdkFieldsFromSchema computeValue(Class<?> type) {
-            return PACKAGE_SETTINGS.get(packageInfo(type)).forClass(type);
+            Class<?> packageInfo = packageInfo(type);
+            if (!packageInfo.isAnnotationPresent(SdkFieldsSettings.class)) {
+                throw new IllegalStateException(type.getName() + " inherits sdkFields(), but the package-info of its "
+                                                + "package " + packageName(type) + " has no @"
+                                                + SdkFieldsSettings.class.getName() + " annotation. It may have been "
+                                                + "removed, for example by a shrinker that drops runtime annotations.");
+            }
+            return PACKAGE_SETTINGS.get(packageInfo).forClass(type);
         }
     };
 
     private static final ClassValue<PackageSettings> PACKAGE_SETTINGS = new ClassValue<PackageSettings>() {
         @Override
         protected PackageSettings computeValue(Class<?> packageInfo) {
-            SdkFieldsSettings annotation = packageInfo.getAnnotation(SdkFieldsSettings.class);
-            if (annotation == null) {
-                throw new IllegalStateException(packageInfo.getName() + " has no @" + SdkFieldsSettings.class.getName()
-                                                + " annotation, so the generated classes of its package have no "
-                                                + "sdkFields() settings");
-            }
-            return new PackageSettings(annotation);
+            return new PackageSettings(packageInfo.getAnnotation(SdkFieldsSettings.class));
         }
     };
 
@@ -187,7 +193,16 @@ public final class SdkFieldsFromSchema {
         if (pojo instanceof ShapeBuilder) {
             return ((ShapeBuilder<?>) pojo).sdkSchema();
         }
-        throw new UnsupportedOperationException();
+        throw new UnsupportedOperationException(pojo.getClass().getName() + " is neither a "
+                                                + SerializableStruct.class.getName() + " nor a "
+                                                + ShapeBuilder.class.getName() + ", so it has no schema to derive "
+                                                + "sdkFields() from and must override sdkFields() and "
+                                                + "sdkFieldNameToField()");
+    }
+
+    private static String packageName(Class<?> type) {
+        String name = type.getName();
+        return name.substring(0, Math.max(0, name.lastIndexOf('.')));
     }
 
     /**
@@ -196,7 +211,7 @@ public final class SdkFieldsFromSchema {
      */
     private static Class<?> packageInfo(Class<?> type) {
         String name = type.getName();
-        String packageName = name.substring(0, Math.max(0, name.lastIndexOf('.')));
+        String packageName = packageName(type);
         try {
             return Class.forName(packageName + ".package-info", false, type.getClassLoader());
         } catch (ClassNotFoundException e) {

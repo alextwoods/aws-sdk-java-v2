@@ -16,6 +16,7 @@
 package software.amazon.awssdk.core.schema;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -29,6 +30,16 @@ import software.amazon.awssdk.core.protocol.MarshallLocation;
 import software.amazon.awssdk.core.protocol.MarshallingType;
 import software.amazon.awssdk.core.schema.SdkFieldsFromSchema.HttpBindingMode;
 import software.amazon.awssdk.core.schema.SdkFieldsFromSchema.WireNaming;
+import software.amazon.awssdk.core.schema.fieldsettings.FieldSettingsTypes.Request;
+import software.amazon.awssdk.core.schema.fieldsettings.FieldSettingsTypes.RequestBuilder;
+import software.amazon.awssdk.core.schema.fieldsettings.FieldSettingsTypes.Response;
+import software.amazon.awssdk.core.schema.fieldsettings.FieldSettingsTypes.ResponseBuilder;
+import software.amazon.awssdk.core.schema.fieldsettings.FieldSettingsTypes.ServiceError;
+import software.amazon.awssdk.core.schema.fieldsettings.FieldSettingsTypes.Struct;
+import software.amazon.awssdk.core.schema.fieldsettings.FieldSettingsTypes.StructBuilder;
+import software.amazon.awssdk.core.schema.fieldsettings.nobindings.NoBindingsTypes;
+import software.amazon.awssdk.core.schema.fieldsettings.nopackageinfo.OrphanStruct;
+import software.amazon.awssdk.core.schema.fieldsettings.unannotated.UnannotatedStruct;
 import software.amazon.awssdk.core.traits.DefaultValueTrait;
 import software.amazon.awssdk.core.traits.JsonValueTrait;
 import software.amazon.awssdk.core.traits.ListTrait;
@@ -280,6 +291,98 @@ class SdkFieldsFromSchemaTest {
         TestStruct struct = builder.build();
         assertThat(struct.values).containsExactly("A", "B");
         assertThat(fields.get(1).getValueOrDefault(struct)).isEqualTo("B");
+    }
+
+    @Test
+    void settingsFor_takesThePackageSettingsAndTheRoleOfTheClass() {
+        SdkFieldsFromSchema none = SdkFieldsFromSchema.builder().wireNames(WireNaming.JSON).requiredTraits(true).build();
+        SdkFieldsFromSchema request = none.toBuilder().httpBindings(HttpBindingMode.REQUEST).build();
+        SdkFieldsFromSchema response = none.toBuilder().httpBindings(HttpBindingMode.RESPONSE).build();
+
+        assertThat(SdkFieldsFromSchema.settingsFor(Struct.class)).isEqualTo(none);
+        assertThat(SdkFieldsFromSchema.settingsFor(StructBuilder.class)).isSameAs(SdkFieldsFromSchema.settingsFor(Struct.class));
+        assertThat(SdkFieldsFromSchema.settingsFor(Request.class)).isEqualTo(request);
+        assertThat(SdkFieldsFromSchema.settingsFor(RequestBuilder.class))
+            .isSameAs(SdkFieldsFromSchema.settingsFor(Request.class));
+        assertThat(SdkFieldsFromSchema.settingsFor(Response.class)).isEqualTo(response);
+        assertThat(SdkFieldsFromSchema.settingsFor(ResponseBuilder.class))
+            .isSameAs(SdkFieldsFromSchema.settingsFor(Response.class));
+        assertThat(SdkFieldsFromSchema.settingsFor(ServiceError.class))
+            .isSameAs(SdkFieldsFromSchema.settingsFor(Response.class));
+        assertThat(SdkFieldsFromSchema.settingsFor(ServiceError.ErrorBuilder.class))
+            .isSameAs(SdkFieldsFromSchema.settingsFor(Response.class));
+    }
+
+    @Test
+    void settingsFor_aPackageWithoutHttpBindings_givesEveryRoleThePackageSettings() {
+        SdkFieldsFromSchema none = SdkFieldsFromSchema.builder().wireNames(WireNaming.XML).build();
+        assertThat(SdkFieldsFromSchema.settingsFor(NoBindingsTypes.Request.class)).isEqualTo(none);
+        assertThat(SdkFieldsFromSchema.settingsFor(NoBindingsTypes.Response.class))
+            .isSameAs(SdkFieldsFromSchema.settingsFor(NoBindingsTypes.Request.class));
+        assertThat(SdkFieldsFromSchema.settingsFor(NoBindingsTypes.ServiceError.class))
+            .isSameAs(SdkFieldsFromSchema.settingsFor(NoBindingsTypes.Request.class));
+    }
+
+    @Test
+    void settingsFor_aPackageWithoutPackageInfo_throwsNamingTheClassAndThePackage() {
+        assertThatThrownBy(() -> SdkFieldsFromSchema.settingsFor(OrphanStruct.class))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining(OrphanStruct.class.getName())
+            .hasMessageContaining("its package software.amazon.awssdk.core.schema.fieldsettings.nopackageinfo has no "
+                                  + "package-info class");
+    }
+
+    @Test
+    void settingsFor_aPackageInfoWithoutSettings_throwsNamingTheClassAndThePackage() {
+        assertThatThrownBy(() -> SdkFieldsFromSchema.settingsFor(UnannotatedStruct.class))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining(UnannotatedStruct.class.getName())
+            .hasMessageContaining("the package-info of its package software.amazon.awssdk.core.schema.fieldsettings.unannotated "
+                                  + "has no @" + SdkFieldsSettings.class.getName());
+    }
+
+    @Test
+    void inheritedFields_deriveTheFieldsWithTheSettingsOfTheClass() {
+        List<String> payloadOnly = Arrays.asList("Plain=PAYLOAD", "Header=PAYLOAD", "Query=PAYLOAD", "Status=PAYLOAD");
+        assertThat(locations(new Struct().sdkFields())).isEqualTo(payloadOnly);
+        assertThat(locations(new StructBuilder().sdkFields())).isEqualTo(payloadOnly);
+
+        List<String> requestBindings = Arrays.asList("Plain=PAYLOAD", "Header=HEADER", "Query=QUERY_PARAM", "Status=PAYLOAD");
+        assertThat(locations(new Request().sdkFields())).isEqualTo(requestBindings);
+        assertThat(locations(new RequestBuilder().sdkFields())).isEqualTo(requestBindings);
+
+        List<String> responseBindings = Arrays.asList("Plain=PAYLOAD", "Header=HEADER", "Query=PAYLOAD", "Status=STATUS_CODE");
+        assertThat(locations(new ResponseBuilder().build().sdkFields())).isEqualTo(responseBindings);
+        assertThat(locations(new ResponseBuilder().sdkFields())).isEqualTo(responseBindings);
+        ServiceError.ErrorBuilder errorBuilder = new ServiceError.ErrorBuilder();
+        assertThat(locations(errorBuilder.build().sdkFields())).isEqualTo(responseBindings);
+        assertThat(locations(errorBuilder.sdkFields())).isEqualTo(responseBindings);
+
+        // The package's wire names and required traits apply in every role.
+        assertThat(location(new Struct().sdkFields(), "Plain").locationName()).isEqualTo("plainJson");
+        assertThat(field(new Request().sdkFields(), "Plain").containsTrait(RequiredTrait.class)).isTrue();
+        assertThat(new Request().sdkFieldNameToField()).containsOnlyKeys("plainJson", "x-header", "q", "Status");
+        assertThat(new Struct().sdkFieldNameToField()).containsOnlyKeys("plainJson", "Header", "Query", "Status");
+    }
+
+    @Test
+    void inheritedFields_ofAPojoWithoutASchema_throwUnsupportedOperationException() {
+        SdkPojo pojo = new SdkPojo() {
+        };
+        assertThatThrownBy(() -> SdkFieldsFromSchema.inheritedFields(pojo))
+            .isInstanceOf(UnsupportedOperationException.class)
+            .hasMessageContaining(pojo.getClass().getName())
+            .hasMessageContaining("must override sdkFields()");
+        assertThatThrownBy(() -> SdkFieldsFromSchema.inheritedFieldsByName(pojo))
+            .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(pojo::sdkFields).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(pojo::sdkFieldNameToField).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    private static List<String> locations(List<SdkField<?>> fields) {
+        return fields.stream()
+                     .map(f -> f.memberName() + "=" + f.getRequiredTrait(LocationTrait.class).location())
+                     .collect(Collectors.toList());
     }
 
     private static SdkField<?> field(List<SdkField<?>> fields, String memberName) {

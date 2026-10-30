@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "Builders of services on the schema-based serialization path now inherit `sdkFields()` and `sdkFieldNameToField()`, which reduces JAR size. `SdkServiceException.sdkFields()` and its builder's now return the schema-derived fields for generated modeled exceptions, and an empty list for other subclasses as before. Applications that shrink their code must keep the generated `model/package-info` classes and runtime annotations (`-keep class **.package-info`, `-keepattributes RuntimeVisibleAnnotations`)."
+}

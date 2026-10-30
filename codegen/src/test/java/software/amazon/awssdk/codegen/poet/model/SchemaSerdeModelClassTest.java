@@ -26,6 +26,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import org.hamcrest.MatcherAssert;
@@ -34,6 +36,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import software.amazon.awssdk.codegen.model.config.customization.CustomizationConfig;
 import software.amazon.awssdk.codegen.model.intermediate.IntermediateModel;
+import software.amazon.awssdk.codegen.model.intermediate.ShapeModel;
+import software.amazon.awssdk.codegen.model.intermediate.ShapeType;
 import software.amazon.awssdk.codegen.poet.ClassSpec;
 import software.amazon.awssdk.codegen.poet.schema.SchemaCodegen;
 import software.amazon.awssdk.codegen.schema.RuntimeCompiler;
@@ -44,6 +48,8 @@ import software.amazon.awssdk.core.SdkBytes;
 import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.SdkPojo;
 import software.amazon.awssdk.core.protocol.MarshallLocation;
+import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
+import software.amazon.awssdk.core.schema.SdkFieldsFromSchema.HttpBindingMode;
 import software.amazon.awssdk.core.traits.LocationTrait;
 import software.amazon.awssdk.schema.Schema;
 import software.amazon.awssdk.schema.SerializableStruct;
@@ -85,7 +91,10 @@ class SchemaSerdeModelClassTest {
         + "  Data: Blob\n"
         + "  Nested: Thing\n"
         + "}\n"
-        + "structure GetThingResponse { Thing: Thing, Things: ThingList, Choice: Choice, SecretNames: SecretList }\n"
+        + "structure GetThingResponse {\n"
+        + "  Thing: Thing, Things: ThingList, Choice: Choice, SecretNames: SecretList\n"
+        + "  @httpHeader(\"x-count\") Count: Integer\n"
+        + "}\n"
         + "structure DeleteThingRequest { Name: String }\n"
         + "structure Thing { Name: String, Secret: SecretString, Count: Long, Enabled: Boolean, Children: ThingList }\n"
         + "@sensitive string SecretString\n"
@@ -285,6 +294,63 @@ class SchemaSerdeModelClassTest {
 
             assertUnitUnionMember(loader);
         }
+    }
+
+    /**
+     * The code generator decides a class's role from its shape type, and {@code SdkFieldsFromSchema.settingsFor} from
+     * the compiled class's supertypes at run time; the two meet only here. For every generated model class and its
+     * {@code BuilderImpl}, the locations of the inherited {@code sdkFields()} are those the shape type gives: request
+     * bindings for a request, response bindings for a response or exception, and payload only for any other shape.
+     */
+    @Test
+    void sdkFieldsRole_matchesTheShapeTypeOfEveryClassAndBuilder() throws Exception {
+        try (URLClassLoader loader = RuntimeCompiler.classLoader(compileModelPackage())) {
+            Map<String, List<String>> checked = new TreeMap<>();
+            for (ShapeModel shape : model.getShapes().values()) {
+                HttpBindingMode role = roleOf(shape.getShapeType());
+                if (role == null) {
+                    continue;
+                }
+                Class<?> type = loader.loadClass(PACKAGE + "." + shape.getShapeName());
+                Schema schema = (Schema) type.getField("SCHEMA").get(null);
+                List<String> expected = locations(SdkFieldsFromSchema.builder().httpBindings(role).build().fields(schema));
+                ShapeBuilder<?> builder = schema.shapeBuilder();
+                assertThat(builder.getClass().getSimpleName()).isEqualTo("BuilderImpl");
+                assertThat(locations(((SdkPojo) builder).sdkFields())).as(shape.getShapeName() + ".BuilderImpl")
+                                                                      .isEqualTo(expected);
+                assertThat(locations(((SdkPojo) builder.build()).sdkFields())).as(shape.getShapeName())
+                                                                              .isEqualTo(expected);
+                checked.put(shape.getShapeName(), expected);
+            }
+
+            // Each role is present and visible in the locations.
+            assertThat(checked).containsOnlyKeys("GetThingRequest", "GetThingResponse", "DeleteThingRequest",
+                                                 "DeleteThingResponse", "Thing", "Choice", "Unit",
+                                                 "ThingNotFoundException");
+            assertThat(checked.get("GetThingRequest")).contains("Id=PATH", "Token=HEADER", "Version=QUERY_PARAM");
+            assertThat(checked.get("GetThingResponse")).contains("Count=HEADER");
+            assertThat(checked.get("Thing")).allMatch(location -> location.endsWith("=PAYLOAD"));
+        }
+    }
+
+    private static HttpBindingMode roleOf(ShapeType shapeType) {
+        switch (shapeType) {
+            case Request:
+                return HttpBindingMode.REQUEST;
+            case Response:
+            case Exception:
+                return HttpBindingMode.RESPONSE;
+            case Model:
+                return HttpBindingMode.NONE;
+            default:
+                return null;
+        }
+    }
+
+    private static List<String> locations(List<SdkField<?>> fields) {
+        return fields.stream()
+                     .map(f -> f.memberName() + "=" + f.getRequiredTrait(LocationTrait.class).location())
+                     .collect(Collectors.toList());
     }
 
     /**
