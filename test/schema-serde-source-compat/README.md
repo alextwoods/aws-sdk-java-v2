@@ -16,6 +16,10 @@ Account, Route 53 and SNS, and of the Legacy_Document (`software.amazon.awssdk.c
   the fixtures fail if called. DynamoDB Streams is still on the legacy route, so its test uses a stub HTTP client.
 - `BaselineCompileTest`: compiles the fixtures with `javax.tools` against the Baseline_Build JARs alone, and checks
   that code using a feature-only API (`MetricAlarm.SCHEMA`) does not compile there.
+- `ProtocolSelectionSourceCompatTest`: the branch-only protocol-selection builder API (`protocol(null)`,
+  `protocol(ClientProtocol)`, `serviceProtocol(<Svc>Protocol)` with a constant and with `null`) compiles and builds
+  clients that make a mocked call. It is outside `fixtures/` because the Baseline_Build has neither builder method,
+  so `BaselineCompileTest` could not compile it.
 
 The Maven build compiles the same fixture sources against the feature build.
 
