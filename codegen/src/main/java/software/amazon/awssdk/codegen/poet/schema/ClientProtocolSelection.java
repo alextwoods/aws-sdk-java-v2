@@ -17,10 +17,13 @@ package software.amazon.awssdk.codegen.poet.schema;
 
 import com.squareup.javapoet.ClassName;
 import com.squareup.javapoet.CodeBlock;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.codegen.model.intermediate.IntermediateModel;
 import software.amazon.awssdk.codegen.model.intermediate.Metadata;
@@ -49,13 +52,31 @@ import software.amazon.smithy.model.shapes.ShapeId;
  * A service whose default protocol has no available factory keeps the legacy builder, because its calls still run on
  * the legacy marshallers and would ignore a configured protocol. A runtime override ({@code protocol(...)}) of a client
  * that has runtime protocol selection may use any registered factory, staged or not.
+ *
+ * <p>Staging restricts only the default. A client that has runtime protocol selection also gets a {@code <Svc>Protocol}
+ * enum ({@link #protocolEnumClass()}) with one constant per {@linkplain #declaredProtocols() declared protocol}, whose
+ * factory may be any factory class, staged or not (Requirements 12.8–12.10, task 15.2).
  */
 @SdkInternalApi
 public final class ClientProtocolSelection {
     private static final Map<ShapeId, ClassName> FACTORIES;
     private static final Map<ShapeId, ClassName> STAGED_FACTORIES;
+    /**
+     * The name of each protocol's constant in a {@code <Svc>Protocol} enum.
+     */
+    private static final Map<ShapeId, String> CONSTANT_NAMES;
 
     static {
+        Map<ShapeId, String> constantNames = new HashMap<>();
+        constantNames.put(ShapeId.from("smithy.protocols#rpcv2Cbor"), "RPC_V2_CBOR");
+        constantNames.put(ShapeId.from("aws.protocols#awsJson1_0"), "AWS_JSON_1_0");
+        constantNames.put(ShapeId.from("aws.protocols#awsJson1_1"), "AWS_JSON_1_1");
+        constantNames.put(ShapeId.from("aws.protocols#restJson1"), "REST_JSON_1");
+        constantNames.put(ShapeId.from("aws.protocols#restXml"), "REST_XML");
+        constantNames.put(ShapeId.from("aws.protocols#awsQuery"), "AWS_QUERY");
+        constantNames.put(ShapeId.from("aws.protocols#ec2Query"), "EC2_QUERY");
+        CONSTANT_NAMES = Collections.unmodifiableMap(constantNames);
+
         Map<ShapeId, ClassName> factories = new HashMap<>();
         factories.put(ShapeId.from("smithy.protocols#rpcv2Cbor"),
                       ClassName.get("software.amazon.awssdk.protocols.client.rpcv2", "RpcV2CborProtocol", "Factory"));
@@ -79,13 +100,19 @@ public final class ClientProtocolSelection {
 
     private final ShapeId defaultProtocol;
     private final ClassName factoryClass;
+    private final List<DeclaredProtocol> declaredProtocols;
+    private final ClassName protocolEnumClass;
     private final ClassName serviceSchemasClass;
     private final ClassName baseExceptionClass;
     private final String serviceVersion;
 
-    private ClientProtocolSelection(ShapeId defaultProtocol, ClassName factoryClass, Metadata metadata) {
+    private ClientProtocolSelection(ShapeId defaultProtocol, ClassName factoryClass,
+                                    List<DeclaredProtocol> declaredProtocols, Metadata metadata) {
         this.defaultProtocol = defaultProtocol;
         this.factoryClass = factoryClass;
+        this.declaredProtocols = Collections.unmodifiableList(declaredProtocols);
+        this.protocolEnumClass = ClassName.get(metadata.getFullClientPackageName(),
+                                               metadata.getServiceName() + "Protocol");
         this.serviceSchemasClass = ServiceSchemasGenerator.className(metadata.getFullInternalPackageName(),
                                                                      metadata.getServiceName());
         this.baseExceptionClass = ClassName.get(metadata.getFullModelPackageName(), metadata.getBaseExceptionName());
@@ -116,7 +143,24 @@ public final class ClientProtocolSelection {
         if (factory == null) {
             return Optional.empty();
         }
-        return Optional.of(new ClientProtocolSelection(selected, factory, model.getMetadata()));
+        return Optional.of(new ClientProtocolSelection(selected, factory, declaredProtocols(smithy, service),
+                                                       model.getMetadata()));
+    }
+
+    /**
+     * The protocol definition traits the service applies that have a factory class, in
+     * {@link ProtocolUtils#CLIENT_PROTOCOL_PRIORITY} order.
+     */
+    private static List<DeclaredProtocol> declaredProtocols(Model smithy, ServiceShape service) {
+        Set<ShapeId> applied = ServiceIndex.of(smithy).getProtocols(service).keySet();
+        List<DeclaredProtocol> declared = new ArrayList<>();
+        for (ShapeId protocol : ProtocolUtils.CLIENT_PROTOCOL_PRIORITY) {
+            ClassName factory = FACTORIES.containsKey(protocol) ? FACTORIES.get(protocol) : STAGED_FACTORIES.get(protocol);
+            if (applied.contains(protocol) && factory != null) {
+                declared.add(new DeclaredProtocol(protocol, CONSTANT_NAMES.get(protocol), factory));
+            }
+        }
+        return declared;
     }
 
     /**
@@ -132,6 +176,21 @@ public final class ClientProtocolSelection {
      */
     public ClassName factoryClass() {
         return factoryClass;
+    }
+
+    /**
+     * @return the protocols the service declares that a user can select by constant, in
+     *     {@link ProtocolUtils#CLIENT_PROTOCOL_PRIORITY} order; the first is the {@linkplain #defaultProtocol() default}
+     */
+    public List<DeclaredProtocol> declaredProtocols() {
+        return declaredProtocols;
+    }
+
+    /**
+     * @return the generated enum of the declared protocols, {@code <Svc>Protocol} in the client package
+     */
+    public ClassName protocolEnumClass() {
+        return protocolEnumClass;
     }
 
     /**
@@ -153,5 +212,47 @@ public final class ClientProtocolSelection {
      */
     public String serviceVersion() {
         return serviceVersion;
+    }
+
+    /**
+     * One constant of a {@code <Svc>Protocol} enum: a protocol the service declares.
+     */
+    @SdkInternalApi
+    public static final class DeclaredProtocol {
+        private final ShapeId id;
+        private final String constantName;
+        private final ClassName factoryClass;
+
+        private DeclaredProtocol(ShapeId id, String constantName, ClassName factoryClass) {
+            this.id = id;
+            this.constantName = constantName;
+            this.factoryClass = factoryClass;
+        }
+
+        /**
+         * @return the shape ID of the protocol definition trait
+         */
+        public ShapeId id() {
+            return id;
+        }
+
+        /**
+         * @return the name of the enum constant, such as {@code AWS_JSON_1_0}
+         */
+        public String constantName() {
+            return constantName;
+        }
+
+        /**
+         * @return the protocol's factory class, whose {@code INSTANCE} the constant references
+         */
+        public ClassName factoryClass() {
+            return factoryClass;
+        }
+
+        @Override
+        public String toString() {
+            return constantName + "(" + id + ", " + factoryClass.reflectionName() + ")";
+        }
     }
 }

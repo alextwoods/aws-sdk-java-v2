@@ -46,6 +46,8 @@ import software.amazon.awssdk.utils.CollectionUtils;
 abstract class DefaultDemoBaseClientBuilder<B extends DemoBaseClientBuilder<B, C>, C> extends AwsDefaultClientBuilder<B, C> {
     private final Map<String, AuthScheme<?>> additionalAuthSchemes = new HashMap<>();
 
+    private DemoProtocol serviceProtocol;
+
     @Override
     protected final String serviceEndpointPrefix() {
         return "demoservice";
@@ -103,6 +105,12 @@ abstract class DefaultDemoBaseClientBuilder<B extends DemoBaseClientBuilder<B, C
                                 c.get(ServiceMetadataAdvancedOption.DEFAULT_S3_US_EAST_1_REGIONAL_ENDPOINT))
                         .dualstackEnabled(c.get(AwsClientOption.DUALSTACK_ENDPOINT_ENABLED))
                         .fipsEnabled(c.get(AwsClientOption.FIPS_ENDPOINT_ENABLED)).build());
+        if (serviceProtocol != null) {
+            ClientProtocolSupport
+                    .validateSingleProtocolSelection(serviceProtocol, config.option(SdkClientOption.CLIENT_PROTOCOL));
+            builder.option(SdkClientOption.CLIENT_PROTOCOL, ClientProtocolSupport.createDeclaredProtocol(
+                    serviceProtocol.factory(), DemoProtocol.protocolIds(), protocolSettings()));
+        }
         builder.lazyOptionIfAbsent(SdkClientOption.CLIENT_PROTOCOL,
                 c -> ClientProtocolSupport.createProtocol(c.get(SdkClientOption.CLIENT_PROTOCOL_FACTORY), protocolSettings()));
         return builder.build();
@@ -199,6 +207,11 @@ abstract class DefaultDemoBaseClientBuilder<B extends DemoBaseClientBuilder<B, C
 
     public B protocol(ClientProtocol<?, ?> protocol) {
         clientConfiguration.option(SdkClientOption.CLIENT_PROTOCOL, protocol);
+        return thisBuilder();
+    }
+
+    public B serviceProtocol(DemoProtocol serviceProtocol) {
+        this.serviceProtocol = serviceProtocol;
         return thisBuilder();
     }
 

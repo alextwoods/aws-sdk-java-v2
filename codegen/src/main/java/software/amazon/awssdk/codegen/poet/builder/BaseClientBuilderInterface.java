@@ -23,6 +23,7 @@ import com.squareup.javapoet.TypeName;
 import com.squareup.javapoet.TypeSpec;
 import com.squareup.javapoet.TypeVariableName;
 import com.squareup.javapoet.WildcardTypeName;
+import java.util.List;
 import java.util.function.Consumer;
 import javax.lang.model.element.Modifier;
 import software.amazon.awssdk.annotations.SdkPublicApi;
@@ -127,7 +128,10 @@ public class BaseClientBuilderInterface implements ClassSpec {
             builder.addMethod(sigv4aSigningRegionSetMethod());
         }
 
-        ClientProtocolSelection.forModel(model).ifPresent(p -> builder.addMethod(protocolMethod()));
+        ClientProtocolSelection.forModel(model).ifPresent(p -> {
+            builder.addMethod(protocolMethod(p));
+            builder.addMethod(serviceProtocolMethod(p));
+        });
 
         return builder.build();
     }
@@ -136,7 +140,7 @@ public class BaseClientBuilderInterface implements ClassSpec {
      * The runtime protocol override (Requirements 12.1, 16.3): a default method, so that existing implementations of
      * the interface still compile.
      */
-    private MethodSpec protocolMethod() {
+    private MethodSpec protocolMethod(ClientProtocolSelection selection) {
         return MethodSpec.methodBuilder("protocol")
                          .addModifiers(Modifier.PUBLIC, Modifier.DEFAULT)
                          .addParameter(PROTOCOL_TYPE_NAME, "protocol")
@@ -144,9 +148,42 @@ public class BaseClientBuilderInterface implements ClassSpec {
                                      + "with. This is optional; if none is provided, or it is set to null, the client uses the "
                                      + "service's default protocol.\n"
                                      + "<p>\n"
+                                     + "To use one of the protocols the service declares, prefer {@link #serviceProtocol($T)}, "
+                                     + "which creates the protocol with the service's own settings. Setting both fails the "
+                                     + "build with an {@link $T}.\n"
+                                     + "<p>\n"
                                      + "The protocol's message exchange must match the client transport's; otherwise building "
                                      + "the client fails with an {@link $T}.",
-                                     ClientProtocol.class, IllegalStateException.class)
+                                     ClientProtocol.class, selection.protocolEnumClass(), IllegalStateException.class,
+                                     IllegalStateException.class)
+                         .returns(TypeVariableName.get("B"))
+                         .addStatement("throw new $T()", UnsupportedOperationException.class)
+                         .build();
+    }
+
+    /**
+     * Protocol selection by constant (Requirements 12.8–12.10, 16.3, task 15.2): a default method, like
+     * {@link #protocolMethod}. It has its own name, not a {@code protocol(<Svc>Protocol)} overload, so that a literal
+     * {@code protocol(null)} still compiles (task 15.1).
+     */
+    private MethodSpec serviceProtocolMethod(ClientProtocolSelection selection) {
+        ClassName protocolEnum = selection.protocolEnumClass();
+        List<ClientProtocolSelection.DeclaredProtocol> declared = selection.declaredProtocols();
+        String defaultConstant = declared.get(0).constantName();
+        String example = (declared.size() > 1 ? declared.get(1) : declared.get(0)).constantName();
+        ClassName syncClient = ClassName.get(basePackage, model.getMetadata().getSyncInterface());
+        return MethodSpec.methodBuilder("serviceProtocol")
+                         .addModifiers(Modifier.PUBLIC, Modifier.DEFAULT)
+                         .addParameter(protocolEnum, "serviceProtocol")
+                         .addJavadoc("Select one of the protocols the service declares. The client creates the protocol with "
+                                     + "the service's own settings, as it creates the default. This is optional; if none is "
+                                     + "provided, or it is set to null, the client uses the default protocol, "
+                                     + "{@link $T#$L}.\n"
+                                     + "<p>\n"
+                                     + "Setting both this and {@link #protocol($T)} fails the build with an {@link $T}.\n"
+                                     + "<pre>{@code $T.builder().serviceProtocol($T.$L).build();}</pre>",
+                                     protocolEnum, defaultConstant, ClientProtocol.class, IllegalStateException.class,
+                                     syncClient, protocolEnum, example)
                          .returns(TypeVariableName.get("B"))
                          .addStatement("throw new $T()", UnsupportedOperationException.class)
                          .build();

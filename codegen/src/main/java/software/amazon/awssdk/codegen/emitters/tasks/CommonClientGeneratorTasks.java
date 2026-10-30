@@ -16,14 +16,16 @@
 package software.amazon.awssdk.codegen.emitters.tasks;
 
 import java.io.IOException;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
 import software.amazon.awssdk.codegen.emitters.GeneratorTask;
 import software.amazon.awssdk.codegen.emitters.GeneratorTaskParams;
 import software.amazon.awssdk.codegen.poet.builder.BaseClientBuilderClass;
 import software.amazon.awssdk.codegen.poet.builder.BaseClientBuilderInterface;
+import software.amazon.awssdk.codegen.poet.builder.ProtocolEnumClass;
 import software.amazon.awssdk.codegen.poet.model.ServiceClientConfigurationBuilderClass;
 import software.amazon.awssdk.codegen.poet.model.ServiceClientConfigurationClass;
+import software.amazon.awssdk.codegen.poet.schema.ClientProtocolSelection;
 
 /**
  * Task for classes shared by {@link AsyncClientGeneratorTasks} and {@link SyncClientGeneratorTasks}.
@@ -38,10 +40,15 @@ public class CommonClientGeneratorTasks extends BaseGeneratorTasks {
 
     @Override
     protected List<GeneratorTask> createTasks() throws Exception {
-        return Arrays.asList(createBaseBuilderTask(),
-                             createBaseBuilderInterfaceTask(),
-                             createServiceClientConfigurationTask(),
-                             createServiceClientConfigurationBuilderTask());
+        List<GeneratorTask> tasks = new ArrayList<>();
+        tasks.add(createBaseBuilderTask());
+        tasks.add(createBaseBuilderInterfaceTask());
+        tasks.add(createServiceClientConfigurationTask());
+        tasks.add(createServiceClientConfigurationBuilderTask());
+        if (ClientProtocolSelection.forModel(model).isPresent()) {
+            tasks.add(createPoetGeneratorTask(new ProtocolEnumClass(model)));
+        }
+        return tasks;
     }
 
     private GeneratorTask createBaseBuilderTask() throws IOException {

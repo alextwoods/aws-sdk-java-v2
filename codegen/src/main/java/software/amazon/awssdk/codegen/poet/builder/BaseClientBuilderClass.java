@@ -173,6 +173,10 @@ public class BaseClientBuilderClass implements ClassSpec {
                                   .initializer("new $T<>()", HashMap.class)
                                   .build());
 
+        if (protocolSelection != null) {
+            builder.addField(FieldSpec.builder(protocolSelection.protocolEnumClass(), "serviceProtocol", PRIVATE).build());
+        }
+
         builder.addMethod(serviceEndpointPrefixMethod());
         builder.addMethod(serviceNameMethod());
         builder.addMethod(mergeServiceDefaultsMethod());
@@ -241,6 +245,7 @@ public class BaseClientBuilderClass implements ClassSpec {
 
         if (protocolSelection != null) {
             builder.addMethod(protocolMethod());
+            builder.addMethod(serviceProtocolMethod());
             builder.addMethod(protocolSettingsMethod());
         }
 
@@ -580,6 +585,17 @@ public class BaseClientBuilderClass implements ClassSpec {
         }
 
         if (protocolSelection != null) {
+            // Selection by constant (task 15.2, Requirements 12.8-12.10): created here, before plugins run, with the
+            // default's settings; config holds the protocol(...) instance the user set, if any.
+            builder.beginControlFlow("if (serviceProtocol != null)")
+                   .addStatement("$T.validateSingleProtocolSelection(serviceProtocol, "
+                                 + "config.option($T.CLIENT_PROTOCOL))",
+                                 ClientProtocolSupport.class, SdkClientOption.class)
+                   .addStatement("builder.option($T.CLIENT_PROTOCOL, $T.createDeclaredProtocol("
+                                 + "serviceProtocol.factory(), $T.protocolIds(), protocolSettings()))",
+                                 SdkClientOption.class, ClientProtocolSupport.class,
+                                 protocolSelection.protocolEnumClass())
+                   .endControlFlow();
             // No override configured: create the protocol from the (default or plugin-replaced) factory.
             builder.addStatement("builder.lazyOptionIfAbsent($1T.CLIENT_PROTOCOL, c -> $2T.createProtocol("
                                  + "c.get($1T.CLIENT_PROTOCOL_FACTORY), protocolSettings()))",
@@ -598,6 +614,17 @@ public class BaseClientBuilderClass implements ClassSpec {
                          .returns(TypeVariableName.get("B"))
                          .addParameter(BaseClientBuilderInterface.PROTOCOL_TYPE_NAME, "protocol")
                          .addStatement("clientConfiguration.option($T.CLIENT_PROTOCOL, protocol)", SdkClientOption.class)
+                         .addStatement("return thisBuilder()")
+                         .build();
+    }
+
+    private MethodSpec serviceProtocolMethod() {
+        // No @Override, as for protocol(...).
+        return MethodSpec.methodBuilder("serviceProtocol")
+                         .addModifiers(Modifier.PUBLIC)
+                         .returns(TypeVariableName.get("B"))
+                         .addParameter(protocolSelection.protocolEnumClass(), "serviceProtocol")
+                         .addStatement("this.serviceProtocol = serviceProtocol")
                          .addStatement("return thisBuilder()")
                          .build();
     }
