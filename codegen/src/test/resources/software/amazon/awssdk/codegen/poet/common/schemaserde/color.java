@@ -1,12 +1,11 @@
 package software.amazon.awssdk.services.demo.model;
 
-import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
 import software.amazon.awssdk.annotations.Generated;
+import software.amazon.awssdk.core.util.SdkEnums;
 import software.amazon.awssdk.schema.Schema;
 import software.amazon.awssdk.schema.SmithyEnum;
-import software.amazon.awssdk.utils.internal.EnumUtils;
 
 @Generated("software.amazon.awssdk:codegen")
 public enum Color implements SmithyEnum {
@@ -16,7 +15,7 @@ public enum Color implements SmithyEnum {
 
   UNKNOWN_TO_SDK_VERSION(null);
 
-  private static final Map<String, Color> VALUE_MAP = EnumUtils.uniqueIndex(Color.class, Color::toString);
+  private static final Map<String, Color> VALUE_MAP = SdkEnums.valueMap(Color.class);
 
   /**
    * The schema of this enum.
@@ -54,9 +53,7 @@ public enum Color implements SmithyEnum {
    * @return a {@link Set} of known {@link Color}s
    */
   public static Set<Color> knownValues() {
-    Set<Color> knownValues = EnumSet.allOf(Color.class);
-    knownValues.remove(UNKNOWN_TO_SDK_VERSION);
-    return knownValues;
+    return SdkEnums.knownValues(Color.class, UNKNOWN_TO_SDK_VERSION);
   }
 
   /**

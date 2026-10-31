@@ -15,9 +15,6 @@
 
 package software.amazon.awssdk.codegen.poet.common;
 
-import static javax.lang.model.element.Modifier.FINAL;
-import static javax.lang.model.element.Modifier.PRIVATE;
-import static javax.lang.model.element.Modifier.STATIC;
 import static software.amazon.awssdk.codegen.poet.PoetUtils.createEnumBuilder;
 import static software.amazon.awssdk.codegen.poet.PoetUtils.toStringBuilder;
 
@@ -27,19 +24,22 @@ import com.squareup.javapoet.MethodSpec;
 import com.squareup.javapoet.ParameterizedTypeName;
 import com.squareup.javapoet.TypeSpec;
 import com.squareup.javapoet.TypeSpec.Builder;
-import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
 import javax.lang.model.element.Modifier;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeModel;
 import software.amazon.awssdk.codegen.poet.ClassSpec;
-import software.amazon.awssdk.utils.internal.EnumUtils;
 
+/**
+ * A generated enum. Its {@code VALUE_MAP} field is built by {@code SdkEnums.valueMap} in {@code sdk-core}, so the enum
+ * has no index initializer of its own; {@code fromValue} reads the field, and {@code knownValues} delegates to
+ * {@code SdkEnums}.
+ */
 public abstract class AbstractEnumClass implements ClassSpec {
 
     private static final String VALUE = "value";
-    private static final String VALUE_MAP = "VALUE_MAP";
     private static final String UNKNOWN_TO_SDK_VERSION = "UNKNOWN_TO_SDK_VERSION";
+    private static final ClassName SDK_ENUMS = ClassName.get("software.amazon.awssdk.core.util", "SdkEnums");
     private final ShapeModel shape;
 
     public AbstractEnumClass(ShapeModel shape) {
@@ -49,7 +49,11 @@ public abstract class AbstractEnumClass implements ClassSpec {
     @Override
     public final TypeSpec poetSpec() {
         Builder enumBuilder = createEnumBuilder(className())
-                .addField(valueMapField())
+                .addField(FieldSpec.builder(ParameterizedTypeName.get(ClassName.get(Map.class), ClassName.get(String.class),
+                                                                      className()), "VALUE_MAP")
+                                   .addModifiers(Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
+                                   .initializer("$T.valueMap($T.class)", SDK_ENUMS, className())
+                                   .build())
                 .addField(String.class, VALUE, Modifier.PRIVATE, Modifier.FINAL)
                 .addMethod(toStringBuilder().addStatement("return $T.valueOf($N)", String.class, VALUE).build())
                 .addMethod(fromValueSpec())
@@ -84,16 +88,6 @@ public abstract class AbstractEnumClass implements ClassSpec {
      */
     protected void addSchemaSupport(Builder enumBuilder, String valueField) {
     }
-    
-    private FieldSpec valueMapField() {
-        ParameterizedTypeName mapType = ParameterizedTypeName.get(ClassName.get(Map.class),
-                                                                  ClassName.get(String.class),
-                                                                  className());
-        return FieldSpec.builder(mapType, VALUE_MAP)
-                        .addModifiers(PRIVATE, STATIC, FINAL)
-                        .initializer("$1T.uniqueIndex($2T.class, $2T::toString)", EnumUtils.class, className())
-                        .build();
-    }
 
     private MethodSpec createConstructor() {
         return MethodSpec.constructorBuilder()
@@ -115,7 +109,7 @@ public abstract class AbstractEnumClass implements ClassSpec {
                 .beginControlFlow("if ($N == null)", VALUE)
                 .addStatement("return null")
                 .endControlFlow()
-                .addStatement("return $N.getOrDefault($N, $N)", VALUE_MAP, VALUE, UNKNOWN_TO_SDK_VERSION)
+                .addStatement("return VALUE_MAP.getOrDefault($N, $N)", VALUE, UNKNOWN_TO_SDK_VERSION)
                 .build();
     }
 
@@ -127,9 +121,7 @@ public abstract class AbstractEnumClass implements ClassSpec {
                         + "SDK.\n"
                         + "This will return all known enum values except {@link #$N}.\n\n"
                         + "@return a {@link $T} of known {@link $T}s", UNKNOWN_TO_SDK_VERSION, Set.class, className())
-                .addStatement("$1T<$2T> knownValues = $3T.allOf($2T.class)", Set.class, className(), EnumSet.class)
-                .addStatement("knownValues.remove($N)", UNKNOWN_TO_SDK_VERSION)
-                .addStatement("return knownValues")
+                .addStatement("return $T.knownValues($T.class, $N)", SDK_ENUMS, className(), UNKNOWN_TO_SDK_VERSION)
                 .build();
     }
 }
