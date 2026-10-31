@@ -34,6 +34,7 @@ import org.openjdk.jmh.annotations.Warmup;
 import org.openjdk.jmh.infra.Blackhole;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.benchmark.marshaller.dynamodb.LegacyPutItemRequestMarshaller;
 import software.amazon.awssdk.benchmark.utils.MockHttpClient;
 import software.amazon.awssdk.core.ClientEndpointProvider;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
@@ -51,7 +52,6 @@ import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import software.amazon.awssdk.services.dynamodb.model.DynamoDbException;
 import software.amazon.awssdk.services.dynamodb.model.GetItemRequest;
 import software.amazon.awssdk.services.dynamodb.model.PutItemRequest;
-import software.amazon.awssdk.services.dynamodb.transform.PutItemRequestMarshaller;
 import software.amazon.awssdk.utils.IoUtils;
 
 @BenchmarkMode(Mode.Throughput)
@@ -71,8 +71,8 @@ public class EnhancedClientGetOverheadBenchmark {
             .protocolVersion("1.0")
             .build();
 
-    private static final PutItemRequestMarshaller PUT_ITEM_REQUEST_MARSHALLER =
-            new PutItemRequestMarshaller(JSON_PROTOCOL_FACTORY);
+    private static final LegacyPutItemRequestMarshaller PUT_ITEM_REQUEST_MARSHALLER =
+            new LegacyPutItemRequestMarshaller(JSON_PROTOCOL_FACTORY);
 
     private static final V2ItemFactory ITEM_FACTORY = new V2ItemFactory();
 

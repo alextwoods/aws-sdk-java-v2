@@ -68,7 +68,6 @@ import software.amazon.awssdk.services.dynamodb.model.ResourceNotFoundException;
 import software.amazon.awssdk.services.dynamodb.model.TableAlreadyExistsException;
 import software.amazon.awssdk.services.dynamodb.model.TableInUseException;
 import software.amazon.awssdk.services.dynamodb.model.TableNotFoundException;
-import software.amazon.awssdk.services.dynamodb.transform.PutItemRequestMarshaller;
 
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
@@ -147,8 +146,8 @@ public class V2DynamoDbAttributeValue {
                              .exceptionBuilderSupplier(InternalServerErrorException::builder).build())
         .build();
 
-    private static final PutItemRequestMarshaller PUT_ITEM_REQUEST_MARSHALLER
-        = new PutItemRequestMarshaller(getJsonProtocolFactory());
+    private static final LegacyPutItemRequestMarshaller PUT_ITEM_REQUEST_MARSHALLER
+        = new LegacyPutItemRequestMarshaller(getJsonProtocolFactory());
 
     private static HttpResponseHandler<GetItemResponse> getItemResponseJsonResponseHandler() {
         return JSON_PROTOCOL_FACTORY.createResponseHandler(JsonOperationMetadata.builder()
@@ -254,7 +253,7 @@ public class V2DynamoDbAttributeValue {
         return baos.toByteArray();
     }
 
-    private static PutItemRequestMarshaller putItemRequestMarshaller() {
+    private static LegacyPutItemRequestMarshaller putItemRequestMarshaller() {
         return PUT_ITEM_REQUEST_MARSHALLER;
     }
 
