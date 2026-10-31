@@ -21,8 +21,10 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 
@@ -34,10 +36,11 @@ import software.amazon.awssdk.annotations.SdkInternalApi;
  * measured exactly: their class-file bytes and the bytes their entries take in the JAR (compressed data plus local
  * and central headers). Members are carved out with {@link MemberCarver}; their compressed bytes are estimated as the
  * carved class-file bytes times the compression ratio of the class's own JAR entry. The opportunities select
- * disjoint code, so their estimates can be added. An {@linkplain Status#APPLIED applied} opportunity keeps its
- * selection, which finds nothing in a feature build that applies it. A {@linkplain Status#NOT_APPLIED measured, not
- * applied} one was implemented and measured, and then decided against; it still measures the code it selects, with the
- * reason in its description.
+ * disjoint code, so their estimates can be added. An {@linkplain Status#APPLIED applied} opportunity selects only
+ * the code its lever removes, so it finds nothing in a feature build that applies it everywhere; what it still finds
+ * is code the lever leaves in place (a fallback the generator keeps for some shapes), which the report shows as the
+ * row's remainder. A {@linkplain Status#NOT_APPLIED measured, not applied} one was implemented and measured, and then
+ * decided against; it still measures the code it selects, with the reason in its description.
  */
 @SdkInternalApi
 enum ReductionOpportunity {
@@ -85,16 +88,16 @@ enum ReductionOpportunity {
     NO_SHAPE_BUILDER_BRIDGES(
         "Declare `BuilderImpl.deserialize` and `deserializeMember` with the `ShapeBuilder<T>` return type, so javac "
         + "emits no covariant bridge methods for them",
-        SizeCategory.GENERATED_MODEL_CLASS, Estimate.FULL) {
+        SizeCategory.GENERATED_MODEL_CLASS, Estimate.FULL, Status.APPLIED) {
         @Override
         boolean selectsMethod(ClassNode node, MethodNode method) {
             return isBridge(method) && ("deserialize".equals(method.name) || "deserializeMember".equals(method.name));
         }
     },
     PACKAGE_PRIVATE_MEMBER_SCHEMAS(
-        "Make the `M_*` member Schema constants package-private, so the nested builder and deserializer read them "
-        + "without synthetic `access$NNN()` accessors (Java 8 has no nestmates)",
-        SizeCategory.GENERATED_MODEL_CLASS, Estimate.FULL) {
+        "Make the member Schema constants (`M<index>`) package-private, so the nested builder reads them without "
+        + "synthetic `access$NNN()` accessors (Java 8 has no nestmates)",
+        SizeCategory.GENERATED_MODEL_CLASS, Estimate.FULL, Status.APPLIED) {
         @Override
         boolean selectsMethod(ClassNode node, MethodNode method) {
             return (method.access & Opcodes.ACC_SYNTHETIC) != 0 && (method.access & Opcodes.ACC_STATIC) != 0
@@ -103,41 +106,39 @@ enum ReductionOpportunity {
     },
     INHERITED_SDK_FIELDS(
         "Derive `sdkFields()` and `sdkFieldNameToField()` from `sdkSchema()` in one inherited default instead of an "
-        + "override in every model class and builder",
-        SizeCategory.GENERATED_MODEL_CLASS, Estimate.FULL) {
+        + "override in every builder. Model classes keep one-line `public final` overrides that delegate to the same "
+        + "default, because removing a public method from a released class is a japicmp `METHOD_REMOVED` break",
+        SizeCategory.GENERATED_MODEL_CLASS, Estimate.FULL, Status.APPLIED) {
         @Override
         boolean selectsMethod(ClassNode node, MethodNode method) {
-            return isSchemaShape(node) && !isBridge(method)
+            return isSchemaShape(node) && node.name.endsWith("$BuilderImpl") && !isBridge(method)
                    && (SDK_FIELDS.equals(method.name + method.desc)
                        || SDK_FIELD_NAME_TO_FIELD.equals(method.name + method.desc));
         }
     },
     GENERIC_EQUALS_HASHCODE(
-        "Generic `equals`, `hashCode` and `equalsBySdkFields` through `SerializableStruct` (opt-in customization; "
-        + "slower than generated code)",
-        SizeCategory.GENERATED_MODEL_CLASS, Estimate.FULL) {
+        "Schema-driven `hashCode` and `equalsBySdkFields` through `SchemaEquality` instead of per-member generated "
+        + "methods (the default; `generatedEqualsAndHashCode` in `customization.config` opts a service out; slower "
+        + "than generated code). `equals` stays generated, since Java has no interface default for it",
+        SizeCategory.GENERATED_MODEL_CLASS, Estimate.FULL, Status.APPLIED) {
         @Override
         boolean selectsMethod(ClassNode node, MethodNode method) {
             String key = method.name + method.desc;
             return node.interfaces.contains(SERIALIZABLE_STRUCT) && !isBridge(method)
-                   && ("equals(Ljava/lang/Object;)Z".equals(key) || "hashCode()I".equals(key)
-                       || "equalsBySdkFields(Ljava/lang/Object;)Z".equals(key));
+                   && ("hashCode()I".equals(key) || "equalsBySdkFields(Ljava/lang/Object;)Z".equals(key))
+                   && !invokes(method, SCHEMA_EQUALITY);
         }
     },
     ENUM_HELPER(
-        "Move the enum `fromValue`/`knownValues` boilerplate and its `VALUE_MAP` into a shared helper keyed by the "
-        + "enum class",
-        SizeCategory.GENERATED_MODEL_CLASS, Estimate.FULL) {
+        "Build the enum `VALUE_MAP` through the shared `SdkEnums.valueMap` and let `knownValues` delegate to "
+        + "`SdkEnums.knownValues`. `fromValue` and `VALUE_MAP` stay in each enum: a lookup keyed by the enum class "
+        + "(`ClassValue`) was measured and made `fromValue` 2x slower, so it is not applied",
+        SizeCategory.GENERATED_MODEL_CLASS, Estimate.FULL, Status.APPLIED) {
         @Override
         boolean selectsMethod(ClassNode node, MethodNode method) {
             return isEnum(node) && (method.access & Opcodes.ACC_STATIC) != 0
-                   && (("fromValue".equals(method.name) && method.desc.equals("(Ljava/lang/String;)L" + node.name + ";"))
-                       || ("knownValues".equals(method.name) && "()Ljava/util/Set;".equals(method.desc)));
-        }
-
-        @Override
-        boolean selectsStaticField(ClassNode node, FieldNode field) {
-            return isEnum(node) && "VALUE_MAP".equals(field.name);
+                   && "knownValues".equals(method.name) && "()Ljava/util/Set;".equals(method.desc)
+                   && !invokes(method, SDK_ENUMS);
         }
     },
     SCHEMA_COPIER(
@@ -149,12 +150,14 @@ enum ReductionOpportunity {
         }
     },
     GENERIC_PAGINATOR(
-        "Generic schema-driven paginator for `@paginated` operations; the per-operation `*Iterable`/`*Publisher` "
-        + "classes keep only their public signatures",
-        SizeCategory.CLIENT, Estimate.PAGINATOR_RANGE) {
+        "Generic schema-driven page fetcher (`SchemaPageFetcher`) for `@paginated` operations instead of a nested "
+        + "`*ResponseFetcher` class in every `*Iterable`/`*Publisher`. A paginator keeps the generated fetcher when a "
+        + "token path is nested, a token is an enum, the input and output token counts differ, or the operation has "
+        + "the `LastPageHasPreviousToken` customization",
+        SizeCategory.CLIENT, Estimate.FULL, Status.APPLIED) {
         @Override
         boolean selectsClass(ClassAttributor.Location location, ClassNode node) {
-            return "paginators".equals(location.sub());
+            return "paginators".equals(location.sub()) && location.nested();
         }
     },
     /**
@@ -168,6 +171,8 @@ enum ReductionOpportunity {
 
     static final String SERIALIZABLE_STRUCT = "software/amazon/awssdk/schema/SerializableStruct";
     static final String SHAPE_BUILDER = "software/amazon/awssdk/schema/ShapeBuilder";
+    static final String SCHEMA_EQUALITY = "software/amazon/awssdk/core/schema/SchemaEquality";
+    static final String SDK_ENUMS = "software/amazon/awssdk/core/util/SdkEnums";
     private static final String SCHEMA_GETTER = "()Lsoftware/amazon/awssdk/schema/Schema;";
     private static final String SDK_FIELDS = "sdkFields()Ljava/util/List;";
     private static final String SDK_FIELD_NAME_TO_FIELD = "sdkFieldNameToField()Ljava/util/Map;";
@@ -204,16 +209,16 @@ enum ReductionOpportunity {
     }
 
     /**
-     * Whether the opportunity is open, applied (size lever 1 applies row 3) or measured and not applied (row 1, size
-     * lever 2).
+     * Whether the opportunity is open, applied (size lever 1 applies row 3; the round-2 size levers apply rows 4 to 8
+     * and 10) or measured and not applied (row 1, size lever 2).
      */
     Status status() {
         return status;
     }
 
     /**
-     * Whether the feature build applies the opportunity, so it should select no code: its effect is part of the
-     * measured JAR sizes.
+     * Whether the feature build applies the opportunity: its effect is part of the measured JAR sizes, and any code it
+     * still selects is the lever's remainder.
      */
     boolean applied() {
         return status == Status.APPLIED;
@@ -339,6 +344,18 @@ enum ReductionOpportunity {
         return (method.access & Opcodes.ACC_BRIDGE) != 0;
     }
 
+    /**
+     * Whether the method's code calls a method of {@code owner}.
+     */
+    private static boolean invokes(MethodNode method, String owner) {
+        for (AbstractInsnNode instruction : method.instructions) {
+            if (instruction instanceof MethodInsnNode && owner.equals(((MethodInsnNode) instruction).owner)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean isEnum(ClassNode node) {
         return "java/lang/Enum".equals(node.superName);
     }
@@ -358,7 +375,10 @@ enum ReductionOpportunity {
          * it selects, but is left out of the sums.
          */
         NOT_APPLIED,
-        /** Applied: the effect is part of the measured JAR sizes, and the row must select no code. */
+        /**
+         * Applied: the effect is part of the measured JAR sizes. Code the row still selects is what the lever leaves in
+         * place; the report shows it as the row's remainder and leaves it out of the sums.
+         */
         APPLIED
     }
 
@@ -367,9 +387,7 @@ enum ReductionOpportunity {
      */
     enum Estimate {
         /** The selected code goes away: the estimate is minus the measured compressed bytes. */
-        FULL(100, 100),
-        /** The design's estimate for a generic paginator: 20-40% of the paginator classes go away. */
-        PAGINATOR_RANGE(20, 40);
+        FULL(100, 100);
 
         private final int lowPercent;
         private final int highPercent;

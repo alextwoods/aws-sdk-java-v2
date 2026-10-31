@@ -180,12 +180,13 @@
                 <artifactId>maven-dependency-plugin</artifactId>
                 <configuration>
                     <!--
-                      The attribution names schema and protocol-core types (ExceptionMetadata) as class-file descriptor
-                      strings; the analyzer reads those as uses of these modules, which are only on the test classpath
-                      (through the services).
+                      The attribution names schema, protocol-core (ExceptionMetadata) and sdk-core (SchemaEquality,
+                      SdkEnums) types as class-file descriptor strings; the analyzer reads those as uses of these
+                      modules, which are only on the test classpath (through the services).
                     -->
                     <ignoredUsedUndeclaredDependencies combine.children="append">
                         <ignoredUsedUndeclaredDependency>software.amazon.awssdk:schema</ignoredUsedUndeclaredDependency>
+                        <ignoredUsedUndeclaredDependency>software.amazon.awssdk:sdk-core</ignoredUsedUndeclaredDependency>
                         <ignoredUsedUndeclaredDependency>software.amazon.awssdk:protocol-core</ignoredUsedUndeclaredDependency>
                     </ignoredUsedUndeclaredDependencies>
                 </configuration>

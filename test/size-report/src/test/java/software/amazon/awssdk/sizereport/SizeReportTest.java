@@ -132,7 +132,7 @@ class SizeReportTest {
         String report = report().generate();
 
         assertThat(report)
-            .contains("Row 3 is applied in this build")
+            .contains("Rows 3, 4, 5, 6, 7, 8 and 10 are applied in this build")
             .contains("Row 1 was measured and not applied (the reason is in its description): it shows *Not applied* "
                       + "with its measured estimate, and it is left out of the sums below. The other rows are open.")
             .containsPattern("\\| 3 \\| Let `BuilderImpl` implement [^\n]* \\| Generated_Model_Class classes "
@@ -162,7 +162,7 @@ class SizeReportTest {
     }
 
     @Test
-    void generate_appliedOpportunityStillSelectsCode_failsNamingTheRowAndService() throws IOException {
+    void generate_appliedOpportunityStillSelectsCode_rendersAppliedExceptAndLeavesItOutOfTheSums() throws IOException {
         Map<String, byte[]> feature = new LinkedHashMap<>();
         feature.put(CLIENT, SyntheticClasses.client(false));
         feature.put(OPERATIONS, SyntheticClasses.operations(true));
@@ -170,10 +170,13 @@ class SizeReportTest {
         feature.put(inner, SyntheticClasses.plain(inner, 2));
         writeJar(featureDir.resolve("foo.jar"), feature);
 
-        assertThatThrownBy(() -> report().generate())
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("row 3 (INNER_DESERIALIZER_IN_BUILDER) is applied")
-            .hasMessageContaining("of Foo");
+        String report = report().generate();
+
+        assertThat(report)
+            .containsPattern("\\| 3 \\| Let `BuilderImpl` implement [^\n]* \\| Generated_Model_Class classes "
+                             + "\\| Applied, except -[0-9,]+ \\(1 class\\) \\|\n")
+            .containsPattern("\\| 3 \\| Applied, except [0-9,]+ \\(1\\) \\|\n")
+            .contains("| | **All opportunities** | | **0** |");
     }
 
     @ParameterizedTest

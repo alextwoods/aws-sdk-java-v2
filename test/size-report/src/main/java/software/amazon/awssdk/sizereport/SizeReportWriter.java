@@ -442,13 +442,14 @@ final class SizeReportWriter {
                                                   + opportunity.category().label() + " |");
             for (ServiceComparison s : services) {
                 ReductionOpportunity.Measurement m = opportunities.get(s.artifactId()).get(opportunity);
-                if (opportunity.applied()) {
-                    checkApplied(opportunity, s, m);
-                    row.append(" Applied |");
-                    continue;
-                }
                 long low = opportunity.estimate().low(m);
                 long high = opportunity.estimate().high(m);
+                if (opportunity.applied()) {
+                    row.append(m.classes() == 0 ? " Applied |"
+                                                : " Applied, except " + range(-low, -high) + " ("
+                                                  + plural(m.classes(), "class", "classes") + ") |");
+                    continue;
+                }
                 if (opportunity.status() == ReductionOpportunity.Status.NOT_APPLIED) {
                     row.append(' ').append(m.classes() == 0 ? "—" : "Not applied (" + range(-low, -high) + ")")
                        .append(" |");
@@ -479,9 +480,9 @@ final class SizeReportWriter {
         line(after.toString());
         line(verdict.toString());
         line();
-        line("Row " + row(ReductionOpportunity.GENERIC_PAGINATOR) + " applies the design's estimate (20–40% of the "
-             + "paginator classes go away) to the measured paginator bytes; every other row removes the selected "
-             + "code entirely, so its estimate is the measured compressed size. The estimates leave out the "
+        line("Every row removes the selected code entirely, so its estimate is the measured compressed size. "
+             + "*Applied, except* gives the estimate and the number of classes of the code an applied row still "
+             + "selects: code its lever leaves in place. The estimates leave out the "
              + "one-time cost of any shared runtime code an opportunity needs (for example a generic collection "
              + "serde in `sdk-core`), which is not part of the service JARs.");
         line();
@@ -506,7 +507,9 @@ final class SizeReportWriter {
             for (ServiceComparison s : services) {
                 ReductionOpportunity.Measurement m = opportunities.get(s.artifactId()).get(opportunity);
                 if (opportunity.applied()) {
-                    row.append(" Applied |");
+                    row.append(m.classes() == 0 ? " Applied |"
+                                                : " Applied, except " + n(m.classBytes()) + " (" + n(m.classes())
+                                                  + ") |");
                     continue;
                 }
                 row.append(' ').append(m.classes() == 0 ? "—" : n(m.classBytes()) + " (" + n(m.classes()) + ")")
@@ -536,10 +539,10 @@ final class SizeReportWriter {
                                                                + "Summary, it shows *Applied*, and it is left out of "
                                                                + "the sums below. ");
         } else {
-            text.append("Rows ").append(String.join(" and ", applied)).append(" are applied in this build: their "
-                                                                               + "effect is part of the Summary, they "
-                                                                               + "show *Applied*, and they are left "
-                                                                               + "out of the sums below. ");
+            text.append("Rows ").append(joinRows(applied)).append(" are applied in this build: their effect is part "
+                                                                  + "of the Summary, they show *Applied* (*Applied, "
+                                                                  + "except* with the code a lever leaves in place), "
+                                                                  + "and they are left out of the sums below. ");
         }
         if (notApplied.size() == 1) {
             text.append("Row ").append(notApplied.get(0)).append(" was measured and not applied (the reason is in "
@@ -547,7 +550,7 @@ final class SizeReportWriter {
                                                                   + "its measured estimate, and it is left out of the "
                                                                   + "sums below. ");
         } else if (!notApplied.isEmpty()) {
-            text.append("Rows ").append(String.join(" and ", notApplied)).append(" were measured and not applied "
+            text.append("Rows ").append(joinRows(notApplied)).append(" were measured and not applied "
                                                                                   + "(the reasons are in their "
                                                                                   + "descriptions): they show *Not "
                                                                                   + "applied* with their measured "
@@ -569,15 +572,13 @@ final class SizeReportWriter {
     }
 
     /**
-     * An applied opportunity removed all the code it selects; code it still selects is a regression of the lever.
+     * Row numbers as a list in prose: {@code 3}, {@code 3 and 4}, {@code 3, 4 and 5}.
      */
-    private static void checkApplied(ReductionOpportunity opportunity, ServiceComparison s,
-                                     ReductionOpportunity.Measurement m) {
-        if (m.classes() != 0) {
-            throw new IllegalStateException("Size-reduction opportunity row " + row(opportunity) + " ("
-                                            + opportunity.name() + ") is applied, but " + m.classes()
-                                            + " classes of " + s.displayName() + " still have the code it selects");
+    private static String joinRows(List<String> rows) {
+        if (rows.size() == 1) {
+            return rows.get(0);
         }
+        return String.join(", ", rows.subList(0, rows.size() - 1)) + " and " + rows.get(rows.size() - 1);
     }
 
     private static String range(long a, long b) {
@@ -680,7 +681,11 @@ final class SizeReportWriter {
     }
 
     private static String plural(int count, String noun) {
-        return count + " " + noun + (count == 1 ? "" : "s");
+        return plural(count, noun, noun + "s");
+    }
+
+    private static String plural(int count, String singular, String pluralForm) {
+        return count + " " + (count == 1 ? singular : pluralForm);
     }
 
     static String n(long value) {

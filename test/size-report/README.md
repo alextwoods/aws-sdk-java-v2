@@ -68,8 +68,11 @@ compressed bytes, uncompressed class bytes and class count, with no categories.
 `ReductionOpportunity` lists the further reductions of Requirement 36.5. Each one selects the feature build code it
 would remove (whole classes, or members of `model` classes), and the report measures that code in every service JAR.
 Add an opportunity there, not in `size-report.md`. Each opportunity has a `Status`. One the feature build applies is
-`APPLIED`: the report shows it as *Applied*, leaves it out of the sums, and fails if it still selects code in any
-service (row 3, applied by size lever 1 on `perf/size-levers`). One that was implemented, measured and decided against
+`APPLIED`, and its selection is narrowed to the code its lever removes: the report shows it as *Applied* and leaves it
+out of the sums (row 3, applied by size lever 1 on `perf/size-levers`; rows 4 to 8 and 10, applied by the round-2 size
+levers on `perf/size-levers-round2-apply`). Code an applied row still selects is code its lever leaves in place, such
+as the generated fetchers of the paginators that cannot use `SchemaPageFetcher`; the report shows it as *Applied,
+except* with its estimate and class count, also outside the sums. One that was implemented, measured and decided against
 is `NOT_APPLIED`, with the reason in its description: the report shows *Not applied* with its measured estimate and
 leaves it out of the sums (row 1, the generic collection serde of size lever 2; FU-1). Every other opportunity is
 `OPEN`.
