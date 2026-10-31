@@ -345,6 +345,14 @@ Source: `.agents/tasks/public-api-surface/report.md` (uncommitted) and the round
 - **Context:** None of the new modules (`schema`, the codecs, `http-binding`, the client protocols) is in japicmp's `includeModules` (`pom.xml` L626–672), whatever its annotation. `sdk-core` and `sns-message-manager` are checked.
 - **Next step:** revisit once the new modules have a released baseline.
 
+## Size levers round 2 (from `perf/size-levers-round2-apply`)
+
+### FU-49 Measure the CloudWatch metric publisher's model hashing cost under schema-driven equality
+- **Status:** Needs benchmark
+- **Context:** Size-report row 7 makes generated `hashCode`/`equalsBySdkFields` walk the schema through `SchemaEquality`, 2.2 to 12 times slower than the per-member methods (geomean 4.6x, laptop JMH; 1–2-member structs are at the slow end). `CloudWatchMetricPublisher` aggregates every metric record of every SDK call into a `HashMap` keyed by `MetricAggregatorKey`, whose `hashCode`/`equals` fold the CloudWatch `List<Dimension>` (`MetricAggregatorKey.java` L46–65, `TimeBucketedMetrics.java` L138–140). It runs on the publisher's single executor thread, not the caller's. The estimate of 1–4 µs more per SDK call (10–30 records, 2 two-member `Dimension`s each) is not measured. The user accepted it with row 7 (option (c)).
+- **Evidence:** `.agents/tasks/size-levers-apply/row7-audit.md` sections 4.1 and 6; `.agents/tasks/size-levers-round2/partB/lever-7.md` section 6.
+- **Next step:** on the dedicated benchmark host, benchmark `TimeBucketedMetrics.addMetrics` with a realistic `MetricCollection` (default dimensions, API call and attempt records) with CloudWatch generated with and without `generatedEqualsAndHashCode`. If the publisher thread's aggregation time per call grows noticeably, or the publisher's queue starts dropping metrics under load, set the customization for CloudWatch or cache the key's hash in `MetricAggregatorKey`.
+
 ## Still open from the spec (`design.md` §D.15)
 
 Not re-checked against the branch; listed so they aren't lost.
