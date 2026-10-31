@@ -549,13 +549,15 @@ public final class GetQueueUrlRequest extends SqsRequest
 
     public static final Schema SCHEMA = Schema.structureBuilder(/* ... A.17 */).build();  // Requirement 6.3
     // (changed by adopt-hl-d: was SqsSchemas.GET_QUEUE_URL_REQUEST, which the partitions rollback layout keeps)
-    private static final Schema M_QUEUE_NAME = SCHEMA.member("QueueName");
-    private static final Schema M_QUEUE_OWNER_AWS_ACCOUNT_ID = SCHEMA.member("QueueOwnerAWSAccountId");
+    /** Member {@code QueueName}. */
+    static final Schema M0 = SCHEMA.member("QueueName");                         // package-private, named by member index
+    /** Member {@code QueueOwnerAWSAccountId}. */
+    static final Schema M1 = SCHEMA.member("QueueOwnerAWSAccountId");
 
-    private final String queueName;
-    private final String queueOwnerAWSAccountId;
+    final String queueName;                                                       // package-private: no access$NNN()
+    final String queueOwnerAWSAccountId;
 
-    private GetQueueUrlRequest(BuilderImpl builder) { super(builder); this.queueName = builder.queueName; /* ... */ }
+    GetQueueUrlRequest(BuilderImpl builder) { super(builder); this.queueName = builder.queueName; /* ... */ }  // no access tag
 
     public final String queueName() { return queueName; }                         // unchanged public API
     public final String queueOwnerAWSAccountId() { return queueOwnerAWSAccountId; }
@@ -564,23 +566,27 @@ public final class GetQueueUrlRequest extends SqsRequest
 
     @Override
     public void serializeMembers(ShapeSerializer s) {                             // ascending member index
-        if (queueName != null) { s.writeString(M_QUEUE_NAME, queueName); }
-        if (queueOwnerAWSAccountId != null) { s.writeString(M_QUEUE_OWNER_AWS_ACCOUNT_ID, queueOwnerAWSAccountId); }
+        if (queueName != null) { s.writeString(M0, queueName); }
+        if (queueOwnerAWSAccountId != null) { s.writeString(M1, queueOwnerAWSAccountId); }
     }
 
     @Override @SuppressWarnings("unchecked")
     public <T> T getMemberValue(Schema member) {
+        SchemaUtils.validateMemberOf(SCHEMA, member);                             // one check for every case
         switch (member.memberIndex()) {
-            case 0: return (T) SchemaUtils.validateSameMember(M_QUEUE_NAME, member, queueName);
-            case 1: return (T) SchemaUtils.validateSameMember(M_QUEUE_OWNER_AWS_ACCOUNT_ID, member, queueOwnerAWSAccountId);
+            case 0: return (T) queueName;
+            case 1: return (T) queueOwnerAWSAccountId;
             default: throw SchemaUtils.notAMember(SCHEMA, member);                 // Requirement 6.10
         }
     }
 
-    @Override public final List<SdkField<?>> sdkFields() { return SdkFieldsFromSchema.fields(SCHEMA); }
-    @Override public final Map<String, SdkField<?>> sdkFieldNameToField() { return SdkFieldsFromSchema.fieldsByName(SCHEMA); }
+    @Override public final List<SdkField<?>> sdkFields() { return SdkFieldsFromSchema.inheritedFields(this); }
+    @Override public final Map<String, SdkField<?>> sdkFieldNameToField() { return SdkFieldsFromSchema.inheritedFieldsByName(this); }
     @Override public final String toString() { return ToStringSerializer.serialize(this); }   // Requirement 40.1
-    // equals, hashCode, toBuilder, builder(), serializableBuilderClass(): unchanged signatures
+    @Override public final int hashCode() { return SchemaEquality.hashCode(31 + super.hashCode(), this); }
+    @Override public final boolean equals(Object obj) { return super.equals(obj) && equalsBySdkFields(obj); }
+    @Override public final boolean equalsBySdkFields(Object obj) { return SchemaEquality.equals(this, obj); }
+    // toBuilder, builder(), serializableBuilderClass(): unchanged signatures
 
     static BuilderImpl newShapeBuilder() { return new BuilderImpl(); }           // package-private; used by SqsSchemas
 
@@ -592,43 +598,56 @@ public final class GetQueueUrlRequest extends SqsRequest
     }
 
     static final class BuilderImpl extends SqsRequest.BuilderImpl
-            implements ShapeDeserializer.StructMemberConsumer<BuilderImpl>, Builder, ShapeBuilder<GetQueueUrlRequest> {
-        private String queueName;
-        private String queueOwnerAWSAccountId;
-        // existing constructors, setters, bean getters ...
+            implements ShapeDeserializer.StructMemberConsumer<Object>, Builder, ShapeBuilder<GetQueueUrlRequest> {
+        String queueName;
+        String queueOwnerAWSAccountId;
+        // existing constructors (package-private), setters, bean getters ...
+        // sdkFields(), sdkFieldNameToField(): not generated; inherited from SdkPojo (SdkFieldsFromSchema.inheritedFields)
 
         @Override public Schema sdkSchema() { return SCHEMA; }
 
-        @Override public BuilderImpl deserialize(ShapeDeserializer d) {
+        @Override public ShapeBuilder<GetQueueUrlRequest> deserialize(ShapeDeserializer d) {   // no covariant bridge
             d.readStruct(SCHEMA, this, this);                                     // the builder is the consumer: non-capturing (Requirement 6.7)
             return this;
         }
 
-        @Override public BuilderImpl deserializeMember(ShapeDeserializer d, Schema member) {
+        @Override public ShapeBuilder<GetQueueUrlRequest> deserializeMember(ShapeDeserializer d, Schema member) {
             d.readStruct(member.assertMemberTargetIs(SCHEMA), this, this);
             return this;
         }
 
         @Override public void setMemberValue(Schema member, Object value) {
+            SchemaUtils.validateMemberOf(SCHEMA, member);
             switch (member.memberIndex()) {
-                case 0: queueName((String) SchemaUtils.validateSameMember(M_QUEUE_NAME, member, value)); break;
-                case 1: queueOwnerAWSAccountId((String) SchemaUtils.validateSameMember(M_QUEUE_OWNER_AWS_ACCOUNT_ID, member, value)); break;
-                default: ShapeBuilder.super.setMemberValue(member, value);
+                case 0: queueName((String) value); break;
+                case 1: queueOwnerAWSAccountId((String) value); break;
+                default: throw SchemaUtils.notAMember(SCHEMA, member);
             }
         }
 
         @Override public GetQueueUrlRequest build() { return new GetQueueUrlRequest(this); }
 
-        @Override public void accept(BuilderImpl b, Schema member, ShapeDeserializer d) {   // StructMemberConsumer
+        @Override public void accept(Object state, Schema member, ShapeDeserializer d) {   // StructMemberConsumer
             switch (member.memberIndex()) {                                         // no name comparison
-                case 0: b.queueName = d.readString(member); break;
-                case 1: b.queueOwnerAWSAccountId = d.readString(member); break;
+                case 0: this.queueName = d.readString(member); break;
+                case 1: this.queueOwnerAWSAccountId = d.readString(member); break;
                 default: break;                                                    // unknown members never reach here
             }
         }
     }
 }
 ```
+
+*(Changed by size-levers-round2 (`perf/size-levers-round2-apply`, size-report rows 4 to 7 and the smithy-java PR #1430
+ports): the example was `private static final Schema M_QUEUE_NAME`/`M_QUEUE_OWNER_AWS_ACCOUNT_ID`, private instance
+and builder fields and a private constructor; each `getMemberValue`/`setMemberValue` case called
+`SchemaUtils.validateSameMember(M_QUEUE_NAME, member, ...)`; `setMemberValue`'s default showed
+`ShapeBuilder.super.setMemberValue(member, value)`, though the generated code already threw `notAMember`; `sdkFields()`/`sdkFieldNameToField()` returned
+`SdkFieldsFromSchema.fields(SCHEMA)`/`fieldsByName(SCHEMA)`; "equals, hashCode, toBuilder, builder(),
+serializableBuilderClass(): unchanged signatures" with per-member generated `equals`/`hashCode`; `deserialize` and
+`deserializeMember` returned `BuilderImpl`; the builder implemented `StructMemberConsumer<BuilderImpl>` with
+`accept(BuilderImpl b, ...)` assigning through `b`. `hashCode`/`equalsBySdkFields` keep the per-member form when
+`customization.config` sets `generatedEqualsAndHashCode`. See `porting-deviations.md` "Size levers round 2".)*
 
 (Changed on `perf/size-levers`, size lever 1: the builder implements `StructMemberConsumer` itself; the generated code
 first had a nested `BuilderImpl.InnerDeserializer` class with a static `INSTANCE`, as smithy-java does. `BuilderImpl`
@@ -656,6 +675,8 @@ Generation rules:
 _Requirements: 16.1, 36_
 
 `SdkPojo.sdkFields()` and `sdkFieldNameToField()` stay as public API. The SDK still uses them in a few places, such as transfer-manager request copying, `equalsBySdkFields`, and the legacy protocol tests. `SdkFieldsFromSchema` derives them once per Schema through `SdkFieldsExtension`:
+
+Generated builders do not override `sdkFields()` or `sdkFieldNameToField()`: they inherit `SdkPojo`'s defaults, which call `SdkFieldsFromSchema.inheritedFields(this)`/`inheritedFieldsByName(this)`. Model classes keep `public final` overrides that call the same methods, because removing them would be a japicmp `METHOD_REMOVED`. The settings of a class come from `settingsFor(Class)`: the `@SdkFieldsSettings` annotation on the model package's `package-info` and the class's role (request, response or error, or other). Shrinkers must keep `**.package-info` and runtime-visible annotations. *(Changed by size-levers-round2: every model class and builder overrode `sdkFields()` and `sdkFieldNameToField()` with a call to `SdkFieldsFromSchema` on its `SCHEMA`.)*
 
 - getter: `obj -> ((SerializableStruct) obj).getMemberValue(member)`
 - setter: `(b, v) -> ((ShapeBuilder<?>) b).setMemberValue(member, v)`
@@ -2061,7 +2082,7 @@ _Requirements: 36.1–36.8, 23.6_
 **Added per service:**
 
 - `<Svc>Schemas*` (one static field per leaf shape), `<Svc>SchemaHolders` (recursive components and class-less structures), and in each model class its `SCHEMA` initializer and the containers anchored on it, plus member traits *(changed by adopt-hl-d: was "`<Svc>Schemas*` (one static field per shape, plus member traits)", the `partitions` rollback)*
-- per-member `Schema` constants in POJOs
+- per-member `Schema` constants in POJOs (package-private `M<index>` since size-levers-round2) *(changed by size-levers-round2: were `private static final M_<MEMBER_NAME>` constants, read by the builder through synthetic `access$NNN()` methods)*
 - `serializeMembers`, `getMemberValue`, `setMemberValue` and the builder's `accept` per structure (changed on `perf/size-levers`: was an `InnerDeserializer` class)
 - `<Svc>SharedSerde`, `<Svc>Operations`, `<Svc>ServiceSchemas`, `<Svc>SchemaIndex` and the registries
 
@@ -2079,14 +2100,14 @@ It also records module JAR sizes for `schema`, the codecs, `http-binding` and th
 
 **Further reduction opportunities (Requirement 36.5)**, with estimated compressed change per affected service, to be measured:
 
-| Opportunity | Category | Services | Estimate |
-|---|---|---|---|
-| Generic `equals`/`hashCode` through `SerializableStruct` (opt-in customization; slower) | Generated_Model_Class | all | −2–6% of model bytes |
-| Drop generated `*Copier` classes for collection shapes in favor of a schema-driven copier | other | all | −1–3 KB per 10 collection shapes |
-| Share prelude-targeting member constants across classes in `<Svc>SharedSerde` | Schemas | all | −0.5–1% |
-| Generate paginators as a generic schema-driven paginator for `@paginated` | client classes | SQS, SNS, CloudWatch, Route 53, Secrets Manager, DynamoDB | −20–40% of paginator classes |
-| Remove `sdkFieldNameToField` overrides (derived default) | Generated_Model_Class | all | small |
-| Move the `UNKNOWN_TO_SDK_VERSION`/`knownValues` boilerplate in enums into a shared base helper | Generated_Model_Class | all | −100–200 B per enum |
+| Opportunity | Category | Services | Estimate | Status |
+|---|---|---|---|---|
+| Generic `equals`/`hashCode` through `SerializableStruct` (opt-in customization; slower) | Generated_Model_Class | all | −2–6% of model bytes | *(Changed by size-levers-round2: applied as the default for `hashCode` and `equalsBySdkFields` through `SchemaEquality`, with the opt-out `generatedEqualsAndHashCode` in `customization.config`; −120,975 B on the 7 services. `equals` stays generated.)* |
+| Drop generated `*Copier` classes for collection shapes in favor of a schema-driven copier | other | all | −1–3 KB per 10 collection shapes | Open (FU-47) |
+| Share prelude-targeting member constants across classes in `<Svc>SharedSerde` | Schemas | all | −0.5–1% | Open |
+| Generate paginators as a generic schema-driven paginator for `@paginated` | client classes | SQS, SNS, CloudWatch, Route 53, Secrets Manager, DynamoDB | −20–40% of paginator classes | *(Changed by size-levers-round2: applied as `SchemaPageFetcher`, which replaces the nested fetcher class; −124,410 B on the 7 services. Route 53 `ListResourceRecordSets` keeps its generated fetcher.)* |
+| Remove `sdkFieldNameToField` overrides (derived default) | Generated_Model_Class | all | small | *(Changed by size-levers-round2: applied to builders, with `sdkFields()`, −249,684 B on the 7 services; model classes keep their overrides.)* |
+| Move the `UNKNOWN_TO_SDK_VERSION`/`knownValues` boilerplate in enums into a shared base helper | Generated_Model_Class | all | −100–200 B per enum | *(Changed by size-levers-round2: `VALUE_MAP` is built by `SdkEnums.valueMap` and `knownValues` delegates to `SdkEnums`, −31,873 B on the 7 services; `fromValue` stays generated.)* |
 
 
 ### D.6 Request pipeline rewrite

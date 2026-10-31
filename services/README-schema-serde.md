@@ -58,6 +58,36 @@ Using the rollback for more than that means moving those callers back to the con
 (`DynamoDbOperations.GET_ITEM`). The layout switch alone (`-Daws.codegen.schemaLayout=partitions`)
 has no such limit, because no hand-written code references holders or hosted fields.
 
+## Model `equals` and `hashCode`
+
+Schema-path model classes compute `hashCode()` and the member comparison of `equals()`
+(`equalsBySdkFields`) from the model schema through `SchemaEquality` (size-report row 7). The
+results are the same as the per-member generated methods, but the calls are about 2–12× slower.
+The SDK's request and response processing does not call them; user code that compares models or
+uses them as map or set keys pays the difference. A service keeps the per-member generated
+methods with this `customization.config` entry:
+
+```json
+"generatedEqualsAndHashCode": true
+```
+
+No service on this branch sets it.
+
+## `sdkFields()` and code shrinkers
+
+Generated builders inherit `sdkFields()` and `sdkFieldNameToField()` from `SdkPojo`; model
+classes keep overrides that call the same code. Both read the field settings of the service from
+the `@SdkFieldsSettings` annotation on the model package's `package-info` class. An application
+that shrinks or obfuscates its code (ProGuard, R8) must keep both:
+
+```
+-keep class **.package-info
+-keepattributes RuntimeVisibleAnnotations
+```
+
+Without them, `sdkFields()` and `sdkFieldNameToField()` of the generated classes throw
+`IllegalStateException`. The schema serde path itself never calls them.
+
 ## Non-prototype services cannot regenerate here until phase 6
 
 Schema codegen makes the IntermediateModel Smithy-only and removes the legacy marshaller
