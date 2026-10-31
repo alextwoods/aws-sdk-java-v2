@@ -74,10 +74,8 @@ public final class JsonItemAttributeConverter implements AttributeConverter<Json
 
     @Override
     public JsonNode transformTo(AttributeValue input) {
-        if (AttributeValue.fromNul(true).equals(input)) {
-            return NullJsonNode.instance();
-        }
-        return EnhancedAttributeValue.fromAttributeValue(input).convert(VISITOR);
+        EnhancedAttributeValue value = EnhancedAttributeValue.fromAttributeValue(input);
+        return value.isNull() ? NullJsonNode.instance() : value.convert(VISITOR);
     }
 
     private static final class Visitor extends TypeConvertingVisitor<JsonNode> {

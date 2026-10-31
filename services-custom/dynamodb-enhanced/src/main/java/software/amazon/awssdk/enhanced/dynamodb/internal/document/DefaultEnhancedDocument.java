@@ -121,7 +121,8 @@ public class DefaultEnhancedDocument implements EnhancedDocument {
             return false;
         }
         Object attributeValue = nonAttributeValueMap.get(attributeName);
-        return attributeValue == null || NULL_ATTRIBUTE_VALUE.equals(attributeValue);
+        return attributeValue == null
+               || attributeValue instanceof AttributeValue && Boolean.TRUE.equals(((AttributeValue) attributeValue).nul());
     }
 
     @Override

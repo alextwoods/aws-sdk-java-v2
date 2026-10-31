@@ -15,7 +15,6 @@
 
 package software.amazon.awssdk.enhanced.dynamodb.internal.conditional;
 
-import static software.amazon.awssdk.enhanced.dynamodb.internal.AttributeValues.nullAttributeValue;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.EnhancedClientUtils.cleanAttributeName;
 
 import java.util.ArrayList;
@@ -113,7 +112,7 @@ public final class QueryConditionalUtils {
 
     public static void validatePartitionKeyConstraints(KeyResolution keyResolution, String indexName) {
         if (keyResolution.isCompositePartition()) {
-            if (keyResolution.partitionValues.contains(nullAttributeValue())) {
+            if (containsNul(keyResolution.partitionValues)) {
                 throw new IllegalArgumentException(String.format(NULL_PARTITION_KEYS_ERROR, indexName));
             }
             if (keyResolution.partitionValues.size() != keyResolution.partitionKeys.size()) {
@@ -123,7 +122,7 @@ public final class QueryConditionalUtils {
             }
         } else {
             if (!keyResolution.hasPartitionValues() || keyResolution.partitionValues.get(0) == null ||
-                keyResolution.partitionValues.get(0).equals(nullAttributeValue())) {
+                isNul(keyResolution.partitionValues.get(0))) {
                 throw new IllegalArgumentException(String.format(NULL_PARTITION_KEY_ERROR, indexName));
             }
         }
@@ -138,10 +137,27 @@ public final class QueryConditionalUtils {
             if (keyResolution.sortValues.size() > keyResolution.sortKeys.size()) {
                 throw new IllegalArgumentException(String.format(SORT_KEY_SIZE_MISMATCH_ERROR, indexName));
             }
-            if (keyResolution.sortValues.contains(nullAttributeValue())) {
+            if (containsNul(keyResolution.sortValues)) {
                 throw new IllegalArgumentException(String.format(NULL_SORT_KEY_ERROR, indexName));
             }
         }
+    }
+
+    /**
+     * Whether any of {@code values} is a DynamoDB NUL value. Reads {@code nul()} instead of comparing each value with a
+     * NUL {@link AttributeValue}, which compares every member of the union.
+     */
+    static boolean containsNul(List<AttributeValue> values) {
+        for (AttributeValue value : values) {
+            if (isNul(value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isNul(AttributeValue value) {
+        return value != null && Boolean.TRUE.equals(value.nul());
     }
 
     private static List<String> resolvePartitionKeys(TableSchema<?> tableSchema, String indexName) {

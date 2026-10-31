@@ -18,9 +18,11 @@ package software.amazon.awssdk.enhanced.dynamodb.internal.conditional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import software.amazon.awssdk.core.SdkBytes;
 import software.amazon.awssdk.enhanced.dynamodb.Key;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.functionaltests.models.FakeItem;
@@ -83,5 +85,44 @@ class QueryConditionalUtilsTest {
 
         assertThatThrownBy(() -> resolution.partitionValues.add(AttributeValue.builder().s("newVal").build()))
             .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void validatePartitionKeyConstraints_nulPartitionValue_throws() {
+        KeyResolution single = keys(Collections.singletonList(AttributeValue.fromNul(true)), Collections.emptyList());
+        assertThatThrownBy(() -> QueryConditionalUtils.validatePartitionKeyConstraints(single, "idx"))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        KeyResolution composite = new KeyResolution(Arrays.asList("pk1", "pk2"),
+                                                    Arrays.asList(AttributeValue.fromS("a"), AttributeValue.fromNul(true)),
+                                                    Collections.emptyList(), Collections.emptyList());
+        assertThatThrownBy(() -> QueryConditionalUtils.validatePartitionKeyConstraints(composite, "idx"))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void validateSortKeyConstraints_nulSortValue_throws() {
+        KeyResolution resolution = keys(Collections.singletonList(AttributeValue.fromS("a")),
+                                        Collections.singletonList(AttributeValue.fromNul(true)));
+        assertThatThrownBy(() -> QueryConditionalUtils.validateSortKeyConstraints(resolution, "idx"))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void validateKeyConstraints_valuesThatAreNotNul_pass() {
+        List<AttributeValue> values = Arrays.asList(AttributeValue.fromS("a"), AttributeValue.fromN("1"),
+                                                    AttributeValue.fromB(SdkBytes.fromUtf8String("b")),
+                                                    AttributeValue.fromBool(false), AttributeValue.fromNul(false));
+        for (AttributeValue value : values) {
+            KeyResolution resolution = keys(Collections.singletonList(value), Collections.singletonList(value));
+            QueryConditionalUtils.validatePartitionKeyConstraints(resolution, "idx");
+            QueryConditionalUtils.validateSortKeyConstraints(resolution, "idx");
+        }
+    }
+
+    private static KeyResolution keys(List<AttributeValue> partitionValues, List<AttributeValue> sortValues) {
+        return new KeyResolution(Collections.singletonList("pk1"), partitionValues,
+                                 sortValues.isEmpty() ? Collections.emptyList() : Collections.singletonList("sk1"),
+                                 sortValues);
     }
 }

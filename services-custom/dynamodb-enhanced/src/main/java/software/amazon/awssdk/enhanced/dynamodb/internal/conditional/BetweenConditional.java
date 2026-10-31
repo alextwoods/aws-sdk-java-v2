@@ -15,12 +15,12 @@
 
 package software.amazon.awssdk.enhanced.dynamodb.internal.conditional;
 
-import static software.amazon.awssdk.enhanced.dynamodb.internal.AttributeValues.nullAttributeValue;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.conditional.QueryConditionalUtils.BETWEEN_OPERATOR;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.conditional.QueryConditionalUtils.SECOND_VALUE_TOKEN_MAPPER;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.conditional.QueryConditionalUtils.addNonRightmostSortKeyConditions;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.conditional.QueryConditionalUtils.addPartitionKeyConditions;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.conditional.QueryConditionalUtils.buildExpression;
+import static software.amazon.awssdk.enhanced.dynamodb.internal.conditional.QueryConditionalUtils.containsNul;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.conditional.QueryConditionalUtils.resolveKeys;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.conditional.QueryConditionalUtils.validatePartitionKeyConstraints;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.conditional.QueryConditionalUtils.validateSortKeyConstraints;
@@ -64,7 +64,7 @@ public class BetweenConditional implements QueryConditional {
         validateSortKeyConstraints(keyResolution1, indexName);
 
         if (!keyResolution1.hasSortValues() || !keyResolution2.hasSortValues() ||
-            keyResolution2.sortValues.contains(nullAttributeValue())) {
+            containsNul(keyResolution2.sortValues)) {
             throw new IllegalArgumentException(String.format(BETWEEN_NULL_SORT_KEY_ERROR, indexName));
         }
     }

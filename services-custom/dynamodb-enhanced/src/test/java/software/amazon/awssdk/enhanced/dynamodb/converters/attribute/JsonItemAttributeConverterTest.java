@@ -16,11 +16,13 @@
 package software.amazon.awssdk.enhanced.dynamodb.converters.attribute;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static software.amazon.awssdk.enhanced.dynamodb.converters.attribute.ConverterTestUtils.transformFrom;
 import static software.amazon.awssdk.enhanced.dynamodb.converters.attribute.ConverterTestUtils.transformTo;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.EnhancedAttributeValue.fromNumber;
 import static software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.EnhancedAttributeValue.fromString;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -33,12 +35,23 @@ import software.amazon.awssdk.enhanced.dynamodb.internal.converter.attribute.Jso
 import software.amazon.awssdk.protocols.jsoncore.JsonNode;
 import software.amazon.awssdk.protocols.jsoncore.internal.ArrayJsonNode;
 import software.amazon.awssdk.protocols.jsoncore.internal.BooleanJsonNode;
+import software.amazon.awssdk.protocols.jsoncore.internal.NullJsonNode;
 import software.amazon.awssdk.protocols.jsoncore.internal.NumberJsonNode;
 import software.amazon.awssdk.protocols.jsoncore.internal.ObjectJsonNode;
 import software.amazon.awssdk.protocols.jsoncore.internal.StringJsonNode;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 
 class JsonItemAttributeConverterTest {
+
+    @Test
+    void jsonAttributeConverterWithNul() {
+        JsonItemAttributeConverter converter = JsonItemAttributeConverter.create();
+        assertThat(transformTo(converter, AttributeValue.fromNul(true))).isSameAs(NullJsonNode.instance());
+        assertThat(transformTo(converter, AttributeValue.fromM(Collections.singletonMap("k", AttributeValue.fromNul(true)))))
+            .isEqualTo(new ObjectJsonNode(Collections.<String, JsonNode>singletonMap("k", NullJsonNode.instance())));
+        assertThatThrownBy(() -> transformTo(converter, AttributeValue.fromNul(false)))
+            .isInstanceOf(IllegalStateException.class);
+    }
 
     @Test
     void jsonAttributeConverterWithString() {
