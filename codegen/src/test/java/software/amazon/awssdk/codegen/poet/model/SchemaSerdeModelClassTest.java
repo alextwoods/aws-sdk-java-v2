@@ -19,15 +19,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static software.amazon.awssdk.codegen.poet.PoetMatchers.generatesTo;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import org.hamcrest.MatcherAssert;
@@ -108,6 +113,8 @@ class SchemaSerdeModelClassTest {
 
     private static IntermediateModel model;
     private static SchemaCodegen codegen;
+    private static IntermediateModel generatedEqualsModel;
+    private static SchemaCodegen generatedEqualsCodegen;
 
     @TempDir
     Path dir;
@@ -119,16 +126,34 @@ class SchemaSerdeModelClassTest {
                             .addUnparsedModel("demo.smithy", MODEL)
                             .assemble()
                             .unwrap();
-        model = new SmithyIntermediateModelBuilder(SmithyModels.builder()
-                                                               .model(smithy)
-                                                               .customizationConfig(CustomizationConfig.create())
-                                                               .build())
-            .build();
+        model = intermediateModel(smithy, CustomizationConfig.create());
         codegen = SchemaCodegen.create(model, TraitInitializers.load(SchemaSerdeModelClassTest.class.getClassLoader()));
+
+        CustomizationConfig generatedEquals = CustomizationConfig.create();
+        generatedEquals.setGeneratedEqualsAndHashCode(true);
+        generatedEqualsModel = intermediateModel(smithy, generatedEquals);
+        generatedEqualsCodegen = SchemaCodegen.create(generatedEqualsModel,
+                                                      TraitInitializers.load(SchemaSerdeModelClassTest.class.getClassLoader()));
+    }
+
+    private static IntermediateModel intermediateModel(Model smithy, CustomizationConfig customizationConfig) {
+        return new SmithyIntermediateModelBuilder(SmithyModels.builder()
+                                                              .model(smithy)
+                                                              .customizationConfig(customizationConfig)
+                                                              .build())
+            .build();
     }
 
     private static ClassSpec modelClass(String shapeName) {
         return ModelPackageCompiler.modelClass(model, codegen, shapeName);
+    }
+
+    /**
+     * The model class generated with the {@code generatedEqualsAndHashCode} customization, which keeps the per-member
+     * {@code hashCode} and {@code equalsBySdkFields}.
+     */
+    private static ClassSpec generatedEqualsModelClass(String shapeName) {
+        return ModelPackageCompiler.modelClass(generatedEqualsModel, generatedEqualsCodegen, shapeName);
     }
 
     private static ClassSpec schemaClass(String simpleName) {
@@ -159,6 +184,17 @@ class SchemaSerdeModelClassTest {
     @Test
     void structure_matchesGoldenFile() {
         MatcherAssert.assertThat(modelClass("Thing"), generatesTo("schemaserde/thing.java"));
+    }
+
+    @Test
+    void generatedEqualsAndHashCode_request_matchesGoldenFile() {
+        MatcherAssert.assertThat(generatedEqualsModelClass("GetThingRequest"),
+                                 generatesTo("schemaserde/getthingrequest-generatedequals.java"));
+    }
+
+    @Test
+    void generatedEqualsAndHashCode_structure_matchesGoldenFile() {
+        MatcherAssert.assertThat(generatedEqualsModelClass("Thing"), generatesTo("schemaserde/thing-generatedequals.java"));
     }
 
     @Test
@@ -330,6 +366,115 @@ class SchemaSerdeModelClassTest {
             assertThat(checked.get("GetThingRequest")).contains("Id=PATH", "Token=HEADER", "Version=QUERY_PARAM");
             assertThat(checked.get("GetThingResponse")).contains("Count=HEADER");
             assertThat(checked.get("Thing")).allMatch(location -> location.endsWith("=PAYLOAD"));
+        }
+    }
+
+    /**
+     * The schema-driven {@code hashCode} and {@code equalsBySdkFields} ({@code SchemaEquality}) see a class's state only
+     * through {@code getMemberValue} over {@code sdkSchema().members()}. For every generated model class that is not an
+     * exception: the schema has one member per non-streaming member, {@code getMemberValue} of each member returns the
+     * very object a declared instance field holds, those fields are all of the class's declared instance fields (except
+     * a union's {@code type}, which follows the set member), and an instance with one member set is not equal to, and
+     * does not hash like, the empty instance. A field that the walk does not reach would fail here instead of being
+     * silently left out of {@code equals} and {@code hashCode}.
+     */
+    @Test
+    void genericEquality_readsEveryMemberField() throws Exception {
+        try (URLClassLoader loader = RuntimeCompiler.classLoader(compileModelPackage())) {
+            Map<String, Set<String>> checked = new TreeMap<>();
+            for (ShapeModel shape : model.getShapes().values()) {
+                if (shape.getShapeType() == ShapeType.Exception || roleOf(shape.getShapeType()) == null) {
+                    continue;
+                }
+                String name = shape.getShapeName();
+                Class<?> type = loader.loadClass(PACKAGE + "." + name);
+                assertThat(SerializableStruct.class).as(name).isAssignableFrom(type);
+                Schema schema = (Schema) type.getField("SCHEMA").get(null);
+                assertThat(schema.members()).as(name).hasSize(shape.getNonStreamingMembers().size());
+
+                Set<String> expected = new TreeSet<>();
+                for (Field field : type.getDeclaredFields()) {
+                    if (!Modifier.isStatic(field.getModifiers()) && !field.isSynthetic()
+                        && !(shape.isUnion() && "type".equals(field.getName()))) {
+                        expected.add(field.getName());
+                    }
+                }
+
+                Object empty = schema.shapeBuilder().build();
+                Set<String> read = new TreeSet<>();
+                for (Schema member : schema.members()) {
+                    SerializableStruct one = withOnlyMember(schema, member);
+                    Object value = one.getMemberValue(member);
+                    List<String> holders = new ArrayList<>();
+                    for (Field field : type.getDeclaredFields()) {
+                        if (!Modifier.isStatic(field.getModifiers()) && expected.contains(field.getName())) {
+                            field.setAccessible(true);
+                            if (field.get(one) == value) {
+                                holders.add(field.getName());
+                            }
+                        }
+                    }
+                    String what = name + "." + member.memberName();
+                    assertThat(holders).as(what + " is held by exactly one field").hasSize(1);
+                    read.addAll(holders);
+
+                    assertThat(one).as(what).isEqualTo(withOnlyMember(schema, member));
+                    assertThat(one.hashCode()).as(what).isEqualTo(withOnlyMember(schema, member).hashCode());
+                    assertThat(one).as(what).isNotEqualTo(empty);
+                    assertThat(empty).as(what).isNotEqualTo(one);
+                    assertThat(one.hashCode()).as(what).isNotEqualTo(empty.hashCode());
+                }
+                assertThat(read).as(name).isEqualTo(expected);
+                checked.put(name, read);
+            }
+
+            assertThat(checked).containsOnlyKeys("GetThingRequest", "GetThingResponse", "DeleteThingRequest",
+                                                 "DeleteThingResponse", "Thing", "Choice", "Unit");
+            assertThat(checked.get("GetThingRequest")).hasSize(9);
+            assertThat(checked.get("Choice")).containsExactly("nothing", "number", "text");
+        }
+    }
+
+    /**
+     * An instance of the class of {@code schema} with only {@code member} set, through
+     * {@code ShapeBuilder.setMemberValue}, to a fresh demo value.
+     */
+    private static SerializableStruct withOnlyMember(Schema schema, Schema member) {
+        ShapeBuilder<?> builder = schema.shapeBuilder();
+        builder.setMemberValue(member, demoValue(member));
+        return (SerializableStruct) builder.build();
+    }
+
+    /**
+     * A new value for a member of the demo model, with a non-zero hash code. Fails on a member type the demo model does
+     * not use yet.
+     */
+    private static Object demoValue(Schema member) {
+        switch (member.type()) {
+            case STRING:
+            case ENUM:
+                return "v-" + member.memberName();
+            case INTEGER:
+                return Integer.valueOf(1000 + member.memberIndex());
+            case LONG:
+                return Long.valueOf(1000L + member.memberIndex());
+            case BOOLEAN:
+                return Boolean.TRUE;
+            case TIMESTAMP:
+                return Instant.ofEpochSecond(1000L + member.memberIndex());
+            case BLOB:
+                return SdkBytes.fromUtf8String("b-" + member.memberName());
+            case LIST:
+                return Collections.singletonList(demoValue(member.memberTarget().listMember()));
+            case MAP:
+                return Collections.singletonMap("k", demoValue(member.memberTarget().mapValueMember()));
+            case STRUCTURE:
+            case UNION:
+                Schema target = member.memberTarget();
+                return target.members().isEmpty() ? target.shapeBuilder().build()
+                                                  : withOnlyMember(target, target.members().get(0));
+            default:
+                throw new AssertionError("No demo value for " + member.type() + " member " + member.memberName());
         }
     }
 

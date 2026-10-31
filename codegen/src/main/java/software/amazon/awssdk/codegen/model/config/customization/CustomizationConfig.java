@@ -434,6 +434,13 @@ public class CustomizationConfig {
      */
     private boolean stagedClientProtocols;
 
+    /**
+     * Whether schema serde model classes keep the per-member generated {@code hashCode} and {@code equalsBySdkFields}
+     * instead of delegating to {@code SchemaEquality} (size-report row 7). Off by default: the schema-driven methods are
+     * smaller and 2 to 12 times slower. Has no effect on classes without schema serde.
+     */
+    private boolean generatedEqualsAndHashCode;
+
     private CustomizationConfig() {
     }
 
@@ -1109,6 +1116,14 @@ public class CustomizationConfig {
 
     public void setStagedClientProtocols(boolean stagedClientProtocols) {
         this.stagedClientProtocols = stagedClientProtocols;
+    }
+
+    public boolean isGeneratedEqualsAndHashCode() {
+        return generatedEqualsAndHashCode;
+    }
+
+    public void setGeneratedEqualsAndHashCode(boolean generatedEqualsAndHashCode) {
+        this.generatedEqualsAndHashCode = generatedEqualsAndHashCode;
     }
 
     /**

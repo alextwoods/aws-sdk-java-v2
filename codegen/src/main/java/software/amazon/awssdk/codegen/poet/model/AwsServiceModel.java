@@ -500,9 +500,13 @@ public class AwsServiceModel implements ClassSpec {
                 methodSpecs.add(toBuilderMethod());
                 methodSpecs.add(builderMethod());
                 methodSpecs.add(serializableBuilderClass());
-                methodSpecs.add(addModifier(modelMethodOverrides.hashCodeMethod(shapeModel), FINAL));
+                boolean genericEquality = schemaSerde != null && schemaSerde.usesGenericEquality();
+                methodSpecs.add(addModifier(genericEquality ? modelMethodOverrides.schemaHashCodeMethod(shapeModel)
+                                                            : modelMethodOverrides.hashCodeMethod(shapeModel), FINAL));
                 methodSpecs.add(addModifier(modelMethodOverrides.equalsMethod(shapeModel), FINAL));
-                methodSpecs.add(addModifier(modelMethodOverrides.equalsBySdkFieldsMethod(shapeModel), FINAL));
+                methodSpecs.add(addModifier(genericEquality ? modelMethodOverrides.schemaEqualsBySdkFieldsMethod()
+                                                            : modelMethodOverrides.equalsBySdkFieldsMethod(shapeModel),
+                                            FINAL));
                 methodSpecs.add(addModifier(schemaSerde != null && schemaSerde.usesToStringSerializer()
                                             ? modelMethodOverrides.toStringMethod(schemaSerde.toStringBody())
                                             : modelMethodOverrides.toStringMethod(shapeModel), FINAL));

@@ -1,0 +1,6 @@
+{
+    "type": "feature",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "Generated model classes of services on the schema-based serialization path now compute `hashCode()` and the member comparison of `equals()` from the model schema, which reduces JAR size. These methods are about 2 to 12 times slower than before. SDK request and response processing does not call them; the CloudWatch metric publisher (when it aggregates metrics on its background thread) and the DynamoDB Enhanced Client (in the auto-generated timestamp extension for nested lists of maps, and when merging expressions) do. Set `generatedEqualsAndHashCode` in a service's `customization.config` to keep the generated per-member methods."
+}

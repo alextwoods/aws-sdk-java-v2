@@ -4,7 +4,6 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import software.amazon.awssdk.annotations.Generated;
@@ -14,6 +13,7 @@ import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
 import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.SdkPojo;
 import software.amazon.awssdk.core.document.Document;
+import software.amazon.awssdk.core.schema.SchemaEquality;
 import software.amazon.awssdk.core.schema.SchemaSerdeSupport;
 import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
 import software.amazon.awssdk.core.util.DefaultSdkAutoConstructList;
@@ -140,12 +140,7 @@ public final class PutDocRequest extends DocsRequest implements ToCopyableBuilde
 
   @Override
   public final int hashCode() {
-    int hashCode = 1;
-    hashCode = 31 * hashCode + super.hashCode();
-    hashCode = 31 * hashCode + Objects.hashCode(doc());
-    hashCode = 31 * hashCode + Objects.hashCode(hasDocs() ? docs() : null);
-    hashCode = 31 * hashCode + Objects.hashCode(hasDocMap() ? docMap() : null);
-    return hashCode;
+    return SchemaEquality.hashCode(31 + super.hashCode(), this);
   }
 
   @Override
@@ -155,17 +150,7 @@ public final class PutDocRequest extends DocsRequest implements ToCopyableBuilde
 
   @Override
   public final boolean equalsBySdkFields(Object obj) {
-    if (this == obj) {
-      return true;
-    }
-    if (obj == null) {
-      return false;
-    }
-    if (!(obj instanceof PutDocRequest)) {
-      return false;
-    }
-    PutDocRequest other = (PutDocRequest) obj;
-    return Objects.equals(doc(), other.doc())&&hasDocs() == other.hasDocs() && Objects.equals(docs(), other.docs())&&hasDocMap() == other.hasDocMap() && Objects.equals(docMap(), other.docMap());
+    return SchemaEquality.equals(this, obj);
   }
 
   /**

@@ -4,7 +4,6 @@ import java.io.Serializable;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -13,6 +12,7 @@ import software.amazon.awssdk.annotations.Mutable;
 import software.amazon.awssdk.annotations.NotThreadSafe;
 import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.SdkPojo;
+import software.amazon.awssdk.core.schema.SchemaEquality;
 import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
 import software.amazon.awssdk.core.util.SdkAutoConstructList;
 import software.amazon.awssdk.core.util.SdkAutoConstructMap;
@@ -113,11 +113,7 @@ public final class Choice implements SdkPojo, Serializable, ToCopyableBuilder<Ch
 
     @Override
     public final int hashCode() {
-        int hashCode = 1;
-        hashCode = 31 * hashCode + Objects.hashCode(text());
-        hashCode = 31 * hashCode + Objects.hashCode(number());
-        hashCode = 31 * hashCode + Objects.hashCode(nothing());
-        return hashCode;
+        return SchemaEquality.hashCode(this);
     }
 
     @Override
@@ -127,18 +123,7 @@ public final class Choice implements SdkPojo, Serializable, ToCopyableBuilder<Ch
 
     @Override
     public final boolean equalsBySdkFields(Object obj) {
-        if (this == obj) {
-            return true;
-        }
-        if (obj == null) {
-            return false;
-        }
-        if (!(obj instanceof Choice)) {
-            return false;
-        }
-        Choice other = (Choice) obj;
-        return Objects.equals(text(), other.text()) && Objects.equals(number(), other.number())
-                && Objects.equals(nothing(), other.nothing());
+        return SchemaEquality.equals(this, obj);
     }
 
     /**

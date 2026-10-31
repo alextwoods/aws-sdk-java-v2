@@ -9,6 +9,7 @@ import software.amazon.awssdk.annotations.Mutable;
 import software.amazon.awssdk.annotations.NotThreadSafe;
 import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.SdkPojo;
+import software.amazon.awssdk.core.schema.SchemaEquality;
 import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
 import software.amazon.awssdk.schema.Schema;
 import software.amazon.awssdk.schema.SchemaUtils;
@@ -52,8 +53,7 @@ public final class Unit implements SdkPojo, Serializable, ToCopyableBuilder<Unit
 
     @Override
     public final int hashCode() {
-        int hashCode = 1;
-        return hashCode;
+        return SchemaEquality.hashCode(this);
     }
 
     @Override
@@ -63,16 +63,7 @@ public final class Unit implements SdkPojo, Serializable, ToCopyableBuilder<Unit
 
     @Override
     public final boolean equalsBySdkFields(Object obj) {
-        if (this == obj) {
-            return true;
-        }
-        if (obj == null) {
-            return false;
-        }
-        if (!(obj instanceof Unit)) {
-            return false;
-        }
-        return true;
+        return SchemaEquality.equals(this, obj);
     }
 
     /**

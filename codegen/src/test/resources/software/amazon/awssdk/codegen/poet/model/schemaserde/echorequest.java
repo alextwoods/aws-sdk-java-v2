@@ -4,7 +4,6 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -15,6 +14,7 @@ import software.amazon.awssdk.annotations.NotThreadSafe;
 import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
 import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.SdkPojo;
+import software.amazon.awssdk.core.schema.SchemaEquality;
 import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
 import software.amazon.awssdk.core.util.DefaultSdkAutoConstructList;
 import software.amazon.awssdk.core.util.SdkAutoConstructList;
@@ -126,12 +126,7 @@ public final class EchoRequest extends SharedRequest implements ToCopyableBuilde
 
   @Override
   public final int hashCode() {
-    int hashCode = 1;
-    hashCode = 31 * hashCode + super.hashCode();
-    hashCode = 31 * hashCode + Objects.hashCode(name());
-    hashCode = 31 * hashCode + Objects.hashCode(thing());
-    hashCode = 31 * hashCode + Objects.hashCode(hasThings() ? things() : null);
-    return hashCode;
+    return SchemaEquality.hashCode(31 + super.hashCode(), this);
   }
 
   @Override
@@ -141,17 +136,7 @@ public final class EchoRequest extends SharedRequest implements ToCopyableBuilde
 
   @Override
   public final boolean equalsBySdkFields(Object obj) {
-    if (this == obj) {
-      return true;
-    }
-    if (obj == null) {
-      return false;
-    }
-    if (!(obj instanceof EchoRequest)) {
-      return false;
-    }
-    EchoRequest other = (EchoRequest) obj;
-    return Objects.equals(name(), other.name())&&Objects.equals(thing(), other.thing())&&hasThings() == other.hasThings() && Objects.equals(things(), other.things());
+    return SchemaEquality.equals(this, obj);
   }
 
   /**

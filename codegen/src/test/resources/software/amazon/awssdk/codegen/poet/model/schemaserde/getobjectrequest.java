@@ -3,7 +3,6 @@ package software.amazon.awssdk.services.greedy.model;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import software.amazon.awssdk.annotations.Generated;
@@ -12,6 +11,7 @@ import software.amazon.awssdk.annotations.NotThreadSafe;
 import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
 import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.SdkPojo;
+import software.amazon.awssdk.core.schema.SchemaEquality;
 import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
 import software.amazon.awssdk.schema.PreludeSchemas;
 import software.amazon.awssdk.schema.Schema;
@@ -118,12 +118,7 @@ public final class GetObjectRequest extends GreedyRequest implements
 
     @Override
     public final int hashCode() {
-        int hashCode = 1;
-        hashCode = 31 * hashCode + super.hashCode();
-        hashCode = 31 * hashCode + Objects.hashCode(bucket());
-        hashCode = 31 * hashCode + Objects.hashCode(key());
-        hashCode = 31 * hashCode + Objects.hashCode(version());
-        return hashCode;
+        return SchemaEquality.hashCode(31 + super.hashCode(), this);
     }
 
     @Override
@@ -133,18 +128,7 @@ public final class GetObjectRequest extends GreedyRequest implements
 
     @Override
     public final boolean equalsBySdkFields(Object obj) {
-        if (this == obj) {
-            return true;
-        }
-        if (obj == null) {
-            return false;
-        }
-        if (!(obj instanceof GetObjectRequest)) {
-            return false;
-        }
-        GetObjectRequest other = (GetObjectRequest) obj;
-        return Objects.equals(bucket(), other.bucket()) && Objects.equals(key(), other.key())
-                && Objects.equals(version(), other.version());
+        return SchemaEquality.equals(this, obj);
     }
 
     /**

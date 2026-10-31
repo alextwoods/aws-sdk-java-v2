@@ -6,7 +6,6 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import software.amazon.awssdk.annotations.Generated;
@@ -16,6 +15,7 @@ import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
 import software.amazon.awssdk.core.SdkBytes;
 import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.SdkPojo;
+import software.amazon.awssdk.core.schema.SchemaEquality;
 import software.amazon.awssdk.core.schema.SchemaSerdeSupport;
 import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
 import software.amazon.awssdk.core.util.DefaultSdkAutoConstructList;
@@ -265,18 +265,7 @@ public final class GetThingRequest extends DemoRequest implements ToCopyableBuil
 
   @Override
   public final int hashCode() {
-    int hashCode = 1;
-    hashCode = 31 * hashCode + super.hashCode();
-    hashCode = 31 * hashCode + Objects.hashCode(id());
-    hashCode = 31 * hashCode + Objects.hashCode(token());
-    hashCode = 31 * hashCode + Objects.hashCode(version());
-    hashCode = 31 * hashCode + Objects.hashCode(hasTags() ? tags() : null);
-    hashCode = 31 * hashCode + Objects.hashCode(hasNames() ? names() : null);
-    hashCode = 31 * hashCode + Objects.hashCode(colorAsString());
-    hashCode = 31 * hashCode + Objects.hashCode(when());
-    hashCode = 31 * hashCode + Objects.hashCode(data());
-    hashCode = 31 * hashCode + Objects.hashCode(nested());
-    return hashCode;
+    return SchemaEquality.hashCode(31 + super.hashCode(), this);
   }
 
   @Override
@@ -286,17 +275,7 @@ public final class GetThingRequest extends DemoRequest implements ToCopyableBuil
 
   @Override
   public final boolean equalsBySdkFields(Object obj) {
-    if (this == obj) {
-      return true;
-    }
-    if (obj == null) {
-      return false;
-    }
-    if (!(obj instanceof GetThingRequest)) {
-      return false;
-    }
-    GetThingRequest other = (GetThingRequest) obj;
-    return Objects.equals(id(), other.id())&&Objects.equals(token(), other.token())&&Objects.equals(version(), other.version())&&hasTags() == other.hasTags() && Objects.equals(tags(), other.tags())&&hasNames() == other.hasNames() && Objects.equals(names(), other.names())&&Objects.equals(colorAsString(), other.colorAsString())&&Objects.equals(when(), other.when())&&Objects.equals(data(), other.data())&&Objects.equals(nested(), other.nested());
+    return SchemaEquality.equals(this, obj);
   }
 
   /**

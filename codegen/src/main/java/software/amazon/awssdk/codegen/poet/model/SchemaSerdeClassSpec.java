@@ -35,6 +35,7 @@ import java.util.Map;
 import software.amazon.awssdk.codegen.model.intermediate.IntermediateModel;
 import software.amazon.awssdk.codegen.model.intermediate.MemberModel;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeModel;
+import software.amazon.awssdk.codegen.model.intermediate.ShapeType;
 import software.amazon.awssdk.codegen.poet.schema.SchemaSerdeModel;
 import software.amazon.awssdk.codegen.poet.schema.SchemaSerdeModel.Entry;
 import software.amazon.awssdk.codegen.poet.schema.SchemaSerdeModel.MemberBinding;
@@ -71,7 +72,6 @@ final class SchemaSerdeClassSpec {
     static final String SCHEMA_FIELD = "SCHEMA";
     private static final String GREEDY_SDK_FIELDS = SchemaSerdeModel.GREEDY_SDK_FIELDS;
 
-
     private static final ClassName STRUCT_MEMBER_CONSUMER =
         SchemaRuntimeType.SHAPE_DESERIALIZER.nestedClass("StructMemberConsumer");
     private static final String SERIALIZER = "serializer";
@@ -88,9 +88,17 @@ final class SchemaSerdeClassSpec {
     private final ClassName builderImpl;
     private final Model smithy;
 
+    /**
+     * Whether {@code hashCode} and {@code equalsBySdkFields} may delegate to {@code SchemaEquality} instead of comparing
+     * every member in generated code (size-report row 7). On unless the service's {@code customization.config} sets
+     * {@code generatedEqualsAndHashCode}. The schema-driven methods are smaller and slower.
+     */
+    private final boolean genericEquality;
+
     SchemaSerdeClassSpec(IntermediateModel model, SchemaSerdeModel serde, Entry entry) {
         this.entry = entry;
         this.smithy = model.smithyModel();
+        this.genericEquality = !model.getCustomizationConfig().isGeneratedEqualsAndHashCode();
         this.serde = serde;
         this.sharedSerde = new SharedSerdeSpec(serde, model);
         this.typeProvider = new TypeProvider(model);
@@ -312,6 +320,30 @@ final class SchemaSerdeClassSpec {
             return CodeBlock.of("return $N.$N($N);\n", GREEDY_SDK_FIELDS, greedyMethod, SCHEMA_FIELD);
         }
         return CodeBlock.of("return $T.$N(this);\n", SchemaRuntimeType.SDK_FIELDS_FROM_SCHEMA, inheritedMethod);
+    }
+
+    /**
+     * Whether {@code hashCode} and {@code equalsBySdkFields} delegate to {@code SchemaEquality}: unless the
+     * {@code generatedEqualsAndHashCode} customization is set, for a class other than an exception (which has no
+     * generated {@code equals}) whose schema members are exactly its non-streaming members in the same order, so that
+     * the schema walk compares and folds the same values in the same order as the generated methods.
+     */
+    boolean usesGenericEquality() {
+        if (!genericEquality || shape.getShapeType() == ShapeType.Exception) {
+            return false;
+        }
+        List<MemberModel> members = shape.getNonStreamingMembers();
+        List<MemberBinding> bindings = entry.members();
+        if (bindings.size() != members.size()) {
+            return false;
+        }
+        for (int i = 0; i < bindings.size(); i++) {
+            MemberBinding binding = bindings.get(i);
+            if (binding.isStreaming() || binding.member() != members.get(i)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

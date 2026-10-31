@@ -5,7 +5,6 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -15,6 +14,7 @@ import software.amazon.awssdk.annotations.Mutable;
 import software.amazon.awssdk.annotations.NotThreadSafe;
 import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.SdkPojo;
+import software.amazon.awssdk.core.schema.SchemaEquality;
 import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
 import software.amazon.awssdk.core.util.DefaultSdkAutoConstructList;
 import software.amazon.awssdk.core.util.SdkAutoConstructList;
@@ -150,13 +150,7 @@ public final class Thing implements SdkPojo, Serializable, ToCopyableBuilder<Thi
 
   @Override
   public final int hashCode() {
-    int hashCode = 1;
-    hashCode = 31 * hashCode + Objects.hashCode(name());
-    hashCode = 31 * hashCode + Objects.hashCode(secret());
-    hashCode = 31 * hashCode + Objects.hashCode(count());
-    hashCode = 31 * hashCode + Objects.hashCode(enabled());
-    hashCode = 31 * hashCode + Objects.hashCode(hasChildren() ? children() : null);
-    return hashCode;
+    return SchemaEquality.hashCode(this);
   }
 
   @Override
@@ -166,17 +160,7 @@ public final class Thing implements SdkPojo, Serializable, ToCopyableBuilder<Thi
 
   @Override
   public final boolean equalsBySdkFields(Object obj) {
-    if (this == obj) {
-      return true;
-    }
-    if (obj == null) {
-      return false;
-    }
-    if (!(obj instanceof Thing)) {
-      return false;
-    }
-    Thing other = (Thing) obj;
-    return Objects.equals(name(), other.name())&&Objects.equals(secret(), other.secret())&&Objects.equals(count(), other.count())&&Objects.equals(enabled(), other.enabled())&&hasChildren() == other.hasChildren() && Objects.equals(children(), other.children());
+    return SchemaEquality.equals(this, obj);
   }
 
   /**

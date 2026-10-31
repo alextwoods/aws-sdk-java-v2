@@ -25,6 +25,7 @@ import software.amazon.awssdk.codegen.model.intermediate.MemberModel;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeModel;
 import software.amazon.awssdk.codegen.poet.PoetCollectors;
 import software.amazon.awssdk.codegen.poet.PoetExtension;
+import software.amazon.awssdk.codegen.schema.SchemaRuntimeType;
 import software.amazon.awssdk.utils.ToString;
 
 /**
@@ -175,6 +176,38 @@ public class ModelMethodOverrides {
         methodBuilder.addStatement("return hashCode");
 
         return methodBuilder.build();
+    }
+
+    /**
+     * {@code hashCode} through {@code SchemaEquality}, which folds the member hashes as {@link #hashCodeMethod} does. A
+     * request or response passes the generated first step, {@code 31 + super.hashCode()}, as the seed.
+     */
+    public MethodSpec schemaHashCodeMethod(ShapeModel shapeModel) {
+        MethodSpec.Builder methodBuilder = MethodSpec.methodBuilder("hashCode")
+                                                     .returns(int.class)
+                                                     .addAnnotation(Override.class)
+                                                     .addModifiers(Modifier.PUBLIC);
+        if (poetExtensions.isRequest(shapeModel) || poetExtensions.isResponse(shapeModel)) {
+            methodBuilder.addStatement("return $T.hashCode(31 + super.hashCode(), this)",
+                                       SchemaRuntimeType.SCHEMA_EQUALITY);
+        } else {
+            methodBuilder.addStatement("return $T.hashCode(this)", SchemaRuntimeType.SCHEMA_EQUALITY);
+        }
+        return methodBuilder.build();
+    }
+
+    /**
+     * {@code equalsBySdkFields} through {@code SchemaEquality}, which compares the members as
+     * {@link #equalsBySdkFieldsMethod} does.
+     */
+    public MethodSpec schemaEqualsBySdkFieldsMethod() {
+        return MethodSpec.methodBuilder("equalsBySdkFields")
+                         .returns(boolean.class)
+                         .addAnnotation(Override.class)
+                         .addModifiers(Modifier.PUBLIC)
+                         .addParameter(Object.class, "obj")
+                         .addStatement("return $T.equals(this, obj)", SchemaRuntimeType.SCHEMA_EQUALITY)
+                         .build();
     }
 
     public CodeBlock hashCodeValue(MemberModel member) {
