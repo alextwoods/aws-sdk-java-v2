@@ -45,7 +45,7 @@ import org.xml.sax.SAXException;
  * (task 9.8, Requirement 1.7; task 9.14, Requirement 35.10).
  *
  * <p>{@link #load(Path)} starts at the root {@code pom.xml} and follows every {@code <module>}, including the modules of
- * profiles that are off by default (for example {@code services/pom.xml}'s {@code fleet-services}). A module's
+ * profiles that are off by default. A module's
  * dependencies are its own and those of its reactor parents, from {@code <dependencies>} and from every profile's
  * {@code <dependencies>}. A dependency without a {@code <scope>} takes the scope of the nearest matching
  * {@code <dependencyManagement>} entry in the parent chain, and is {@code compile} otherwise. Imported BOMs are not read.

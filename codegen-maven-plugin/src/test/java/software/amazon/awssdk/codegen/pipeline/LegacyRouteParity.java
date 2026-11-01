@@ -298,7 +298,7 @@ final class LegacyRouteParity {
      * model's protocol traits), so comparing the routed classes with the legacy route would report every client
      * method; what the comparison checks is that the pipeline's IntermediateModel produces the legacy route's client
      * classes. The routed calls are covered by the codegen golden files ({@code SchemaClientClassTest}) and the
-     * modules' tests ({@code CloudWatchNewPathTest}).
+     * modules' tests ({@code CloudWatchSchemaSerdeTest}).
      *
      * <p>A schema-based service, whose operations are all routed, generates no {@code transform} marshallers (task
      * 5.1); they are rendered from the same view, so the comparison still checks that the pipeline's IntermediateModel

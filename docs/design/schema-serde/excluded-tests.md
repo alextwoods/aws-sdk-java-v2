@@ -5,6 +5,9 @@ schema path. An excluded test is one that asserts a legacy behavior the schema p
 behavior policy" in `porting-deviations.md`) or tests a legacy component that is no longer generated. Tasks 9.3–9.5 add
 their rows. A prototype service swapped for its design D.2 fallback is also recorded here.
 
+The `<Svc>NewPathTest` classes named below were renamed `<Svc>SchemaSerdeTest` when the schema services moved to the
+shared request pipeline.
+
 ## Excluded tests
 
 | Module | Test | Reason | Policy row or defect | Task |

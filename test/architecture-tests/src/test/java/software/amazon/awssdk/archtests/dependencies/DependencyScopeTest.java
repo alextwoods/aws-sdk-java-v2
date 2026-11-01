@@ -36,7 +36,7 @@ import software.amazon.awssdk.archtests.dependencies.ReactorDependencyGraph.Depe
  * Requirement 35.10). The Mock_Plugin and Response_Generator are published for users' test classpaths only.
  *
  * <p>A generated module is a reactor module whose parent is {@code software.amazon.awssdk:services} (every module under
- * {@code services/}, including the {@code fleet-services} profile). The check is transitive over compile and runtime
+ * {@code services/}). The check is transitive over compile and runtime
  * edges, with the rules of {@link ReactorDependencyGraph}; a {@code test}-scope dependency is allowed.
  *
  * <p>The repository root comes from the {@code dependency-tree.root} system property, which this module's

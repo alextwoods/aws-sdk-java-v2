@@ -43,9 +43,6 @@ import software.amazon.awssdk.identity.spi.AwsSessionCredentialsIdentity;
  * Signs a DynamoDB-shaped request through the public {@link AwsV4HttpSigner}, the entry point the request pipeline calls.
  * {@code Sigv4SignerBenchmark} in {@code test/sdk-benchmarks} measures the internal {@code V4RequestSigner} only, so it does
  * not see changes above it in {@code DefaultAwsV4HttpSigner}, such as the header-signing fast path (racecar F, task 9.20).
- * This class lives in {@code sdk-standard-benchmarks} because {@code sdk-benchmarks} does not build on this branch: it needs
- * {@code ec2} and {@code cloudfront}, which are in the off-by-default {@code fleet-services} profile, and
- * {@code protocol-tests}, which is no longer a module.
  */
 @State(Scope.Thread)
 @Warmup(iterations = 3, time = 5, timeUnit = TimeUnit.SECONDS)
