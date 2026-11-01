@@ -2,6 +2,8 @@
 
 This file records how SDK ports differ from their sources beyond the package rename (Requirement 1.2). Each section covers one ported module. Add a section per module as types are ported.
 
+**Shared request pipeline (2026-10-30).** The sections on the client transports (task 3.17) and on the duplicate request pipeline (tasks 3.24 to 3.30) describe code that `feature/pov/schema-shared-pipeline` removed; see "Decision record: one shared request pipeline" in `.kiro/specs/schema-decoupling-serde/design.md` and `deferred-optimizations.md`. They are kept as the record of what the feature branch built.
+
 ## `codegen-c2j-to-smithy` (C2J_Converter, tasks 1.20 and 1.21)
 
 **Source.** `codegen-c2j-to-smithy/src/main/java/software/amazon/awssdk/c2j/smithy/C2jToSmithyConverter.java` (946 lines) on the `smithy-java-bridge` branch, taken from the local copy at `fork/smithy-java-bridge-alexwoo` (commit `ee9a74f69db`). That branch's only test, `ConvertAndAssembleTest`, is a `main` method.
@@ -3651,7 +3653,7 @@ None of the prototype services has an `httpChecksum` trait or an `endpoint` host
 | DC-4 | `dc04_modelWithoutServices_fails` | — | Pass | The reference model with the service removed (`ModelTransformer.removeShapes`) |
 | DC-5 | `dc05_noExplicitProtocol_resolvesTheImplementationOfTheServiceProtocol`, `dc05_accountPrototypeModel_resolvesRestJson1` | 7, Account | Pass | The SEP names awsJson1_0; every protocol is checked against its `ClientProtocol` class |
 | DC-6 | `dc06_protocolTraitWithoutAnImplementation_failsNamingTheProtocolTraits` | — | Pass | Given: a custom `@protocolDefinition` trait in place of awsJson1_0 |
-| DC-7 | `dc07_explicitTransportOfTheProtocolsMessageExchange_selectsTheMatchingProtocol` | 7 | Pass | A plugin sets `CLIENT_TRANSPORT` and `ASYNC_CLIENT_TRANSPORT` to a recording transport of `HttpMessageExchange`. Sync and async calls go through it, and the HTTP clients get nothing. All SDK protocols exchange HTTP messages, so the test cannot show a choice among protocols of different exchanges |
+| DC-7 | `dc07_explicitHttpClientsOfTheProtocolsMessageExchange_selectTheMatchingProtocol` | 7 | Pass | A plugin sets `SYNC_HTTP_CLIENT` and `ASYNC_HTTP_CLIENT` to recording HTTP clients (the transport SPI is removed by the shared-pipeline decision record). The selected protocol is the service's and exchanges `HttpMessageExchange.INSTANCE`; sync and async calls go through the plugin's clients, and the builder's HTTP clients get nothing. All SDK protocols exchange HTTP messages, so the test cannot show a choice among protocols of different exchanges |
 | DC-8 | `dc08_noEndpointProviderAndAStaticEndpointRuleSet_resolvesTheRuleUrlAtCallTime` | 7 | Pass | No endpoint override. The request goes to `https://example.com` with the protocol's path |
 | DC-9 | `dc09_callWithoutInput_returnsAStructureDocument` | 7 | Pass | — |
 | DC-10 | `dc10_callWithAMapDocument_serializesTheModeledMemberName` | 7 | Pass | The body has exactly one member, `id` (`Id` on ec2Query, which capitalizes member names). The SEP's native-map overload is not offered: design C.2 removed `call(String, Map)` |
