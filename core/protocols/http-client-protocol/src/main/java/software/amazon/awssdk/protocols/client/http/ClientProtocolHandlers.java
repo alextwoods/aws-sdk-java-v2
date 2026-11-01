@@ -53,13 +53,15 @@ import software.amazon.awssdk.utils.Validate;
  *
  * <ul>
  *     <li>{@link #marshaller} fills an unset idempotency token, then serializes the input with
- *     {@link ClientProtocol#serializeRequest} against the client endpoint, as the generated marshallers do. For a
+ *     {@link ClientProtocol#serializeRequest} against the client endpoint, as the generated marshallers do. A
+ *     {@link Marshaller} does not see the call's execution attributes, so it passes an empty set. For a
  *     streaming blob input with a {@code @mediaType}, it sets that media type as the {@code Content-Type}; generated
  *     code wraps this marshaller in a streaming marshaller that binds the request body. The request pipeline then
  *     applies the resolved endpoint, host prefix, checksums, compression and signing.</li>
  *     <li>{@link #responseHandler} deserializes a successful response with {@link ClientProtocol#deserializeResponse},
  *     then closes the response body. It leaves the connection open when the operation output has a stream member, for
- *     the response transformer.</li>
+ *     the response transformer. An {@link HttpResponseHandler} receives the call's execution attributes but not the
+ *     request that was sent, so this handler and {@link #errorResponseHandler} pass a null request.</li>
  *     <li>{@link #errorResponseHandler} returns the exception the protocol creates for an error response. The request
  *     pipeline sends a response to the error handler when its status code is not 2xx. An {@link HttpClientProtocol}
  *     creates the exception directly; for any other protocol the handler calls

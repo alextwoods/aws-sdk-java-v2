@@ -40,7 +40,10 @@ import software.amazon.awssdk.schema.serde.TypeRegistry;
  *
  * <p>The client adapts the protocol to the request pipeline's marshaller and response handler interfaces. The request
  * pipeline is the same one clients with generated marshallers use: it still resolves the endpoint, signs, retries and
- * runs interceptors.
+ * runs interceptors. The marshaller interface has no access to the call's execution attributes, and the response
+ * handler interface has no access to the request that was sent, so SDK clients pass an empty {@link ExecutionAttributes}
+ * to {@link #serializeRequest} and a null request to {@link #deserializeResponse}. A protocol used by an SDK client must
+ * not depend on either.
  *
  * <p>The request and response message types are type parameters, and {@link #messageExchange()} names them. The request
  * pipeline exchanges SDK HTTP requests and responses, so a protocol used by an SDK client returns
@@ -50,8 +53,8 @@ import software.amazon.awssdk.schema.serde.TypeRegistry;
  * threads, and must return the same {@link #id()}, {@link #payloadCodec()} and {@link #messageExchange()} on every
  * call.
  *
- * <p>Port of smithy-java {@code software.amazon.smithy.java.client.core.ClientProtocol}. The call context is the
- * {@link ExecutionAttributes} of the current call; {@code createRequest} and {@code setServiceEndpoint} are named
+ * <p>Port of smithy-java {@code software.amazon.smithy.java.client.core.ClientProtocol}. The call context is an
+ * {@link ExecutionAttributes}; {@code createRequest} and {@code setServiceEndpoint} are named
  * {@link #serializeRequest} and {@link #updateServiceEndpoint}; and {@link #deserializeResponse} throws SDK
  * exceptions.
  *
@@ -92,7 +95,7 @@ public interface ClientProtocol<RequestT, ResponseT> {
      *
      * @param operation the operation being called
      * @param input the operation input
-     * @param context the attributes of the current call
+     * @param context attributes of the call; SDK clients pass an empty set, not the call's execution attributes
      * @param endpoint the endpoint to send the request to
      * @param <I> the operation input type
      * @param <O> the operation output type
@@ -132,7 +135,7 @@ public interface ClientProtocol<RequestT, ResponseT> {
      * @param operation the operation being called
      * @param context the attributes of the current call
      * @param errorRegistry the registry used to create modeled errors
-     * @param request the request that was sent
+     * @param request the request that was sent, or null; SDK clients pass null
      * @param response the response to deserialize
      * @param <I> the operation input type
      * @param <O> the operation output type

@@ -195,7 +195,7 @@ public abstract class HttpClientProtocol implements ClientProtocol<SdkHttpFullRe
      *
      * @param operation the operation being called
      * @param input the operation input
-     * @param context the attributes of the current call
+     * @param context attributes of the call; SDK clients pass an empty set, not the call's execution attributes
      * @param endpoint the endpoint the request is created for
      * @param <I> the operation input type
      * @param <O> the operation output type
@@ -209,7 +209,7 @@ public abstract class HttpClientProtocol implements ClientProtocol<SdkHttpFullRe
      *
      * @param operation the operation being called
      * @param context the attributes of the current call
-     * @param request the request that was sent
+     * @param request the request that was sent, or null; SDK clients pass null
      * @param response the response
      * @param <I> the operation input type
      * @param <O> the operation output type
@@ -226,7 +226,7 @@ public abstract class HttpClientProtocol implements ClientProtocol<SdkHttpFullRe
      * @param operation the operation being called
      * @param context the attributes of the current call
      * @param errorRegistry the registry used to create modeled errors
-     * @param request the request that was sent
+     * @param request the request that was sent, or null; SDK clients pass null
      * @param response the error response
      * @return the exception to throw
      */
@@ -391,11 +391,11 @@ public abstract class HttpClientProtocol implements ClientProtocol<SdkHttpFullRe
      * {@link ResponseBodies#asByteBuffer(ExecutionAttributes, SdkHttpFullResponse, int)}, and records its size for the
      * operation's next response. A body without a valid {@code Content-Length} (for example a chunked response) is read
      * into an array that starts at the size of the operation's last response body, so a body of a similar size is
-     * copied once, without growing. The transport's owned body and a body with a valid {@code Content-Length} are read
-     * as {@link ResponseBodies} always reads them.
+     * copied once, without growing. A body with a valid {@code Content-Length} is read as {@link ResponseBodies} always
+     * reads it.
      *
      * @param operation the operation being deserialized
-     * @param context the attributes of the call, used to find the transport's owned body; may be null
+     * @param context the attributes of the call; not read, may be null
      * @param response the response
      * @return the body, positioned at its first byte; an empty buffer if the response has no content
      * @throws UncheckedIOException if reading the content fails
