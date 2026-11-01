@@ -307,7 +307,7 @@ public final class SdkFieldsFromSchema {
     private static void constructor(Schema member, SdkField.Builder<Object> field) {
         Schema target = member.memberTarget();
         if (target.type() == ShapeType.STRUCTURE || target.type() == ShapeType.UNION) {
-            field.constructor(new Constructor(target));
+            field.constructor(new ConstructorSupplier(target));
         }
     }
 
@@ -722,10 +722,10 @@ public final class SdkFieldsFromSchema {
         }
     }
 
-    private static final class Constructor implements Supplier<SdkPojo> {
+    private static final class ConstructorSupplier implements Supplier<SdkPojo> {
         private final Schema target;
 
-        private Constructor(Schema target) {
+        private ConstructorSupplier(Schema target) {
             this.target = target;
         }
 

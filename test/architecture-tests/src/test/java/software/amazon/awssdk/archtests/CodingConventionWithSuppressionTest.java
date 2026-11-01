@@ -64,13 +64,20 @@ public class CodingConventionWithSuppressionTest {
                       ArchUtils.classNameToPattern(RetryableSubAsyncRequestBody.class),
                       ArchUtils.classNameToPattern(KnownContentLengthAsyncRequestBodySubscriber.class),
                       ArchUtils.classNameToPattern(UnknownContentLengthAsyncRequestBodySubscriber.class),
-                      ArchUtils.classNameToPattern(CopyObjectHelper.class)));
+                      ArchUtils.classNameToPattern(CopyObjectHelper.class),
+                      // The Content-Type parse warning of Apache5's RepeatableInputStreamRequestEntity, moved here
+                      ArchUtils.classNameToPattern("software.amazon.awssdk.http.apache5.internal.utils.Apache5Utils"),
+                      // One warning per auth scheme the model needs and the SDK does not implement (Requirement 27.4)
+                      ArchUtils.classNameToPattern(
+                          "software.amazon.awssdk.dynamicclient.DynamicClient\\$DefaultBuilder")));
 
     private static final Set<Pattern> ALLOWED_ERROR_LOG_SUPPRESSION = new HashSet<>(
         Arrays.asList(
             ArchUtils.classNameToPattern(EmfMetricLoggingPublisher.class),
             ArchUtils.classNameToPattern("software.amazon.awssdk.http.crt.internal.CrtAsyncRequestExecutor"),
-            ArchUtils.classWithInnerClassesToPattern(ResponseTransformer.class)));
+            ArchUtils.classWithInnerClassesToPattern(ResponseTransformer.class),
+            // Logs a failure of a transformer's exceptionOccurred callback, as the generated clients' runAndLogError does
+            ArchUtils.classNameToPattern("software.amazon.awssdk.dynamicclient.DynamicClient")));
 
     @Test
     void shouldNotAbuseWarnLog() {
