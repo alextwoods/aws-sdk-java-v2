@@ -22,7 +22,7 @@ The design has four parts, in dependency order (Requirement 42.1). The Overview 
 | K3 | `SdkPojo.sdkFields()` is kept but derived lazily from the `Schema`. Generated `SdkField` constants are removed. | Keeps source compatibility (Requirement 16.1) and removes the largest per-member generated code. | A.6, D.5 |
 | K4 | One generated `<Svc>Operations` class per service holds every `ApiOperation` and the Error_Registry. Sync and async clients share it. | Removes duplicated per-operation exception mapping (40–56% of JSON client bytes today). | A.12, D.5 |
 | K5 | JSON codec is a Java 8 port of smithy-java's hand-written `SmithyJsonSerializer`/`SmithyJsonDeserializer`. The Jackson provider is not ported. | Racecar measured hand-written byte-level JSON at −65…−77% time against Jackson. No databind (Requirement 8.4). | A.8 |
-| K6 | **Superseded (2026-10-30) by the shared-pipeline decision record below.** Schema-serde clients run on the existing request pipeline through `ClientProtocolHandlers` adapters; the duplicate `ApiOperation`-driven pipeline and the client transport SPI are removed. *(Was: "New `ApiOperation`-driven request pipeline implemented on this branch as its own path for schema-based operations (from Phase 2), applying racecar's refactoring concepts: straight-line stage composition, stage graph built once per client configuration, flattened mutation stages, fewer per-call allocations, shared sync/async stages. Racecar code is not merged.")* | One pipeline for legacy and schema-serde clients: no second implementation of interceptors, retries, signing and metrics to review and keep in step, and a service moves to schema serde with one `customization.config` flag. | Decision record, D.6 |
+| K6 | **Superseded (2026-10-30) by the shared-pipeline decision record below.** Schema-serde clients run on the existing request pipeline through `ClientProtocolHandlers` adapters; the duplicate `ApiOperation`-driven pipeline and the client transport SPI are removed. *(Was: "New `ApiOperation`-driven request pipeline implemented on this branch as its own path for schema-based operations (from Phase 2), applying racecar's refactoring concepts: straight-line stage composition, stage graph built once per client configuration, flattened mutation stages, fewer per-call allocations, shared sync/async stages. Racecar code is not merged.")* | One pipeline for legacy and schema-serde clients: no second implementation of interceptors, retries, signing and metrics to review and keep in step, and a service moves to schema serde with one `customization.config` flag plus the module's `pom.xml` changes listed in `services/README-schema-serde.md`. | Decision record, D.6 |
 | K7 | Codegen pipeline: C2J → C2J customizations → ported and extended C2J_Converter → validated Smithy `Model` → Smithy-only IntermediateModel → generated code. | Requirement 17. The fork's converter emits ~28 `com.amazonaws.c2j` marker traits and lacks several standard traits. We extend it so the IntermediateModel reads no marker trait. | A.13–A.14 |
 | K8 | Protocol tests are fully generated from the Smithy `httpRequestTests`/`httpResponseTests` traits, like endpoint tests. | Requirement 32. Wire correctness is verified against cross-SDK fixtures. | D.1 |
 | K9 | Dynamic client = SDK client builder plus a ported `SchemaConverter`. It is the only runtime module that depends on `smithy-model`. | Requirement 1.7, Part C. | C |
@@ -51,7 +51,8 @@ with the duplicate pipeline):
   routing check and made `requestBody` visible at `beforeExecution` for every client.
 - *Rollout.* Moving a service is one `customization.config` flag plus its `pom.xml` changes (protocol
   dependencies, japicmp excludes, the Smithy ban property; `services/README-schema-serde.md`), and a flip changes
-  only which marshaller and handler objects the client passes;ns of the duplicate are lost: about 20 µs/op sync and 45 µs/op async on small
+  only which marshaller and handler objects the client passes; retries, interceptors and the HTTP path stay the same.
+- *Cost.* The pipeline-framework gains of the duplicate are lost: about 20 µs/op sync and 45 µs/op async on small
   calls. They can be proposed later as optimizations of the single pipeline, where they also help services that have
   not moved (`docs/design/schema-serde/deferred-optimizations.md`).
 
@@ -76,9 +77,9 @@ with the duplicate pipeline):
   `HttpClientProtocol.createError`. `deserializeResponse` and `createError` still get the call's attributes. The
   duplicate pipeline passed both. No SDK protocol reads either argument, and `ClientProtocolHandlersTest` asserts the
   null request. The `ClientProtocol` and `HttpClientProtocol` Javadoc states what SDK clients pass, so a third-party
-  protocol (Requirement 11.11) must not depend on them. Passing them would need a pipeline change (a request attribute
   protocol (Requirement 11.11) must not depend on them. Passing them would need a change to the pipeline interfaces
   or stages, which is outside the shared pipeline's minimal footprint.
+- Streaming input wraps `clientProtocol.marshaller(op)` in the legacy `StreamingRequestMarshaller` or
   `AsyncStreamingRequestMarshaller`. Event-stream operations keep their generated marshallers
   (`SchemaOperationRouting.legacyReason`); `ClientProtocolHandlers` does not reject them, so a later schema event-stream
   handler can be added behind `executionParams`.
