@@ -190,6 +190,7 @@ Found in session `final-e2e-20261027-162106` on the m6g.metal host (feature buil
 
 ### FU-26 The request body is copied again after marshalling (Requirement 13.6, racecar A)
 - **Status:** Fixed by `fix/async-body-copy`, merged into `feature/pov/schema-decoupling` (`LengthAwareContentStreamProvider` keeps the buffer visible; see "Request body buffer through the interceptor `RequestBody`" in `docs/design/schema-serde/porting-deviations.md`). The next step below is done except the metal re-measure. The reads and copies the fix did not remove are FU-29; the `WRITE_THROUGHPUT` gap it introduced is FU-30, and the interceptor-visible buffer is a row in that porting-deviations section.
+- **Update (2026-10-30, shared-pipeline decision record in `design.md`):** the context below describes the removed duplicate pipeline (`ProtocolMarshalling`, `RequestMutationStages`). On the shared pipeline the same fix is `LengthAwareContentStreamProvider` in `BaseClientHandler.getBody`, plus `MakeHttpRequestStage` handing a buffer of exactly `Content-Length` bytes to the sync HTTP client (`90fc3b6eca4`); `DynamoDbRequestBodyZeroCopyTest` passes. It now applies to services on generated marshallers too. The metal re-measure is still open, now on the shared pipeline.
 - **Context:** `ProtocolMarshalling.requestBody` gives interceptors a `RequestBody` whose provider, when the request has a `Content-Length` header, is `() -> new LengthAwareInputStream(content.newStream(), contentLength)`. That lambda does not forward `contentAsByteBufferOrNull`, and `RequestMutationStages` puts the provider back on the request, so the HTTP clients never see the codec buffer. On `v2-async`, `SimpleHttpContentPublisher` copies the body through `IoUtils.toByteArray`; on `v2-sync`, Apache5 streams it through `InputStreamEntity` instead of sending a `ByteArrayEntity`. Tasks 3.4 and 3.17 are checked off and `racecar-decisions.md` row A reads "Applied"; the row now has a note.
 - **Evidence:** `e2e-metal-report.md` section 6.2: in the `v2-async` batch-put alloc profile, 162,469 B/op under `IoUtils.toByteArray` in `SimpleHttpContentPublisher` (stock 161,855, racecar 315); `v2-sync` shows `InputStreamEntity` at 4.8 KB/op. It is most of the `v2-async` batch-put and batch-put-large B/op gap to racecar (+180 KB and +386 KB/op).
 - **Next step:** Keep `contentAsByteBufferOrNull` visible through the interceptor provider when the length check cannot fail (the buffer's remaining bytes equal `Content-Length`), with a test that the HTTP clients receive the buffer. Re-measure `v2-async` batch-put and batch-put-large B/op on metal.
@@ -203,6 +204,7 @@ Found in session `final-e2e-20261027-162106` on the m6g.metal host (feature buil
 
 ### FU-28 batch-get allocates about 157 KB/op more than racecar
 - **Status:** Open (not profiled)
+- **Update (2026-10-30, shared-pipeline decision record in `design.md`):** E10 (single-copy async aggregation) and E11 (owned response body) are removed with the async transport, so the async batch-get gap is expected to grow by at least one body copy. Re-measure on the shared pipeline before profiling; FU-50 tracks proposing E10 and E11 against the legacy async aggregation.
 - **Context:** batch-get B/op: feature 436,788 (`v2-sync`) and 476,847 (`v2-async`) against racecar 278,458 and 320,682 (+158 KB and +156 KB/op). It is the largest absolute B/op gap to racecar after the FU-26 copy, and Requirement 37.9 fails on it. batch-get was not in the profile set (small-get, batch-put), so the split is unknown.
 - **Evidence:** `e2e-metal-report.md` section 4 and section 8; `perf-report.md` 37.9 column.
 - **Next step:** Take an alloc profile of batch-get on both clients for the feature build and racecar (`benchmark.sh --profile alloc`, racecar agent guide section 4.4) and compare the response-path categories.
@@ -217,8 +219,8 @@ Found in session `final-e2e-20261027-162106` on the m6g.metal host (feature buil
   1. SigV4 payload hashing (`FastV4HeaderSigner.hashPayload`, the legacy `Checksummer`) and the header checksum and MD5 in `HttpChecksumStage` read the body through `newStream()` into a pooled buffer: CPU only, no allocation. Racecar A part 2 hashed the buffer directly;
   2. `CompressRequestStage.isRequestSizeWithinThreshold` copies the whole body to measure its size, for operations with `@requestCompression` (CloudWatch `PutMetricData`); `Content-Length` or the buffer's `remaining()` would do;
   3. blob-payload bodies (`HttpBindingSerializer.setBlobPayload`) expose a read-only view of the `SdkBytes` array, which has no accessible array, so Apache5 and URL connection stream them;
-  4. `SimpleHttpContentPublisher.readContent` and `AsyncApiCallPipeline.withContentLength` read a body without a buffer (a stream-only body an interceptor supplies) through `IoUtils.toByteArray`'s growing copy; racecar sized that read from `Content-Length`;
-  5. the legacy pipeline (`BaseClientHandler.getBody`, `MakeHttpRequestStage`) and the Apache 4 client still hide or ignore the buffer; they are not on the schema path.
+  4. `SimpleHttpContentPublisher.readContent` reads a body without a buffer (a stream-only body an interceptor supplies) through `IoUtils.toByteArray`'s growing copy; racecar sized that read from `Content-Length` *(the duplicate's `AsyncApiCallPipeline.withContentLength` is removed)*;
+  5. the Apache 4 client still ignores the buffer. *(Updated 2026-10-30: `BaseClientHandler.getBody` and `MakeHttpRequestStage` keep it visible since the shared-pipeline decision record in `design.md`; they are now the schema path.)*
 - **Evidence:** the "Left unchanged" table of the fix-async-body-copy section in `docs/design/schema-serde/porting-deviations.md`, and `e2e-metal-report.md` section 6.2.
 - **Next step:** Measure item 1 on metal batch-put signing CPU and item 2 with a CloudWatch `PutMetricData` JMH case; the rest only if a workload needs them.
 
@@ -226,6 +228,7 @@ Found in session `final-e2e-20261027-162106` on the m6g.metal host (feature buil
 - **Status:** Open. The user accepted the gap until the zero-copy write is timed (2026-10-28).
 - **Context:** Since fix-async-body-copy, every non-streaming sync request with a buffer-backed codec body (and `RequestBody.fromBytes`/`fromString` streaming bodies) is sent from its buffer, so the task 3.17 zero-copy metric branch applies: the transport records `bytesWritten = remaining()` with first byte = last byte, and `WRITE_THROUGHPUT` (TRACE level) is not published because the duration is zero. Before the fix this only happened for bodies under 4 KiB and single-buffer async bodies, so larger sync bodies lost the metric with this change.
 - **Evidence:** `docs/design/schema-serde/porting-deviations.md`, the task 3.17 "Legacy request-bytes metrics" row and the fix-async-body-copy section.
+- **Update (2026-10-30, shared-pipeline decision record in `design.md`):** the transport is removed; `MakeHttpRequestStage` applies the same rule (bytes written recorded at the headers-read time when the HTTP client sent the buffer). Because that stage serves every client, legacy services on Apache5, URL connection or CRT sync with a buffer-backed body (`ContentStreamProvider.fromByteArrayUnsafe`) also stop reporting `WRITE_THROUGHPUT` for it; the Apache 4 client is unaffected. Recorded in `docs/design/schema-serde/deferred-optimizations.md`.
 - **Next step:** Time the zero-copy write (for example, first byte before handing the buffer to the client and last byte when the client returns from the write or the entity's `writeTo`) so the TRACE metric comes back for buffer-backed bodies, with a test on a body over 4 KiB.
 
 ## Found while verifying fix-async-body-copy
@@ -369,13 +372,21 @@ Source: `.agents/tasks/public-api-surface/report.md` (uncommitted) and the round
 - **Evidence:** `.agents/tasks/size-levers-apply/row7-audit.md` sections 4.1 and 6; `.agents/tasks/size-levers-round2/partB/lever-7.md` section 6.
 - **Next step:** on the dedicated benchmark host, benchmark `TimeBucketedMetrics.addMetrics` with a realistic `MetricCollection` (default dimensions, API call and attempt records) with CloudWatch generated with and without `generatedEqualsAndHashCode`. If the publisher thread's aggregation time per call grows noticeably, or the publisher's queue starts dropping metrics under load, set the customization for CloudWatch or cache the key's hash in `MetricAggregatorKey`.
 
+## Shared request pipeline (from `feature/pov/schema-shared-pipeline`)
+
+### FU-50 Propose E10, E11 and E4 against the single pipeline
+- **Status:** Open (deferred by the shared-pipeline decision record in `design.md`)
+- **Context:** Three response-path optimizations lived only in code the shared pipeline removed. E10 aggregated an async response body into one owned buffer with a single copy (`ResponseBodyAggregator` in `SdkAsyncHttpClientTransport`, `31caec68c43`, `4acbd0b03ae`); E11 let `ResponseBodies.asByteBuffer` parse that owned buffer without another copy (`OwnedResponseBody`, `5bdf6fce9da`); E4 skipped the `toBuilder()` copy that attaches the HTTP response to the output (`ProtocolResponseHandling`, `faf997afd5c`). On the shared pipeline the async body goes through the legacy `AsyncResponseHandler` aggregation and the adapter reads it with an exact `Content-Length` read, and `BaseClientHandler.attachHttpResponseToResult` always copies the output.
+- **Evidence:** `docs/design/schema-serde/deferred-optimizations.md` ("Removed"); `racecar-decisions.md` rows E4, E10 and E11. None of the three was measured on its own on the feature branch; racecar measured E10 at −128 KB/op on batch-get.
+- **Next step:** Measure async batch-get on the shared pipeline (FU-28). If the response copies show up, propose E10 and E11 together as a change to the legacy async response aggregation, and E4 as a change to `attachHttpResponseToResult`, each as its own pull request that also applies to services on generated marshallers.
+
 ## Still open from the spec (`design.md` §D.15)
 
 Not re-checked against the branch; listed so they aren't lost.
 
 - **OD-6** Runtime bytecode codegen (`RuntimeCodegenMode`): deferred until phase 5 benchmarks.
 - **OD-8** Eager vs. lazy operation schemas in `<Svc>Operations`: **Closed (`perf/adopt-hl-d`).** Operations are built on first use by lazy accessors (design D) with eager input and output schemas, because the request class is already initialized when the accessor runs (`.agents/tasks/ec2-operation-shape/report.md` section 9). The lazy suppliers remain only in the `constants` rollback (`-Daws.codegen.operationsShape=constants`).
-- **OD-17** `AsyncClientTransport` shape: revisit when a non-HTTP async transport is needed.
+- **OD-17** `AsyncClientTransport` shape: **Closed (2026-10-30):** the transport SPI is removed (shared-pipeline decision record in `design.md`).
 - **OD-18** Primary type registry contents (usually empty for AWS models).
 - **OD-19** Gap-report items with no standard trait (`wrapper`, `deprecatedName`, ...): resolve fleet-wide later.
-- **OD-20** Whether the new pipeline replaces the legacy pipeline for all clients (yes, in phase 6).
+- **OD-20** Whether the new pipeline replaces the legacy pipeline for all clients: **Superseded (2026-10-30):** there is one shared pipeline (shared-pipeline decision record in `design.md`).

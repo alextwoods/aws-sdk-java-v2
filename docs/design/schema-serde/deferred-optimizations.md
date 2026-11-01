@@ -35,7 +35,7 @@ file was re-measured on the shared pipeline.
 | E4: no `toBuilder()` copy of the output to attach the HTTP response | `faf997afd5c` (`ProtocolResponseHandling`) | Not measured. It removed one shallow output copy per call | It existed only in the duplicate's response step. The shared pipeline's `BaseClientHandler.attachHttpResponseToResult` copies the output for every client, as it does for generated unmarshallers; skipping the copy is a change to that method |
 
 `racecar-decisions.md` records each of these rows as "Deferred (later individual optimization)" with a removal note.
-FU-47 in `.kiro/specs/schema-decoupling-serde/followups.md` tracks proposing E10, E11 and E4.
+FU-50 in `.kiro/specs/schema-decoupling-serde/followups.md` tracks proposing E10, E11 and E4.
 
 ## Kept, split-out candidates
 

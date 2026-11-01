@@ -273,21 +273,25 @@ Phase 1 generates Schemas only; generated model classes are otherwise unchanged.
     - _Requirements: 23.1, 23.6, 23.7, 36.4_
 
   - [x] 3.16 Add the ClientProtocol and ClientTransport SPI to `sdk-core`
+    - *Superseded (2026-10-30) by the shared-pipeline decision record in design.md (task 17): the transport part (`ClientTransport`, `AsyncClientTransport`, `CLIENT_TRANSPORT`) and `CLIENT_PROTOCOL_FACTORY` are removed; the protocol SPI, `CLIENT_PROTOCOL` and the three execution attributes stay.*
     - Package `software.amazon.awssdk.core.client.protocol`: `MessageExchange`, `HttpMessageExchange.INSTANCE` (with request and response types), `ClientProtocol`, `ClientProtocolFactory`, `ClientProtocolFactories.forId` (throws `SdkClientException("No ClientProtocolFactory registered for <id>")`), `ProtocolSettings` (service, version, service schema, `baseExceptionBuilder` supplier), `ClientTransport`, `AsyncClientTransport` (OD-17)
     - `SdkClientOption.CLIENT_PROTOCOL`, `CLIENT_PROTOCOL_FACTORY`, `CLIENT_TRANSPORT`; `SdkExecutionAttribute.API_OPERATION`, `CLIENT_PROTOCOL`, `ERROR_REGISTRY` (OD-3, OD-4)
     - Javadoc on all `@SdkPublicApi` types
     - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.11, 11.12, 11.15, 13.2_
 
   - [x] 3.17 Implement the SDK HTTP client transport adapters
+    - *Superseded (2026-10-30) by the shared-pipeline decision record in design.md (task 17): the transport adapters and E10 aggregation are removed; the zero-copy body reaches the HTTP clients through `BaseClientHandler.getBody` and `MakeHttpRequestStage` (17.4).*
     - `SdkHttpClientTransport` and `SdkAsyncHttpClientTransport` in `sdk-core` internals: pass method, URI, headers and body through unchanged; send single-buffer bodies without copying via `contentAsByteBufferOrNull()` (3.4); wrap client failures in the SDK's existing exception types; close the wrapped client only when the SDK created it
     - `SdkAsyncHttpClientTransport` aggregates the async response body into one owned buffer with a single copy and marks it owned so `ResponseBodies.asByteBuffer` (3.19) parses it directly (racecar E10, re-implemented here)
     - _Requirements: 13.1, 13.2, 13.4, 13.5, 13.6, 13.7, 13.8_
 
   - [ ]* 3.18 Write property test for transports
+    - *Superseded (2026-10-30) by the shared-pipeline decision record in design.md (task 17): no transport to test.*
     - **Property 28: Transport pass-through**
     - **Validates: Requirements 13.4, 13.6**
 
   - [x] 3.19 Implement `http-client-protocol`
+    - *Superseded (2026-10-30) by the shared-pipeline decision record in design.md (task 17): the owned-buffer branch of `ResponseBodies.asByteBuffer` (E11) is removed; `ResponseBodyReader` is `http-client-protocol` internal.*
     - `HttpClientProtocol` base: `updateServiceEndpoint`, `HttpErrorDeserializer`, `AmznErrorHeaderExtractor`, `ErrorTypeUtils.resolve` with normalization (drop from `:`, absolute vs relative IDs, `resolveCode` first for query and awsQueryCompatible), `AwsServiceException` population (code, message, service name, status, request ID headers), and base-exception fallback that never throws a deserialization exception instead
     - Client-side failures become `SdkClientException("Unable to (un)marshall <op>: <cause>", cause)`
     - Per-`ApiOperation` marshall buffer size hint (an `int[]` indexed by operation ordinal in the protocol instance) for `ByteBufferOutputStream` (racecar E1, re-implemented here)
@@ -308,12 +312,14 @@ Phase 1 generates Schemas only; generated model classes are otherwise unchanged.
     - **Validates: Requirements 11.7, 11.13, 23.3, 23.4, 23.5, 23.7, 29.1, 29.4, 29.5, 29.6**
 
   - [x] 3.23 Generate runtime protocol selection
+    - *Superseded (2026-10-30) by the shared-pipeline decision record in design.md (task 17): the default is a lazy `CLIENT_PROTOCOL` option naming the factory, not a `CLIENT_PROTOCOL_FACTORY` line; the build check compares the protocol's exchange with `HttpMessageExchange.INSTANCE`.*
     - `<Svc>BaseClientBuilder` gains `default B protocol(ClientProtocol<?, ?> protocol)` throwing `UnsupportedOperationException`; `Default<Svc>BaseClientBuilder` overrides it into `SdkClientOption.CLIENT_PROTOCOL`
     - Codegen picks the default with priority rpcv2Cbor, awsJson1_0, awsJson1_1, restJson1, restXml, awsQuery, ec2Query and emits one `CLIENT_PROTOCOL_FACTORY` line; fail with `"Service <id> declares no supported protocol; found: [...]"`
     - `build()` throws `IllegalStateException` naming both type pairs when `protocol.messageExchange()` differs from the transport's
     - _Requirements: 12.1, 12.2, 12.3, 12.4, 12.5, 13.3, 16.3, 10.8_
 
   - [x] 3.24 Implement the new path's protocol serialization and deserialization steps
+    - *Superseded (2026-10-30) by the shared-pipeline decision record in design.md (task 17): `ProtocolMarshalling` and `ProtocolResponseHandling` are removed; `ClientProtocolHandlers` does the same work as the pipeline's marshaller and response handlers, including the DEBUG log (17.1).*
     - New `ProtocolMarshalling` and `ProtocolResponseHandling` in `core/sdk-core/.../internal/http/`; only the new pipeline path calls them
     - `ProtocolMarshalling.marshall(params)` runs `protocol.serializeRequest(op, input, attrs, UNRESOLVED_URI)` and, after protocol selection, logs `Using protocol <protocol id> for operation <operation id>` once per call at DEBUG on the `software.amazon.awssdk.request` logger through `software.amazon.awssdk.utils.Logger`, with no member values
     - `ProtocolResponseHandling.handle(op, attrs, errorRegistry, request, response)` invokes `protocol.deserializeResponse`, sets `sdkHttpResponse` on the builder, turns a thrown `SdkServiceException` into `Response.failure` so the retry decision sees a service error, runs `afterUnmarshalling`/`modifyResponse` as today, and hands streaming outputs to the transformer
@@ -321,6 +327,7 @@ Phase 1 generates Schemas only; generated model classes are otherwise unchanged.
     - _Requirements: 37.2, 30.3, 40.4, 40.5_
 
   - [x] 3.25 Implement `RequestMutationStages`, the shared stages and per-client caches
+    - *Superseded (2026-10-30) by the shared-pipeline decision record in design.md (task 17): removed with the duplicate pipeline; the optimizations are listed in `docs/design/schema-serde/deferred-optimizations.md`.*
     - `RequestMutationStages` applies user agent (through a new `UserAgentHeaderCache`, racecar H9), the retry-info header (B2.b), host prefix and the other request mutations of the legacy pipeline in one pass over a single request builder, producing the same headers as the legacy stages
     - Shared stage classes that sync and async both use unchanged: mutation, endpoint resolution applying `protocol.updateServiceEndpoint`, auth resolution through a new per-client `AuthSchemeResolutionCache` (H7) with the placeholder auth scheme built once per client internally (H4; no public `InterceptorContext` change), signing of each attempt from the unsigned request, retry decisions reusing `RetryableStageHelper` logic, and the 3.24 protocol steps
     - New `ExecutionAttributesTemplate` (H10) on the existing `ExecutionAttributes` type, built once per client and also seeding `CLIENT_PROTOCOL` and `ERROR_REGISTRY`; metric steps skip measurement when `MetricUtils.collectsMetrics` is false (H8)
@@ -328,6 +335,7 @@ Phase 1 generates Schemas only; generated model classes are otherwise unchanged.
     - _Requirements: 37.6, 37.7, 30.2, 11.8_
 
   - [x] 3.26 Implement `SyncApiCallPipeline`
+    - *Superseded (2026-10-30) by the shared-pipeline decision record in design.md (task 17): removed with the duplicate pipeline.*
     - Straight-line composition (racecar G1 concept, re-implemented): each call is a fixed sequence of direct calls to the 3.25 stages, not a chain of nested `RequestPipeline` wrappers
     - Invokes every `ExecutionInterceptor` hook in the Baseline_Build order from D.6 (`beforeExecution` through `afterExecution`), with the same `Context` types and the same `ExecutionAttributes` keys populated at each hook as on the legacy pipeline; interceptor list membership and order are the legacy ones
     - Transport through the configured `ClientTransport` (default `SdkHttpClientTransport`)
@@ -335,37 +343,44 @@ Phase 1 generates Schemas only; generated model classes are otherwise unchanged.
     - _Requirements: 37.2, 37.5, 37.6, 37.8, 13.1_
 
   - [x] 3.27 Implement `AsyncApiCallPipeline`
+    - *Superseded (2026-10-30) by the shared-pipeline decision record in design.md (task 17): removed with the duplicate pipeline.*
     - Same stage classes, hook order and failure reporting as 3.26 (racecar G2 concept, re-implemented); async-only code is limited to scheduling and future completion (the async retry timer, `CompletableFutureUtils.forwardExceptionTo`)
     - Signing runs inline when the identity future is already complete (racecar C), and the call chain uses fewer future links (H9)
     - Transport through the configured `AsyncClientTransport` (default `SdkAsyncHttpClientTransport`)
     - _Requirements: 37.5, 37.6, 37.7, 37.8, 13.1_
 
   - [x] 3.28 Add `PipelineCache` and route schema operations to the new path
+    - *Superseded (2026-10-30) by the shared-pipeline decision record in design.md (task 17): `PipelineCache`, `withOperation` and the handler routing are removed; the client handlers are the Baseline_Build's.*
     - `PipelineCache` builds the sync and async stage graphs once per client configuration, and every call reuses them (racecar H11, re-implemented)
     - Add `ClientExecutionParams.withOperation(ApiOperation)`; the sync and async client handlers select `SyncApiCallPipeline`/`AsyncApiCallPipeline` when `params.getOperation() != null` and the legacy `RequestPipelineBuilder` path otherwise
     - The legacy `RequestPipelineBuilder` stage graph and its stages are not modified; non-schema clients keep using them (OD-20)
     - _Requirements: 37.4, 37.2, 30.3_
 
   - [x] 3.29 Add interceptor hook-order tests for the new path
+    - *Superseded (2026-10-30) by the shared-pipeline decision record in design.md (task 17): `ApiCallPipelineInterceptorOrderTest` is removed with the duplicate; `CloudWatchInterceptorOrderTest` stays and runs on the shared pipeline.*
     - `ApiCallPipelineInterceptorOrderTest` in `sdk-core` runs the same call through the legacy pipeline and the new path (stub `SimpleApiOperation`, `ClientProtocol` and `ClientTransport`), sync and async, for success, service-error, client-error and retry-then-success cases; asserts identical hook sequences, `Context` types and `ExecutionAttributes` keys at each hook, and exactly one `onExecutionFailure` on failure
     - `CloudWatchInterceptorOrderTest` in `services/cloudwatch` asserts the same sequence for generated sync and async CloudWatch clients; existing interceptor tests run unmodified
     - _Requirements: 37.5, 37.8, 30.2_
 
   - [x] 3.30 Add stage-graph-built-once tests
+    - *Superseded (2026-10-30) by the shared-pipeline decision record in design.md (task 17): removed with `PipelineCache`.*
     - `PipelineCacheTest` in `sdk-core` asserts one stage graph per client configuration across many sequential and concurrent calls, sync and async, and a separate graph for a client built with a different configuration; a construction counter on the stage graph confirms that no call builds one
     - _Requirements: 37.4_
 
   - [ ]* 3.31 Write property test for sync and async pipelines on CloudWatch
+    - *Superseded (2026-10-30) by the shared-pipeline decision record in design.md (task 17): one pipeline; nothing to compare.*
     - **Property 50: Sync and async pipeline equivalence** (CloudWatch on the new path)
     - **Validates: Requirements 37.7, 37.8**
 
   - [x] 3.32 Route generated client methods through `<Svc>Operations`
+    - *Superseded (2026-10-30) by the shared-pipeline decision record in design.md (task 17): generated methods call `clientProtocol.executionParams(<Svc>Operations.op())` instead of `withOperation`; `CloudWatchNewPathTest` is `CloudWatchSchemaSerdeTest` (17.2, 17.5).*
     - Sync and async client generators call `clientHandler.execute(new ClientExecutionParams<>().withOperation(<Svc>Operations.OP)...)` for schema-enabled services (CloudWatch in this phase), with no per-operation marshaller, response handler or exception-mapper code
     - CloudWatch module depends on `rpcv2-cbor-client-protocol` and defaults to rpcv2Cbor
     - `CloudWatchNewPathTest` asserts sync and async CloudWatch calls run on `SyncApiCallPipeline`/`AsyncApiCallPipeline` and never reach the legacy `RequestPipelineBuilder`
     - _Requirements: 23.6, 33.2, 30.3, 37.2_
 
   - [x] 3.33 Implement the transport-backed protocol test harness
+    - *Superseded (2026-10-30) by the shared-pipeline decision record in design.md (task 17): the harness hands requests and responses through test HTTP clients (`TransportHttpClients`) instead of a `ClientTransport` (17.6).*
     - `CapturingClientTransport` (records the request and throws `RequestCaptured`, no network) and `FixedResponseTransport` (case `code`, `headers`, body base64-decoded for CBOR) in `smithy-protocol-tests-core`, plus a fixed `IdempotentUtils` generator hook
     - _Requirements: 32.3, 32.5_
 
@@ -541,6 +556,7 @@ Phase 1 generates Schemas only; generated model classes are otherwise unchanged.
     - **Validates: Requirements 12.2, 12.6, 12.7**
 
   - [ ]* 9.7 Write property test for sync and async pipelines on all prototype services
+    - *Superseded (2026-10-30) by the shared-pipeline decision record in design.md (task 17): one pipeline; nothing to compare.*
     - **Property 50: Sync and async pipeline equivalence** (all seven prototype services on the new path)
     - **Validates: Requirements 37.7, 37.8**
 
@@ -772,6 +788,7 @@ Phase 1 generates Schemas only; generated model classes are otherwise unchanged.
     - _Requirements: 26.1, 26.2, 26.3, 26.4, 26.5, 26.6, 26.7, 26.8, 26.9_
 
   - [x] 13.5 Implement dynamic protocol, auth, endpoint and transport resolution
+    - *Superseded (2026-10-30) by the shared-pipeline decision record in design.md (task 17): transport resolution is removed; the Dynamic_Client uses the HTTP clients resolved as for generated clients (17.7).*
     - Fixed-priority protocol selection independent of discovery order, with message-exchange matching and a build error listing traits or `"none found"`
     - Auth from `ServiceIndex.getEffectiveAuthSchemes` mapped to sigv4, sigv4a, bearer and noAuth; one WARN per missing scheme; calls with no usable scheme fail before sending
     - `DynamicEndpointProvider` over `endpointRuleSet` with built-ins and context params (JMESPath `operationContextParams`); `endpointBdd` only if the pinned `smithy-rules-engine` supports it on Java 8 (OD-10)
@@ -796,6 +813,7 @@ Phase 1 generates Schemas only; generated model classes are otherwise unchanged.
     - _Requirements: 29.1, 29.2, 29.3, 29.4, 29.5, 29.6_
 
   - [x] 13.10 Run dynamic calls through the shared pipeline
+    - *Superseded (2026-10-30) by the shared-pipeline decision record in design.md (task 17): dynamic calls use `ClientProtocolHandlers.executionParams(dynamicOperation)` on the shared pipeline (17.7).*
     - `AwsSyncClientHandler`/`AwsAsyncClientHandler` with `withOperation(dynamicOperation)`, so dynamic calls take the same `SyncApiCallPipeline`/`AsyncApiCallPipeline` path as generated clients and only the `ApiOperation` differs; `getOperation` metadata matches generated `<Svc>Operations`; idempotency tokens through `InterceptingSerializer`, compression, checksums, host prefix, auth and pagination from schemas only; auxiliary operations as required constructor arguments (`NullPointerException("createSession")`)
     - _Requirements: 30.1, 30.2, 30.3, 30.4, 30.5, 30.6, 30.7, 30.8, 37.3_
 
@@ -852,12 +870,52 @@ Phase 1 generates Schemas only; generated model classes are otherwise unchanged.
   - Exit criteria: a CloudWatch client switches among its three protocols with one constant each; undeclared and conflicting selections fail at build with the required messages; the public API diff is additions only
   - Ensure all tests pass, ask the user if questions arise.
 
+- [x] 17. Shared request pipeline, part A (`feature/pov/schema-shared-pipeline`; design.md "Decision record: one shared request pipeline")
+  - [x] 17.1 Add the `ClientProtocolHandlers` adapters to `http-client-protocol`
+    - `create(ClientProtocol, SdkClientConfiguration)` fails naming the protocol when it is null or not an HTTP-exchange protocol; `executionParams(op)` sets the operation name, marshaller, response and error handlers and `API_OPERATION`/`CLIENT_PROTOCOL`/`ERROR_REGISTRY`; the marshaller fills idempotency tokens and logs the protocol at DEBUG; the response handler closes a non-streaming body; any `ClientProtocol` works, an `HttpClientProtocol` through `createError`
+    - `IdempotencyTokens` and `ResponseBodyReader` move here as internal classes
+    - Commits `2646c823ef4`, `de47d628d08`
+    - _Requirements: 11.11, 30.3, 37.2, 40.4, 40.5_
+  - [x] 17.2 Generate schema-serde clients on the shared pipeline
+    - Generated methods start from `clientProtocol.executionParams(<Svc>Operations.op())`; streaming input wraps `clientProtocol.marshaller(op)` in the legacy streaming marshallers; event-stream operations keep generated marshallers
+    - The builder fills `CLIENT_PROTOCOL` from `protocol(p)`, else `serviceProtocol(C)`, else a lazy default naming `<Factory>.INSTANCE`; `CLIENT_PROTOCOL_FACTORY` and `stagedClientProtocols` are removed; golden files regenerated, legacy golden files unchanged
+    - Commit `304778ebf6c`
+    - _Requirements: 12.1, 12.3, 12.8, 23.6_
+  - [x] 17.3 Gate schema serde per module with `schemaSerde` and restore the full services reactor
+    - `GenerationMojo`: all model roots set `schemaSerde` → Codegen_Pipeline; none → Baseline_Build route; some → `MojoExecutionException`
+    - The seven prototype services and the `test/sdk-standard-benchmarks` models set it (smithy-build and native Smithy model modules are always schema serde); `fleet-services` is removed and `test/protocol-tests` is back in the reactor; `s3` and `ec2` generate byte-identical sources to the Baseline_Build; `test/sdk-benchmarks` measures the generated DynamoDB `PutItem` marshaller through a copy, since DynamoDB no longer generates it
+    - Commits `3051d721286`, `ddbc836a20d`, `ca08cbd9d07`, `3bfd53f1c46`, `2c5a722cb70`; `03e970a87c7` makes the convention tests that run again with the full reactor pass
+    - _Requirements: 33 (as amended), 32.9 (as amended)_
+  - [x] 17.4 Remove the duplicate pipeline and the client transport SPI, and keep the marshalled body buffer visible on the shared pipeline
+    - Delete the duplicate pipeline, its stages and caches, the transports, `ResponseBodyAggregator` and `OwnedResponseBody`; revert the client handlers, `ClientExecutionParams` and `MetricUtils` to the Baseline_Build; reduce `ClientProtocolSupport.validateMessageExchange` to the HTTP-exchange check
+    - `BaseClientHandler.getBody` uses `LengthAwareContentStreamProvider`; `MakeHttpRequestStage` forwards a buffer of exactly `Content-Length` bytes to the sync HTTP client and records its bytes written
+    - Commits `2064db84019`, `90fc3b6eca4`
+    - _Requirements: 12.5 (as amended), 13.6_
+  - [x] 17.5 Verify the schema-serde services on the shared pipeline
+    - `<Svc>NewPathTest` → `<Svc>SchemaSerdeTest` for the seven services; `DynamoDbRequestBodyZeroCopyTest` passes on the shared pipeline
+    - Commit `12423abf160`
+  - [x] 17.6 Port Mock_Plugin and the protocol test harness, and add the coexistence test
+    - `MockPlugin` with an interceptor and no-network placeholder HTTP clients; the generated protocol tests through test HTTP clients; `test/schema-serde-coexistence-tests` runs SQS (schema serde) and ACM (generated marshallers) in one JVM
+    - Commits `c3974133d5c`, `5c9c9097493`, `07322bea448`
+    - _Requirements: 32.3, 32.5, 35.4–35.10_
+  - [x] 17.7 Run dynamic calls through the client protocol adapters
+    - `DynamicClient` builds `ClientProtocolHandlers` per call configuration; streaming input through the legacy streaming marshallers; DC-1…DC-30 pass
+    - Commit `0d1a7155f5d`
+    - _Requirements: 27 (as amended), 30.2, 30.3, 31_
+  - [x] 17.8 Record the decision
+    - design.md decision record and superseded notes, requirements amendments (12.5, 13, 27, 30.2, 32.9, 33, 37), these tasks, followups, `docs/design/schema-serde/deferred-optimizations.md`, regenerated `size-report.md`
+
+- [x] 18. Checkpoint: shared request pipeline, part A
+  - Build once: `mvn clean install -P quick --am -pl <the modules below>`
+  - Run tests: `:sdk-core,:aws-core`; the six client protocol modules; `:schema` and the codecs and `:http-binding`; `:codegen,:codegen-maven-plugin,:codegen-c2j-to-smithy`; `:smithy-protocol-tests-core,:smithy-protocol-tests`; `:protocol-tests-core,:protocol-tests`; `:codegen-generated-classes-test`; `:schema-serde-coexistence-tests,:schema-serde-source-compat,:client-mock-plugin,:dynamic-client`; the seven prototype services with japicmp; `:acm` and the `s3`/`ec2` byte-identity check; `:size-report`, `:architecture-tests`, the HTTP client modules and `:http-auth-aws`; then the full reactor with `-P quick -DskipTests`
+  - Exit criteria: every suite passes apart from documented flakes that pass on rerun; the protocol tests skip exactly the 16 listed cases; the full reactor builds every service
+
 ## Notes
 
 - Tasks marked with `*` are optional property-based tests (jqwik 1.8.5) and can be skipped for a faster MVP. Properties 14, 15, 26, 49 and 50 appear more than once, scoped per codec, protocol, service set or client kind.
 - Generated protocol test suites, ported smithy-java tests, the interceptor hook-order tests (3.29), the stage-graph-built-once tests (3.30), `NoMarshallerDependencyTest` (5.3), the `serdeTests` suite, the S3 Event Notifications parity test, DC-1…DC-30, and every checkpoint are required.
 - Generated model classes gain `implements SerializableStruct`/`ShapeBuilder`/`SmithyEnum`/`SmithyIntEnum`, `sdkSchema()`, per-member Schema constants and `newShapeBuilder()` only in 3.7, together with their implementations. Phase 1 generates Schemas only.
-- The new pipeline path (3.24–3.30) is built as new classes; the legacy `RequestPipelineBuilder` path is not modified and serves non-schema clients until phase 6 (OD-20). Phase 3 removes old per-operation components only.
+- The new pipeline path (3.24–3.30) is built as new classes; the legacy `RequestPipelineBuilder` path is not modified and serves non-schema clients until phase 6 (OD-20). Phase 3 removes old per-operation components only. *(Superseded by task 17: the new pipeline path is removed, and every client runs on the `RequestPipelineBuilder` path.)*
 - Racecar (`feature/poc/racecar`) is a reference proof of concept and benchmark arm, and its runtime code is not brought onto this branch. Phase 2 re-implements the D.6 "Applied (re-implemented here)" concepts as part of the new path. Phase 5 re-implements selected "Deferred" ones one at a time (9.20–9.26), each kept only after a null experiment and a paired A/B measurement (9.19). Racecar's e2e harness, `paired-ab.sh` and `paired_ab_summary.py` are ported as benchmark tooling only (9.17).
 - Racecar's public-behavior changes (D2, H1, H5), H2 (depends on H1), H6 and B2.a stay Deferred; this plan has no tasks that apply them. D2, H1 and H5 need their own API review first.
 - The size report tool starts in phase 3 (5.4), because the phase 3 exit criterion needs a CloudWatch size report. Phase 5 (9.27) completes it.
@@ -924,7 +982,12 @@ Phase 1 generates Schemas only; generated model classes are otherwise unchanged.
     { "id": 52, "tasks": ["13.15", "13.16"] },
     { "id": 53, "tasks": ["15.1"] },
     { "id": 54, "tasks": ["15.2"] },
-    { "id": 55, "tasks": ["15.3"] }
+    { "id": 55, "tasks": ["15.3"] },
+    { "id": 56, "tasks": ["17.1"] },
+    { "id": 57, "tasks": ["17.2", "17.7"] },
+    { "id": 58, "tasks": ["17.3", "17.6"] },
+    { "id": 59, "tasks": ["17.4", "17.5"] },
+    { "id": 60, "tasks": ["17.8"] }
   ]
 }
 ```
