@@ -49,9 +49,9 @@ with the duplicate pipeline):
   endpoint and auth resolution, signing, checksums and streaming; every later pipeline fix would have to land twice.
 - *Legacy services.* They generate byte-identical code and take the same code path. The duplicate added a per-call
   routing check and made `requestBody` visible at `beforeExecution` for every client.
-- *Rollout.* Moving a service is one `customization.config` flag, and a flip changes only which marshaller and
-  handler objects the client passes; retries, interceptors and the HTTP path stay the same.
-- *Cost.* The pipeline-framework gains of the duplicate are lost: about 20 µs/op sync and 45 µs/op async on small
+- *Rollout.* Moving a service is one `customization.config` flag plus its `pom.xml` changes (protocol
+  dependencies, japicmp excludes, the Smithy ban property; `services/README-schema-serde.md`), and a flip changes
+  only which marshaller and handler objects the client passes;ns of the duplicate are lost: about 20 µs/op sync and 45 µs/op async on small
   calls. They can be proposed later as optimizations of the single pipeline, where they also help services that have
   not moved (`docs/design/schema-serde/deferred-optimizations.md`).
 
@@ -69,7 +69,16 @@ with the duplicate pipeline):
   `SdkServiceException` that `deserializeResponse` throws (the SPI contract), so third-party protocols keep working
   (Requirement 11.11). It also puts `SdkExecutionAttribute.API_OPERATION`, `CLIENT_PROTOCOL` and `ERROR_REGISTRY`
   (Requirement 30.3).
-- Streaming input wraps `clientProtocol.marshaller(op)` in the legacy `StreamingRequestMarshaller` or
+- *Change to the `ClientProtocol` call arguments.* `Marshaller.marshall(input)` does not see the call's execution
+  attributes, and `HttpResponseHandler.handle(response, attributes)` does not see the request that was sent; no
+  execution attribute carries the final request. So the adapters pass a new, empty `ExecutionAttributes` as the
+  `context` of `serializeRequest`, and `null` as the `request` of `deserializeResponse` and
+  `HttpClientProtocol.createError`. `deserializeResponse` and `createError` still get the call's attributes. The
+  duplicate pipeline passed both. No SDK protocol reads either argument, and `ClientProtocolHandlersTest` asserts the
+  null request. The `ClientProtocol` and `HttpClientProtocol` Javadoc states what SDK clients pass, so a third-party
+  protocol (Requirement 11.11) must not depend on them. Passing them would need a pipeline change (a request attribute
+  protocol (Requirement 11.11) must not depend on them. Passing them would need a change to the pipeline interfaces
+  or stages, which is outside the shared pipeline's minimal footprint.
   `AsyncStreamingRequestMarshaller`. Event-stream operations keep their generated marshallers
   (`SchemaOperationRouting.legacyReason`); `ClientProtocolHandlers` does not reject them, so a later schema event-stream
   handler can be added behind `executionParams`.

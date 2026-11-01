@@ -4,6 +4,38 @@ A C2J service module is generated with schema-based serialization when every `cu
 `codegen-resources` sets `"schemaSerde": true` (sqs, route53, sns, cloudwatch, dynamodb; secretsmanager and account
 are generated from native Smithy models in `<module>/model/`); every other service keeps its generated marshallers.
 
+## Moving a service to schema serde
+
+The flag selects the code generator, but the module's `pom.xml` must change with it. `services/sqs/pom.xml` is the
+reference. To move a C2J service module:
+
+1. Set `"schemaSerde": true` in every `customization.config` under the module's `codegen-resources`. A module with
+   several model roots (DynamoDB has `dynamodb` and `dynamodbstreams`) sets it in each one; setting it in only some of
+   them fails generation.
+2. Replace the dependencies on the legacy protocol module (`aws-json-protocol`, `aws-xml-protocol`,
+   `aws-query-protocol` or `smithy-rpcv2-protocol`) and `protocol-core` with:
+   - `schema`, for the generated schema classes;
+   - `http-client-protocol`, for `ClientProtocolHandlers`, which the generated clients call
+     (`dependency:analyze-only` fails the build without it);
+   - the client protocol module of the service's protocol: `aws-json-client-protocol` (awsJson1_0, awsJson1_1),
+     `rest-json-client-protocol`, `rest-xml-client-protocol`, `aws-query-client-protocol` or
+     `rpcv2-cbor-client-protocol`. Add the module of each other protocol a test or a `serviceProtocol(...)` value
+     uses (CloudWatch also has `aws-json-client-protocol` and `aws-query-client-protocol`).
+
+   Keep the legacy protocol module and `protocol-core` while the module still generates any marshaller: event-stream
+   operations keep their generated marshallers, and so does a model root that gets no schemas (DynamoDB Streams).
+3. Configure japicmp as `services/sqs/pom.xml` does: exclude `software.amazon.awssdk.services.<svc>.transform.*`,
+   the `@SdkInternalApi` marshallers that are no longer generated; add the module to `includeModules` if the root
+   `pom.xml` does not list it; and keep the `interfaces` execution and the compatibility-change overrides, with the
+   reasons given in the SQS pom.
+4. Set `<schema-serde.ban-smithy.skip>false</schema-serde.ban-smithy.skip>` in the module's properties, so the
+   enforcer rule in `services/pom.xml` keeps Smithy out of the compile and runtime scopes.
+5. Move hand-written code and tests that use the generated `transform` marshallers off them.
+6. Build the module with its tests and japicmp (`mvn install -pl :<svc>`), and add it to the list above.
+
+Moving a service back reverses these steps: remove the flag and restore the legacy dependencies and japicmp
+configuration of the Baseline_Build.
+
 ## Schema layout and operation shape
 
 Schema-path services are generated with the shape-local schema layout and lazy operation
@@ -24,7 +56,7 @@ All four combinations generate, but only P-A and HL-D have been measured. Types-
 
 The rollback covers generated code only. Hand-written code calls the default accessors
 (`DynamoDbOperations.getItem()`), which `constants` does not generate: the seven services'
-`*NewPathTest` classes, `client-mock-plugin`'s `ResponseGeneratorRoundTripTest`, and
+`*SchemaSerdeTest` classes, `client-mock-plugin`'s `ResponseGeneratorRoundTripTest`, and
 `sdk-standard-benchmarks`' main code (`SerdeBenchmarkProtocols`, `SchemaSerdeProtocol`,
 `SchemaExtensionBenchmark`). With `-Daws.codegen.operationsShape=constants`, build with
 `-Dmaven.test.skip=true` and leave `sdk-standard-benchmarks` out:

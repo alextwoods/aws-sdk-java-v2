@@ -674,7 +674,7 @@ The requirements are organized in four parts, in dependency order:
 
 **User Story:** As a prototype owner, I want a small, protocol-diverse service set with minimal customizations, so that the prototype validates the design without generating the whole fleet.
 
-*(Amended 2026-10-30, shared-pipeline decision record in design.md: schema-based serde is opt-in per service module. A Prototype_Service_Set module, and a test module that needs schema serde, sets `"schemaSerde": true` in the `customization.config` of every model root it generates; a module that sets it for only some of them fails generation. Every other service module generates its legacy marshallers through the Baseline_Build route, so the full services reactor builds. A service moves to schema serde, or back, by changing that flag.)*
+*(Amended 2026-10-30, shared-pipeline decision record in design.md: schema-based serde is opt-in per service module. A Prototype_Service_Set module, and a test module that needs schema serde, sets `"schemaSerde": true` in the `customization.config` of every model root it generates; a module that sets it for only some of them fails generation. Every other service module generates its legacy marshallers through the Baseline_Build route, so the full services reactor builds. A service moves to schema serde, or back, by changing that flag together with the module's `pom.xml`: the protocol dependencies, the japicmp excludes for the marshallers that are no longer generated, and the Smithy ban property. `services/README-schema-serde.md` lists the steps.)*
 
 #### Acceptance Criteria
 
