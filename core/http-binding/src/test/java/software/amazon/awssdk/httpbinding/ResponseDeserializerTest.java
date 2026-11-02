@@ -198,12 +198,18 @@ class ResponseDeserializerTest {
     }
 
     @Test
-    void emptyBodyLeavesThePayloadUnset() {
-        for (Schema schema : Arrays.asList(TestModel.STRING_PAYLOAD, TestModel.BLOB_PAYLOAD, TestModel.STRUCT_PAYLOAD,
-                                           TestModel.LIST_PAYLOAD)) {
+    void emptyBodyLeavesANonStringPayloadUnset() {
+        for (Schema schema : Arrays.asList(TestModel.BLOB_PAYLOAD, TestModel.STRUCT_PAYLOAD, TestModel.LIST_PAYLOAD)) {
             SchemaStruct output = deserialize(schema, response(200, "").build(), null);
             assertThat(output).as(schema.id().toString()).isEqualTo(SchemaStruct.builder(schema).build());
         }
+    }
+
+    @Test
+    void emptyBodyReadsAStringPayloadAsAnEmptyString() {
+        assertThat(deserialize(TestModel.STRING_PAYLOAD, response(200, "").build(), null).get("value")).isEqualTo("");
+        SdkHttpFullResponse noContent = SdkHttpFullResponse.builder().statusCode(200).build();
+        assertThat(deserialize(TestModel.STRING_PAYLOAD, noContent, null).get("value")).isEqualTo("");
     }
 
     // Adapted from smithy-java HttpBindingDeserializerTest#responseDeserializerLeavesStreamingPayloadOpen.

@@ -162,7 +162,11 @@ public final class HttpBindingDeserializer extends SpecificShapeDeserializer {
         }
         ByteBuffer bb = bodyAsByteBuffer();
         if (bb.remaining() == 0) {
-            // An empty body leaves the payload member unset, for every target type.
+            // An empty response body reads a string payload member as "", as earlier SDK clients do. It leaves a
+            // payload member of any other type unset.
+            if (isResponse && member.type() == ShapeType.STRING) {
+                consumer.accept(state, member, new PayloadDeserializer(payloadCodec, bb));
+            }
             return;
         }
         ShapeType type = member.type();
