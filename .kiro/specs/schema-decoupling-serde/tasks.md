@@ -909,6 +909,19 @@ Phase 1 generates Schemas only; generated model classes are otherwise unchanged.
   - Build once: `mvn clean install -P quick --am -pl <the modules below>`
   - Run tests: `:sdk-core,:aws-core`; the six client protocol modules; `:schema` and the codecs and `:http-binding`; `:codegen,:codegen-maven-plugin,:codegen-c2j-to-smithy`; `:smithy-protocol-tests-core,:smithy-protocol-tests`; `:protocol-tests-core,:protocol-tests`; `:codegen-generated-classes-test`; `:schema-serde-coexistence-tests,:schema-serde-source-compat,:client-mock-plugin,:dynamic-client`; the seven prototype services with japicmp; `:acm` and the `s3`/`ec2` byte-identity check; `:size-report`, `:architecture-tests`, the HTTP client modules and `:http-auth-aws`; then the full reactor with `-P quick -DskipTests`
   - Exit criteria: every suite passes apart from documented flakes that pass on rerun; the protocol tests skip exactly the 16 listed cases; the full reactor builds every service
+- [x] 19. Shared request pipeline, part B (design.md decision record, "Shared pipeline, part B")
+  - [x] 19.1 Append late query parameters to an existing form body in `QueryParametersToBodyStage`
+    - Commit `65f834db95f`; `QueryParametersToBodyStageTest` (7 new cases); the `MoveQueryParamsToBodyTest` interceptor and override cases pass
+  - [x] 19.2 Report `UnmarshallingDuration` from the client protocol adapters
+    - Commit `f973a53ca8e`; `ClientProtocolHandlersTest.handlers_reportTheUnmarshallingDurationOfTheAttempt`; `CoreMetricsTest` on the schema route
+  - [x] 19.3 Run `codegen-generated-classes-test` on schema serde and resolve the serde parity cases
+    - Commits `9d857891a93`, `c177b38d592`, `d8c5f13478c`, `91ac0ee962f`, `e4ba5433334`, `6283196b171`; only the 32 FU-32 tests fail; accepted deviations in `porting-deviations.md` Phase 5 policy rows 4, 7 and 8 and FU-49
+  - [x] 19.4 Mark the client protocol SPI `@SdkProtectedApi` and remove spec references from production Javadoc
+    - `ClientProtocol`, `ClientProtocolFactory`, `ClientProtocolFactories`, `ProtocolSettings`, `MessageExchange`, `HttpMessageExchange`; every member kept; `protocol(ClientProtocol)` stays a public builder method (flagged in the decision record)
+    - Commits `b7cb98d4953`, `2eaefa74911`; the SQS japicmp `transform.*` exclude is still needed (`6b8a7cb9666`)
+- [x] 20. Checkpoint: shared request pipeline, part B
+  - The task 18 commands, with `:codegen-generated-classes-test` on the schema route (only the FU-32 tests may fail)
+  - Exit criteria: as task 18
 
 ## Notes
 

@@ -60,9 +60,10 @@ Each item has an ID (`FU-n`), a status (`Open`, `Needs decision`, `Needs benchma
 - **Next step:** Decide whether `payloadCodec()` means "the request and response format" (keep `null`) or "the codec responses and errors are read with" (return `XmlCodec`). Update the round 2 doc's Codecs and Protocols sections either way.
 
 ### FU-6 Legacy `QueryParametersToBodyStage` double conversion
-- **Status:** Open (legacy path only)
+- **Status:** Closed (shared pipeline, part B; `65f834db95f`). The copy in `RequestMutationStages` is gone with the duplicate pipeline. On the shared pipeline the stage does nothing for a schema-serde query request unless an interceptor or request override adds query parameters; it then appends them to the existing form body, as the user decided (design.md decision record, "Shared pipeline, part B"). The double conversion for services on generated query marshallers is the legacy behavior and leaves with those marshallers; it is not tracked further.
+- **Was:** Open (legacy path only)
 - **Context:** On the legacy path, `QueryProtocolMarshaller` writes members as raw query parameters, then `QueryParametersToBodyStage` (`sdk-core`, unchanged on the branch) re-encodes them through `encodedQueryParametersAsFormData()` into a `String`, then `byte[]`, and moves them to the body. The new path writes the form body directly with `QueryFormSerializer`, so the stage (and its copy in `RequestMutationStages.queryParametersToBody`) is a no-op there because the body is already set.
-- **Next step:** Remove both once no query-protocol service uses the legacy path (OD-20). Until then, consider skipping the check entirely on the new path.
+- **Next step:** None. *(Was: remove both once no query-protocol service uses the legacy path (OD-20); until then, consider skipping the check entirely on the new path.)*
 - **Update (`perf/size-levers-round2-apply`):** size-report row 11 sizes the rest of the legacy-path removal for the 7 services: DynamoDB Streams is the only operation set still on the legacy path. Moving it to the schema path is estimated at −7,000 to −23,000 B on the DynamoDB JAR and −195,647 B of runtime modules for DynamoDB users, 2–4 days, and belongs with the OD-20 removal (`.agents/tasks/size-levers-round2/partB/lever-11.md`). Not measured.
 
 ## Codegen and models

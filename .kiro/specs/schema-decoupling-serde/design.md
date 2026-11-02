@@ -120,6 +120,33 @@ list, with commits and measured effects, is `docs/design/schema-serde/deferred-o
 `TransportExecutionAttribute`, `TransportFailures`, `ResponseBodyAggregator` and `OwnedResponseBody`. The SDK HTTP
 client is the transport. `ResponseBodyReader` and `IdempotencyTokens` moved into `http-client-protocol` as
 `@SdkInternalApi` classes.
+**Shared pipeline, part B (2026-11-02).**
+- *Late query parameters (user decision).* `QueryParametersToBodyStage` keeps its legacy branch (an awsQuery or
+  ec2Query `POST` with query parameters and no body) and gains one more: when the request already has a body whose
+  `Content-Type` starts with `application/x-www-form-urlencoded` (case-insensitive), it appends `&` (only to a
+  non-empty body) and the encoded query parameters to that body, clears the query parameters and updates
+  `Content-Length`. Parameters an interceptor or request override adds to a schema-serde query request therefore reach
+  the body, as they do on the legacy path. A JSON body, a `GET` and other protocols are untouched (`65f834db95f`).
+- *SPI visibility (user decision).* `ClientProtocol`, `ClientProtocolFactory`, `ClientProtocolFactories`,
+  `ProtocolSettings`, `MessageExchange` and `HttpMessageExchange` are `@SdkProtectedApi`, not `@SdkPublicApi`; every
+  member is kept (`b7cb98d4953`). **Flagged:** `protocol(ClientProtocol)` on generated client builders and
+  `DynamicClient.Builder.protocol(ClientProtocol)` stay public methods whose parameter type is now a protected API, so
+  a user who passes a custom protocol depends on a type without the public compatibility promise. The generated
+  `<Svc>Protocol` enum and `serviceProtocol(...)` stay `@SdkPublicApi`; the enum exposes only `ShapeId protocolId()`.
+- *`UnmarshallingDuration`.* `ClientProtocolHandlers` wraps its response handler and both error handler variants in
+  `MetricCollectingHttpResponseHandler` with `CoreMetric.UNMARSHALLING_DURATION`, as the generated clients wrap the
+  legacy handlers, so schema-serde calls report the metric again (`f973a53ca8e`; `CoreMetricsTest` passes on the
+  schema route).
+- *Serde parity in `codegen-generated-classes-test`.* Every test model sets `schemaSerde` (`9d857891a93`). Of the 74
+  failing tests, 32 are FU-32's C2J-only forms; the other 42 were resolved as follows. Matched to legacy: the awsQuery
+  result is the first child of `<OpResponse>`, whatever its name (`c177b38d592`); an empty response body reads as `""`
+  for a string `@httpPayload` (`d8c5f13478c`); a JSON-family error with no message gets the legacy message
+  `Service returned error code <code>` or `Service returned HTTP status code <n>` on awsJson, restJson1 and rpcv2Cbor,
+  while restXml and awsQuery keep `null` as the legacy XML clients do (`91ac0ee962f`); an unmarshalling failure is
+  wrapped once by the request pipeline, with the legacy JSON clients' message (`e4ba5433334`). Accepted deviations
+  (orchestrator decisions, `porting-deviations.md` Phase 5 policy rows 4, 7 and 8; tests updated in `6283196b171`): a
+  missing blob payload stays `null`; an explicit document `@httpPayload` is the body itself (a legacy bug fix); a
+  malformed JSON success body is not retried (FU-49, flagged for the user).
 
 **Mock_Plugin (D.4).** `MockPlugin` sets placeholder `SdkHttpClient`/`SdkAsyncHttpClient` instances that open no
 connection, and adds an interceptor last. At `beforeTransmission` the interceptor records the request (once per
@@ -938,18 +965,19 @@ _Requirements: 11.1–11.15, 20.1, 23.2–23.5, 23.7_
 
 #### SPI (`sdk-core`, package `software.amazon.awssdk.core.client.protocol`)
 
+*(Shared-pipeline decision record, part B: the SPI types are `@SdkProtectedApi`; they were `@SdkPublicApi`.)*
 ```java
-@SdkPublicApi
+@SdkProtectedApi
 public interface MessageExchange<RequestT, ResponseT> {}
 
-@SdkPublicApi
+@SdkProtectedApi
 public final class HttpMessageExchange implements MessageExchange<SdkHttpFullRequest, SdkHttpFullResponse> {
     public static final HttpMessageExchange INSTANCE = new HttpMessageExchange();
     public Class<SdkHttpFullRequest> requestType();
     public Class<SdkHttpFullResponse> responseType();
 }
 
-@SdkPublicApi
+@SdkProtectedApi
 public interface ClientProtocol<RequestT, ResponseT> {
     ShapeId id();                                                   // protocol definition trait ShapeId
     Codec payloadCodec();                                           // null for awsQuery/ec2Query
@@ -965,13 +993,13 @@ public interface ClientProtocol<RequestT, ResponseT> {
                           TypeRegistry errorRegistry, RequestT request, ResponseT response);
 }
 
-@SdkPublicApi
+@SdkProtectedApi
 public interface ClientProtocolFactory<T extends Trait> {           // ServiceLoader + direct use by generated code
     ShapeId id();
     ClientProtocol<?, ?> createProtocol(ProtocolSettings settings, T protocolTrait);
 }
 
-@SdkPublicApi
+@SdkProtectedApi
 public final class ProtocolSettings {                               // port; builder with service, serviceVersion, serviceSchema
     public ShapeId service(); public String serviceVersion(); public Schema serviceSchema();
 }
@@ -1040,7 +1068,7 @@ Because the generated Error_Registry is service-wide, an error not listed in the
 
 **Client-side failures.** A failure inside `serializeRequest` (for example a missing label) or a body parse failure on a success response becomes `SdkClientException("Unable to (un)marshall <op>: <cause>", cause)`. No partial request or output is returned (Requirement 11.14).
 
-**Third-party protocols.** `ClientProtocol`, `ClientProtocolFactory`, `ProtocolSettings` and `HttpMessageExchange` are `@SdkPublicApi` with Javadoc. A third party can implement a protocol and set it on any generated client builder or the Dynamic_Client without regenerating code (Requirement 11.11). Lookup by ShapeId uses `ClientProtocolFactories.forId(ShapeId)`; if nothing is registered, it throws `SdkClientException("No ClientProtocolFactory registered for <id>")` (Requirements 11.12, 11.15).
+**Third-party protocols.** `ClientProtocol`, `ClientProtocolFactory`, `ProtocolSettings` and `HttpMessageExchange` are `@SdkProtectedApi` with Javadoc *(shared-pipeline decision record, part B; they were `@SdkPublicApi`, so a third-party protocol now builds on a protected API)*. A third party can implement a protocol and set it on any generated client builder or the Dynamic_Client without regenerating code (Requirement 11.11). Lookup by ShapeId uses `ClientProtocolFactories.forId(ShapeId)`; if nothing is registered, it throws `SdkClientException("No ClientProtocolFactory registered for <id>")` (Requirements 11.12, 11.15).
 
 ### A.11 Runtime protocol selection
 
@@ -2610,12 +2638,13 @@ Columns: **Source** (smithy-java FQN; `sj.` = `software.amazon.smithy.java.`), *
 
 | Source | Target package | Class | Annotation | Deviation and reason |
 |---|---|---|---|---|
-| `sj.client.core.ClientProtocol` | `a.core.client.protocol` | `ClientProtocol` | `@SdkPublicApi` | `createRequest` → `serializeRequest`, `setServiceEndpoint` → `updateServiceEndpoint` (SEP names used by Requirement 11). `Context` → `ExecutionAttributes`, `SmithyUri` → `URI` (SDK compatibility, Requirement 37.5). `deserializeResponse` throws exceptions |
-| `sj.client.core.ClientProtocolFactory` | `a.core.client.protocol` | `ClientProtocolFactory` | `@SdkPublicApi` | `T extends a.schema.traits.Trait` (Requirement 1.6) |
+| `sj.client.core.ClientProtocol` | `a.core.client.protocol` | `ClientProtocol` | `@SdkProtectedApi` (was `@SdkPublicApi`; shared-pipeline decision record, part B) | `createRequest` → `serializeRequest`, `setServiceEndpoint` → `updateServiceEndpoint` (SEP names used by Requirement 11). `Context` → `ExecutionAttributes`, `SmithyUri` → `URI` (SDK compatibility, Requirement 37.5). `deserializeResponse` throws exceptions |
+| `sj.client.core.ClientProtocolFactory` | `a.core.client.protocol` | `ClientProtocolFactory` | `@SdkProtectedApi` (was `@SdkPublicApi`; shared-pipeline decision record, part B) | `T extends a.schema.traits.Trait` (Requirement 1.6) |
 | `sj.client.core.ClientTransport` | — | not ported (removed) | n/a | Removed by the shared-pipeline decision record: the SDK HTTP client is the transport, called by the existing pipeline stages. *(Was: `ClientTransport`, `@SdkPublicApi`, extends `SdkAutoCloseable`, `send(ExecutionAttributes, RequestT)`, no `remapExceptions`.)* |
-| `sj.client.core.MessageExchange` | `a.core.client.protocol` | `MessageExchange` | `@SdkPublicApi` | none |
-| `sj.client.core.ProtocolSettings` | `a.core.client.protocol` | `ProtocolSettings` | `@SdkPublicApi` | Adds `baseExceptionBuilder` supplier (service base exception, Requirement 23.5) |
-| `sj.client.http.HttpMessageExchange` | `a.core.client.protocol` | `HttpMessageExchange` | `@SdkPublicApi` | Moved to sdk-core; `requestType()`/`responseType()` added (Requirement 12.5); the only exchange the request pipeline accepts |
+| `sj.client.core.MessageExchange` | `a.core.client.protocol` | `MessageExchange` | `@SdkProtectedApi` (was `@SdkPublicApi`; shared-pipeline decision record, part B) | none |
+| `sj.client.core.ProtocolSettings` | `a.core.client.protocol` | `ProtocolSettings` | `@SdkProtectedApi` (was `@SdkPublicApi`; shared-pipeline decision record, part B) | Adds `baseExceptionBuilder` supplier (service base exception, Requirement 23.5) |
+| `sj.client.http.HttpMessageExchange` | `a.core.client.protocol` | `HttpMessageExchange` | `@SdkProtectedApi` (was `@SdkPublicApi`; shared-pipeline decision record, part B) | Moved to sdk-core; `requestType()`/`responseType()` added (Requirement 12.5); the only exchange the request pipeline accepts |
+| none (SDK addition) | `a.core.client.protocol` | `ClientProtocolFactories` | `@SdkProtectedApi` (was `@SdkPublicApi`; shared-pipeline decision record, part B) | `ServiceLoader` lookup of `ClientProtocolFactory` by protocol ShapeId (`forId`) |
 | `sj.aws.sdkv2.shapes.DocumentConverter` | `a.core.document` | `DocumentConverter` | `@SdkPublicApi` | Protocol-independent final class with static methods instead of a per-protocol interface plus enum: the new Document is protocol-agnostic (Requirement 21.1). `@SmithyUnstableApi` → `@SdkPublicApi`, because Requirement 21.1 requires a public converter |
 
 #### Module `http-client-protocol`
