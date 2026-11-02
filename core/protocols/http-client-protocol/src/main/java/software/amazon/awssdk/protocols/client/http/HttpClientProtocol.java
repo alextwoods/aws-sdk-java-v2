@@ -15,6 +15,7 @@
 
 package software.amazon.awssdk.protocols.client.http;
 
+import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.ByteBuffer;
@@ -51,6 +52,7 @@ import software.amazon.awssdk.schema.SerializableStruct;
 import software.amazon.awssdk.schema.ShapeBuilder;
 import software.amazon.awssdk.schema.ShapeId;
 import software.amazon.awssdk.schema.ShapeType;
+import software.amazon.awssdk.schema.serde.SerializationException;
 import software.amazon.awssdk.schema.serde.TypeRegistry;
 import software.amazon.awssdk.schema.serde.event.EventStreamingException;
 import software.amazon.awssdk.utils.BinaryUtils;
@@ -179,7 +181,7 @@ public abstract class HttpClientProtocol implements ClientProtocol<SdkHttpFullRe
         ApiOperation<I, O> operation, ExecutionAttributes context, TypeRegistry errorRegistry, SdkHttpFullRequest request,
         SdkHttpFullResponse response) {
         try {
-            return deserializeResponseUnwrapped(operation, context, errorRegistry, request, response);
+            return deserialize(operation, context, errorRegistry, request, response);
         } catch (SdkException e) {
             throw e;
         } catch (RuntimeException e) {
@@ -188,17 +190,46 @@ public abstract class HttpClientProtocol implements ClientProtocol<SdkHttpFullRe
     }
 
     /**
-     * Like {@link #deserializeResponse}, but an exception from {@link #deserializeOutput} is thrown unchanged.
-     * {@link ClientProtocolHandlers} uses it so that the request pipeline wraps a failure once, as it wraps a failure of
-     * a generated unmarshaller.
+     * Like {@link #deserializeResponse}, but an exception from {@link #deserializeOutput} is not wrapped in the
+     * {@code Unable to unmarshall <operation>} exception. {@link ClientProtocolHandlers} uses it so that the request
+     * pipeline wraps a failure once, as it wraps a failure of a generated unmarshaller. When
+     * {@link #retriesUnreadableResponse()} is true, a {@link SerializationException} is thrown as an
+     * {@link UncheckedIOException} with the same message; otherwise the exception is thrown unchanged.
      */
     final <I extends SerializableStruct, O extends SerializableStruct> O deserializeResponseUnwrapped(
+        ApiOperation<I, O> operation, ExecutionAttributes context, TypeRegistry errorRegistry, SdkHttpFullRequest request,
+        SdkHttpFullResponse response) {
+        if (!retriesUnreadableResponse()) {
+            return deserialize(operation, context, errorRegistry, request, response);
+        }
+        try {
+            return deserialize(operation, context, errorRegistry, request, response);
+        } catch (SerializationException e) {
+            throw new UncheckedIOException(e.getMessage(), new IOException(e.getMessage(), e));
+        }
+    }
+
+    private <I extends SerializableStruct, O extends SerializableStruct> O deserialize(
         ApiOperation<I, O> operation, ExecutionAttributes context, TypeRegistry errorRegistry, SdkHttpFullRequest request,
         SdkHttpFullResponse response) {
         if (isErrorResponse(response)) {
             throw createError(operation, context, errorRegistry, request, response);
         }
         return deserializeOutput(operation, context, request, response);
+    }
+
+    /**
+     * Returns whether an SDK client retries a successful response that {@link #deserializeOutput} cannot read. When
+     * true, the {@link SerializationException} it throws reaches the request pipeline as an {@link UncheckedIOException}
+     * with the same message, which the SDK's default retry conditions retry, as they retry the parser's
+     * {@code IOException} in earlier SDK clients of the JSON and CBOR protocols. The default is false: the exception
+     * is thrown unchanged and the call is not retried, as in earlier SDK clients of the XML protocols.
+     * {@link #deserializeResponse} is not affected.
+     *
+     * @return true to have SDK clients retry a response that cannot be read
+     */
+    protected boolean retriesUnreadableResponse() {
+        return false;
     }
 
     /**

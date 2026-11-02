@@ -229,6 +229,17 @@ public abstract class AbstractRpcV2ClientProtocol extends HttpClientProtocol {
         return true;
     }
 
+    /**
+     * Returns true: SDK clients retry a response body the codec cannot read, as earlier SDK clients of the rpcv2Cbor
+     * protocol retry their CBOR parser's {@code IOException}.
+     *
+     * @return true
+     */
+    @Override
+    protected final boolean retriesUnreadableResponse() {
+        return true;
+    }
+
     @Override
     protected SdkServiceException createError(ApiOperation<?, ?> operation, ExecutionAttributes context,
                                               TypeRegistry errorRegistry, SdkHttpFullRequest request,

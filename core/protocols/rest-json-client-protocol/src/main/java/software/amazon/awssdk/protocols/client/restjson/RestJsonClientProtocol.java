@@ -133,6 +133,16 @@ public final class RestJsonClientProtocol extends HttpBindingClientProtocol {
         return true;
     }
 
+    /**
+     * Returns true: SDK clients retry a response body that is not valid JSON, as earlier SDK restJson1 clients retry
+     * their parser's {@code IOException}. A header value that cannot be read is retried too, which earlier clients did
+     * not do.
+     */
+    @Override
+    protected boolean retriesUnreadableResponse() {
+        return true;
+    }
+
     @Override
     public String toString() {
         return "RestJsonClientProtocol(" + service + ")";

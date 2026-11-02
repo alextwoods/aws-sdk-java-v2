@@ -25,6 +25,8 @@ import static software.amazon.awssdk.utils.FunctionalUtils.invokeSafely;
 
 import java.io.ByteArrayInputStream;
 import java.io.FilterInputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.util.Collections;
@@ -294,6 +296,29 @@ class ClientProtocolHandlersTest {
     }
 
     @Test
+    void responseHandler_ofAProtocolThatRetriesUnreadableResponses_throwsTheFailureAsAnUncheckedIOException() {
+        byte[] malformed = {(byte) 0xbf, 0x63, 'a'};
+        TestProtocol protocol = new TestProtocol(true);
+
+        // The default retry conditions retry an UncheckedIOException; the message is the codec's.
+        assertThatThrownBy(() -> ClientProtocolHandlers.create(protocol, configuration()).responseHandler(GREET)
+                                                       .handle(response(200, malformed).build(), new ExecutionAttributes()))
+            .isExactlyInstanceOf(UncheckedIOException.class)
+            .satisfies(e -> {
+                assertThat(e.getCause()).isExactlyInstanceOf(IOException.class)
+                                        .hasMessage(e.getMessage())
+                                        .hasCauseInstanceOf(SerializationException.class);
+                assertThat(e.getMessage()).isEqualTo(e.getCause().getCause().getMessage());
+            });
+        // Direct callers of the protocol are not affected.
+        assertThatThrownBy(() -> protocol.deserializeResponse(GREET, new ExecutionAttributes(), null, null,
+                                                              response(200, malformed).build()))
+            .isExactlyInstanceOf(SdkClientException.class)
+            .hasMessageStartingWith("Unable to unmarshall Greet: ")
+            .hasCauseInstanceOf(SerializationException.class);
+    }
+
+    @Test
     void responseHandler_ofAnOperationWithStreamingOutput_leavesTheConnectionOpen() {
         assertThat(handlers().responseHandler(TokenInput.STREAMING_OUTPUT_OPERATION).needsConnectionLeftOpen()).isTrue();
     }
@@ -480,11 +505,22 @@ class ClientProtocolHandlersTest {
                                                                           .serviceId(TestShapes.SERVICE_ID)
                                                                           .baseExceptionBuilder(ExampleServiceException::builder)
                                                                           .build();
+        private final boolean retriesUnreadableResponse;
         private SerializableStruct lastInput;
         private URI lastEndpoint;
 
         private TestProtocol() {
+            this(false);
+        }
+
+        private TestProtocol(boolean retriesUnreadableResponse) {
             super(PROTOCOL_ID);
+            this.retriesUnreadableResponse = retriesUnreadableResponse;
+        }
+
+        @Override
+        protected boolean retriesUnreadableResponse() {
+            return retriesUnreadableResponse;
         }
 
         static ByteBuffer body(SdkHttpFullRequest request) {

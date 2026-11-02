@@ -47,9 +47,7 @@ public class DelegatingSyncClientTest {
 
     private static final String INTERCEPTED_HEADER = "intercepted-header";
     private static final String INTERCEPTED_HEADER_VALUE = "intercepted-value";
-    // A JSON body: schema serde fails on a malformed one, which earlier SDK clients retried because Jackson reports it
-    // as an IOException. These tests check request decoration, not the response.
-    private static final String RESPONSE = "{}";
+    private static final String RESPONSE = "response";
 
     MockSyncHttpClient mockSyncHttpClient = new MockSyncHttpClient();
     ProtocolRestJsonClient defaultClient = ProtocolRestJsonClient.builder()
