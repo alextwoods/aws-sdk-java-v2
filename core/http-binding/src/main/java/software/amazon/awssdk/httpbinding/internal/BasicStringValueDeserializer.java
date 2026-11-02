@@ -34,8 +34,7 @@ import software.amazon.awssdk.schema.traits.TimestampFormatTrait;
  * Reads one string value from a header, label or query parameter as the requested type.
  *
  * <p>Port of smithy-java {@code BasicStringValueDeserializer}. Every conversion failure throws
- * {@link SerializationException} naming the location and the member, without the value, which may be sensitive
- * (Requirement 15.8).
+ * {@link SerializationException} naming the location and the member, without the value, which may be sensitive.
  */
 @SdkInternalApi
 abstract class BasicStringValueDeserializer implements ShapeDeserializer {

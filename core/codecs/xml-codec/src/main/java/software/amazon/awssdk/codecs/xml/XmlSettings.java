@@ -21,7 +21,7 @@ import software.amazon.awssdk.codecs.commons.CodecSettings;
 import software.amazon.awssdk.schema.traits.TimestampFormatTrait;
 import software.amazon.awssdk.schema.traits.XmlNamespaceTrait;
 
-// CHECKSTYLE:OFF - Keeps the design A.8 name; "Settings" is not a plural of a value type.
+// CHECKSTYLE:OFF - Keeps the name of JsonSettings and CborSettings; "Settings" is not a plural of a value type.
 /**
  * Settings of the {@link XmlCodec}. In addition to the shared {@link CodecSettings}:
  * <ul>

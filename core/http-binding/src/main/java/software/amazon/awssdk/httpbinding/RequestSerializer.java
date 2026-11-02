@@ -42,8 +42,8 @@ import software.amazon.awssdk.utils.http.SdkHttpUtils;
  *     type and {@code Content-Length} set. A blob or string {@code @httpPayload} is the raw body.</li>
  * </ul>
  *
- * <p>A {@code @streaming} payload member is not written (no body is set); the protocol binds the stream (task 7.19).
- * Event streams are not supported yet (task 7.20).
+ * <p>A {@code @streaming} payload member, a streaming blob or an event stream, is not written (no body is set); the
+ * protocol binds the stream.
  */
 @SdkPublicApi
 public final class RequestSerializer {

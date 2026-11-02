@@ -26,7 +26,7 @@ import software.amazon.awssdk.schema.TraitKey;
 import software.amazon.awssdk.schema.traits.XmlNameTrait;
 import software.amazon.awssdk.schema.traits.XmlNamespaceTrait;
 
-// CHECKSTYLE:OFF - Keeps the smithy-java (and design Porting_Map) name.
+// CHECKSTYLE:OFF - Keeps the smithy-java name.
 /**
  * Computes, once per schema, the pre-encoded element names, namespace declarations and attribute/flattened flags the
  * native XML serializer and deserializer use: per member, per structure or union (tables indexed by

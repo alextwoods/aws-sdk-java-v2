@@ -48,7 +48,7 @@ import software.amazon.awssdk.utils.Validate;
  * passed to the consumer, so they stay unset in the builder.
  *
  * <p>Port of smithy-java {@code HttpBindingDeserializer}, reading SDK header maps. The body is read on first use, so
- * a streaming payload member (task 7.19) leaves it unread.
+ * a streaming payload member leaves it unread.
  */
 @SdkInternalApi
 public final class HttpBindingDeserializer extends SpecificShapeDeserializer {
@@ -156,8 +156,7 @@ public final class HttpBindingDeserializer extends SpecificShapeDeserializer {
 
     private <T> void readPayload(Schema member, T state, StructMemberConsumer<T> consumer) {
         if (member.hasTrait(TraitKey.STREAMING_TRAIT)) {
-            // Streaming blobs (task 7.19) and event streams (task 7.20) are handed to the caller by the protocol; the
-            // body is left unread.
+            // Streaming blobs and event streams are handed to the caller by the protocol; the body is left unread.
             return;
         }
         ByteBuffer bb = bodyAsByteBuffer();

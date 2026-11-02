@@ -269,7 +269,7 @@ public final class HttpBindingSerializer extends SpecificShapeSerializer {
         deferredQueryParams.add(value);
     }
 
-    // @httpQuery wins over @httpQueryParams regardless of member order (Requirement 15.6). Every name is checked
+    // @httpQuery wins over @httpQueryParams regardless of member order. Every name is checked
     // against what @httpQuery members and query literals wrote before any entry is added, so repeated
     // @httpQueryParams names are all kept.
     private void flushQueryParams() {
@@ -680,7 +680,7 @@ public final class HttpBindingSerializer extends SpecificShapeSerializer {
 
     /**
      * Collects the elements of a list-typed {@code @httpHeader} member into one header value joined with
-     * {@code ", "} (Requirement 15.6). String elements are quoted when needed; timestamps use the element format
+     * {@code ", "}. String elements are quoted when needed; timestamps use the element format
      * ({@code http-date} by default, written unquoted as Smithy specifies).
      *
      * <p>An empty list is sent as an empty header value ({@code RestJsonNullAndEmptyHeaders}). Null and blank string

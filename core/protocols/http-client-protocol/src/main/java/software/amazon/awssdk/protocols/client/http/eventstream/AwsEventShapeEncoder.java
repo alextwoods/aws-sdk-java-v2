@@ -270,7 +270,7 @@ final class AwsEventShapeEncoder implements EventEncoder<AwsEventFrame> {
                 }
             } else if (emitEmptyPayload || ext.hasPayloadMembers()) {
                 // Keeps writing through the codec serializer into the frame's stream (upstream serializes to a buffer
-                // with codec.serialize() and copies it): the serializer takes a pooled buffer for this sink (FU-17).
+                // with codec.serialize() and copies it): the serializer takes a pooled buffer for this sink.
                 try (ShapeSerializer serializer = codec.createSerializer(out)) {
                     new BindingFilteredStruct(schema, struct, bindings, Binding.PAYLOAD).serialize(serializer);
                 }

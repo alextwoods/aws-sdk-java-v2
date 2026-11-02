@@ -115,7 +115,7 @@ final class PathSerializer {
      * unreserved set; {@code /} kept only for a greedy label).
      *
      * @param trimGreedyLabelLeadingSlash true to drop one leading {@code /} of a greedy label value before encoding it
-     * @throws SerializationException if a label member is null or an empty string (Requirement 15.7)
+     * @throws SerializationException if a label member is null or an empty string
      */
     String serialize(SerializableStruct struct, boolean trimGreedyLabelLeadingSlash) {
         if (fastPath != null) {

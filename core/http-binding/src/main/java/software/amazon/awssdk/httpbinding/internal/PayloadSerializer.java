@@ -44,7 +44,7 @@ import software.amazon.awssdk.schema.traits.TimestampFormatTrait;
  * </ul>
  *
  * <p>Port of smithy-java {@code PayloadSerializer}. Data streams and event streams are not part of the SDK
- * {@link ShapeSerializer}; streaming payloads are bound by the protocol (task 7.19) and event streams by task 7.20.
+ * {@link ShapeSerializer}; the protocol binds streaming payloads and event streams.
  */
 @SdkInternalApi
 final class PayloadSerializer implements ShapeSerializer {

@@ -40,11 +40,10 @@ import software.amazon.awssdk.schema.traits.HttpQueryTrait;
 import software.amazon.awssdk.schema.traits.HttpTrait;
 import software.amazon.awssdk.schema.traits.TimestampFormatTrait;
 
-// CHECKSTYLE:OFF - Keeps the smithy-java (and design Porting_Map) name.
+// CHECKSTYLE:OFF - Keeps the smithy-java name.
 /**
  * Pre-computes HTTP binding data on Schema objects so the per-request path avoids trait lookups, type checks and
- * dispatch on a generic switch. One value is computed per Schema instance and cached by {@link Schema#getExtension}
- * (Requirement 15.4).
+ * dispatch on a generic switch. One value is computed per Schema instance and cached by {@link Schema#getExtension}.
  *
  * <ul>
  *     <li>A member schema gets a {@code MemberBinding}: its binding kind, wire name and location timestamp format.</li>

@@ -41,7 +41,7 @@ import software.amazon.awssdk.schema.traits.XmlNameTrait;
  * Per-codec caches of the XML names of structures, lists and maps, and the codec's settings that the serializers and
  * deserializers apply ({@code xmlName}, {@code timestampFormat}, unknown union members).
  *
- * <p>Port of smithy-java {@code software.amazon.smithy.java.xml.XmlInfo}, plus the settings (SDK addition, design A.8).
+ * <p>Port of smithy-java {@code software.amazon.smithy.java.xml.XmlInfo}, plus the settings (SDK addition).
  */
 @SdkInternalApi
 final class XmlInfo {

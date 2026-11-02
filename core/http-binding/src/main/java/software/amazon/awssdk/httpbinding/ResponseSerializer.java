@@ -30,7 +30,7 @@ import software.amazon.awssdk.utils.Validate;
  * Response_Generator, mocks and round-trip tests; clients only read responses.
  *
  * <p>The status code is the {@code @httpResponseCode} member when set, else {@code @httpError}/{@code @error} for an
- * error, else the {@code smithy.api#http} code. Event streams are not supported yet (task 7.20).
+ * error, else the {@code smithy.api#http} code. Event streams are not supported yet.
  */
 @SdkPublicApi
 public final class ResponseSerializer {
