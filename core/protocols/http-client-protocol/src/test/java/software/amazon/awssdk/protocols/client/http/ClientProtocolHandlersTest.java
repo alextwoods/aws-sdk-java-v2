@@ -53,12 +53,14 @@ import software.amazon.awssdk.core.exception.SdkServiceException;
 import software.amazon.awssdk.core.http.HttpResponseHandler;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
+import software.amazon.awssdk.core.metrics.CoreMetric;
 import software.amazon.awssdk.core.util.IdempotentUtils;
 import software.amazon.awssdk.endpoints.Endpoint;
 import software.amazon.awssdk.http.AbortableInputStream;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.http.SdkHttpMethod;
+import software.amazon.awssdk.metrics.MetricCollector;
 import software.amazon.awssdk.protocols.client.http.TestShapes.ExampleServiceException;
 import software.amazon.awssdk.protocols.client.http.TestShapes.FooError;
 import software.amazon.awssdk.protocols.client.http.TestShapes.Greeting;
@@ -298,6 +300,22 @@ class ClientProtocolHandlersTest {
 
         assertThat(error).isExactlyInstanceOf(ExampleServiceException.class);
         assertThat(error.statusCode()).isEqualTo(500);
+    }
+
+    @Test
+    void handlers_reportTheUnmarshallingDurationOfTheAttempt() throws Exception {
+        MetricCollector success = MetricCollector.create("ApiCallAttempt");
+        MetricCollector failure = MetricCollector.create("ApiCallAttempt");
+
+        handlers().responseHandler(GREET).handle(response(200, cbor("message", "hi")).build(), attempt(success));
+        handlers().errorResponseHandler(GREET).handle(response(400, cbor("__type", "FooError")).build(), attempt(failure));
+
+        assertThat(success.collect().metricValues(CoreMetric.UNMARSHALLING_DURATION)).hasSize(1);
+        assertThat(failure.collect().metricValues(CoreMetric.UNMARSHALLING_DURATION)).hasSize(1);
+    }
+
+    private static ExecutionAttributes attempt(MetricCollector collector) {
+        return new ExecutionAttributes().putAttribute(SdkExecutionAttribute.API_CALL_ATTEMPT_METRIC_COLLECTOR, collector);
     }
 
     private static ClientProtocolHandlers handlers() {

@@ -28,8 +28,10 @@ import software.amazon.awssdk.core.client.protocol.HttpMessageExchange;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.exception.SdkServiceException;
 import software.amazon.awssdk.core.http.HttpResponseHandler;
+import software.amazon.awssdk.core.http.MetricCollectingHttpResponseHandler;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
+import software.amazon.awssdk.core.metrics.CoreMetric;
 import software.amazon.awssdk.core.runtime.transform.Marshaller;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
@@ -71,6 +73,9 @@ import software.amazon.awssdk.utils.Validate;
  *     ({@link SdkExecutionAttribute#API_OPERATION}, {@link SdkExecutionAttribute#CLIENT_PROTOCOL},
  *     {@link SdkExecutionAttribute#ERROR_REGISTRY}), where interceptors can read them.</li>
  * </ul>
+ *
+ * <p>Both response handlers report their duration as the attempt's {@code UnmarshallingDuration} metric, as the legacy
+ * protocol factories' handlers do.
  *
  * <p>A client creates one instance, in its constructor, from the protocol its configuration selects. Instances are
  * immutable and safe to use from multiple threads.
@@ -176,7 +181,7 @@ public final class ClientProtocolHandlers {
     public <O extends SerializableStruct> HttpResponseHandler<O> responseHandler(ApiOperation<?, O> operation) {
         Validate.paramNotNull(operation, "operation");
         boolean streamingOutput = operation.outputStreamMember() != null;
-        return new HttpResponseHandler<O>() {
+        return timeUnmarshalling(new HttpResponseHandler<O>() {
             @Override
             public O handle(SdkHttpFullResponse response, ExecutionAttributes executionAttributes) {
                 try {
@@ -195,7 +200,7 @@ public final class ClientProtocolHandlers {
             public boolean needsConnectionLeftOpen() {
                 return streamingOutput;
             }
-        };
+        });
     }
 
     /**
@@ -209,10 +214,19 @@ public final class ClientProtocolHandlers {
         Validate.paramNotNull(operation, "operation");
         if (protocol instanceof HttpClientProtocol) {
             HttpClientProtocol httpProtocol = (HttpClientProtocol) protocol;
-            return (response, executionAttributes) ->
-                httpProtocol.createError(operation, executionAttributes, operation.errorRegistry(), null, response);
+            return timeUnmarshalling((response, executionAttributes) ->
+                httpProtocol.createError(operation, executionAttributes, operation.errorRegistry(), null, response));
         }
-        return (response, executionAttributes) -> deserializeError(operation, executionAttributes, response);
+        return timeUnmarshalling((response, executionAttributes) ->
+            deserializeError(operation, executionAttributes, response));
+    }
+
+    /**
+     * Reports the handler's duration as the attempt's {@link CoreMetric#UNMARSHALLING_DURATION}, as the legacy protocol
+     * factories do for their response and error handlers.
+     */
+    private static <T> HttpResponseHandler<T> timeUnmarshalling(HttpResponseHandler<T> handler) {
+        return MetricCollectingHttpResponseHandler.create(CoreMetric.UNMARSHALLING_DURATION, handler);
     }
 
     private SdkServiceException deserializeError(ApiOperation<?, ?> operation, ExecutionAttributes executionAttributes,
