@@ -49,6 +49,7 @@ import software.amazon.awssdk.core.client.handler.ClientExecutionParams;
 import software.amazon.awssdk.core.client.protocol.ClientProtocol;
 import software.amazon.awssdk.core.client.protocol.HttpMessageExchange;
 import software.amazon.awssdk.core.client.protocol.MessageExchange;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.exception.SdkServiceException;
 import software.amazon.awssdk.core.http.HttpResponseHandler;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
@@ -72,6 +73,7 @@ import software.amazon.awssdk.schema.SerializableStruct;
 import software.amazon.awssdk.schema.ShapeBuilder;
 import software.amazon.awssdk.schema.ShapeId;
 import software.amazon.awssdk.schema.SimpleApiOperation;
+import software.amazon.awssdk.schema.serde.SerializationException;
 import software.amazon.awssdk.schema.serde.ShapeSerializer;
 import software.amazon.awssdk.schema.serde.TypeRegistry;
 import software.amazon.awssdk.schema.traits.IdempotencyTokenTrait;
@@ -272,6 +274,23 @@ class ClientProtocolHandlersTest {
             })).build();
         assertThatThrownBy(() -> handlers().responseHandler(GREET).handle(mismatch, new ExecutionAttributes()))
             .isInstanceOf(IllegalStateException.class).hasMessage("checksum mismatch");
+    }
+
+    @Test
+    void responseHandler_throwsADeserializationFailureWithoutTheProtocolsUnmarshallWrapper() {
+        byte[] malformed = {(byte) 0xbf, 0x63, 'a'};
+        TestProtocol protocol = new TestProtocol();
+
+        // The request pipeline wraps the failure once, as for a generated unmarshaller.
+        assertThatThrownBy(() -> ClientProtocolHandlers.create(protocol, configuration()).responseHandler(GREET)
+                                                       .handle(response(200, malformed).build(), new ExecutionAttributes()))
+            .isInstanceOf(SerializationException.class);
+        // The protocol itself still wraps it for its other callers.
+        assertThatThrownBy(() -> protocol.deserializeResponse(GREET, new ExecutionAttributes(), null, null,
+                                                              response(200, malformed).build()))
+            .isExactlyInstanceOf(SdkClientException.class)
+            .hasMessageStartingWith("Unable to unmarshall Greet: ")
+            .hasCauseInstanceOf(SerializationException.class);
     }
 
     @Test

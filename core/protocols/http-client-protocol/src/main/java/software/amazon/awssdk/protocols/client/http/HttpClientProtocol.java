@@ -178,16 +178,27 @@ public abstract class HttpClientProtocol implements ClientProtocol<SdkHttpFullRe
     public final <I extends SerializableStruct, O extends SerializableStruct> O deserializeResponse(
         ApiOperation<I, O> operation, ExecutionAttributes context, TypeRegistry errorRegistry, SdkHttpFullRequest request,
         SdkHttpFullResponse response) {
-        if (isErrorResponse(response)) {
-            throw createError(operation, context, errorRegistry, request, response);
-        }
         try {
-            return deserializeOutput(operation, context, request, response);
+            return deserializeResponseUnwrapped(operation, context, errorRegistry, request, response);
         } catch (SdkException e) {
             throw e;
         } catch (RuntimeException e) {
             throw clientFailure("unmarshall", operation, e);
         }
+    }
+
+    /**
+     * Like {@link #deserializeResponse}, but an exception from {@link #deserializeOutput} is thrown unchanged.
+     * {@link ClientProtocolHandlers} uses it so that the request pipeline wraps a failure once, as it wraps a failure of
+     * a generated unmarshaller.
+     */
+    final <I extends SerializableStruct, O extends SerializableStruct> O deserializeResponseUnwrapped(
+        ApiOperation<I, O> operation, ExecutionAttributes context, TypeRegistry errorRegistry, SdkHttpFullRequest request,
+        SdkHttpFullResponse response) {
+        if (isErrorResponse(response)) {
+            throw createError(operation, context, errorRegistry, request, response);
+        }
+        return deserializeOutput(operation, context, request, response);
     }
 
     /**
