@@ -666,7 +666,7 @@ class DynamicClientBehaviorTest {
             String rejection = "output is not supported by " + protocol.traitId();
             assertThatThrownBy(() -> client.call("DownloadSprocket", map("id", "1"), ResponseTransformer.toBytes()))
                 .isInstanceOf(SdkClientException.class)
-                .hasMessageStartingWith("Unable to unmarshall response (Unable to unmarshall DownloadSprocket: Streaming ")
+                .hasMessageStartingWith("Unable to unmarshall response (Streaming ")
                 .hasMessageContaining(rejection);
             assertThat(client.callAsync("DownloadSprocket", map("id", "1"), AsyncResponseTransformer.toBytes()))
                 .failsWithin(Duration.ofSeconds(5))
