@@ -63,12 +63,10 @@ import software.amazon.awssdk.utils.Validate;
  *     <li>{@link #responseHandler} deserializes a successful response with {@link ClientProtocol#deserializeResponse},
  *     then closes the response body. For an {@link HttpClientProtocol}, a deserialization failure is thrown as the
  *     protocol's codec reports it, without the protocol's {@code Unable to unmarshall <operation>} wrapper: the request
- *     pipeline wraps it, as it wraps a failure of a generated unmarshaller. If the protocol
- *     {@linkplain HttpClientProtocol#retriesUnreadableResponse() retries unreadable responses}, the failure is an
- *     {@link java.io.UncheckedIOException} with the codec's message, which the default retry conditions retry. It
- *     leaves the connection open when the operation output has a stream member, for the response transformer. An
- *     {@link HttpResponseHandler} receives the call's execution attributes but not the request that was sent, so this
- *     handler and {@link #errorResponseHandler} pass a null request.</li>
+ *     pipeline wraps it, as it wraps a failure of a generated unmarshaller. It leaves the connection open when the
+ *     operation output has a stream member, for the response transformer. An {@link HttpResponseHandler} receives the
+ *     call's execution attributes but not the request that was sent, so this handler and {@link #errorResponseHandler}
+ *     pass a null request.</li>
  *     <li>{@link #errorResponseHandler} returns the exception the protocol creates for an error response. The request
  *     pipeline sends a response to the error handler when its status code is not 2xx. An {@link HttpClientProtocol}
  *     creates the exception directly; for any other protocol the handler calls

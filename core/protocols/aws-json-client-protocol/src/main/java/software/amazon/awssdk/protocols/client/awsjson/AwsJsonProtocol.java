@@ -231,17 +231,6 @@ abstract class AwsJsonProtocol extends HttpClientProtocol {
         return true;
     }
 
-    /**
-     * Returns true: SDK clients retry a response body that is not valid JSON, as earlier SDK clients of this protocol
-     * retry their parser's {@code IOException}.
-     *
-     * @return true
-     */
-    @Override
-    protected final boolean retriesUnreadableResponse() {
-        return true;
-    }
-
     @Override
     protected final SdkServiceException createError(ApiOperation<?, ?> operation, ExecutionAttributes context,
                                                     TypeRegistry errorRegistry, SdkHttpFullRequest request,

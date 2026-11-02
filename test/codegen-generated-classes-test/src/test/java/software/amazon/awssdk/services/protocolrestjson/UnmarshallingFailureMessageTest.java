@@ -18,7 +18,6 @@ package software.amazon.awssdk.services.protocolrestjson;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.io.UncheckedIOException;
 import java.net.URI;
 import java.util.concurrent.CompletionException;
 import org.junit.jupiter.api.Test;
@@ -35,18 +34,16 @@ import software.amazon.awssdk.utils.StringInputStream;
 /**
  * A response body that cannot be deserialized fails the call with the message of earlier SDK clients: the request
  * pipeline wraps the codec's failure once, and the client protocol does not add its own "Unable to unmarshall
- * &lt;Operation&gt;" layer. As in earlier SDK restJson1 clients, whose JSON parser reports the failure as an
- * {@code IOException}, the default retry strategy retries it: the call fails after 4 attempts.
+ * &lt;Operation&gt;" layer.
  */
 public class UnmarshallingFailureMessageTest {
     private static final String CAUSE =
         "Expected '{' for com.amazonaws.amazonprotocolrestjson#AllTypesStructure, found: 'r'";
-    private static final int DEFAULT_MAX_ATTEMPTS = 4;
 
     @Test
-    public void sync_malformedBody_isRetriedAndWrappedOnceByTheResponseHandler() {
+    public void sync_malformedBody_isWrappedOnceByTheResponseHandler() {
         MockSyncHttpClient http = new MockSyncHttpClient();
-        http.stubResponses(malformedResponses());
+        http.stubNextResponse(malformedResponse());
         ProtocolRestJsonClient client = ProtocolRestJsonClient.builder()
                                                               .httpClient(http)
                                                               .credentialsProvider(AnonymousCredentialsProvider.create())
@@ -57,15 +54,13 @@ public class UnmarshallingFailureMessageTest {
         assertThatThrownBy(() -> client.allTypes(r -> { }))
             .isExactlyInstanceOf(SdkClientException.class)
             .hasMessage("Unable to unmarshall response (" + CAUSE + "). Response Code: 200, Response Text: null "
-                        + "(SDK Attempt Count: " + DEFAULT_MAX_ATTEMPTS + ")")
-            .hasCauseInstanceOf(UncheckedIOException.class);
-        assertThat(http.getRequests()).hasSize(DEFAULT_MAX_ATTEMPTS);
+                        + "(SDK Attempt Count: 1)");
     }
 
     @Test
-    public void async_malformedBody_isRetriedAndWrappedOnceByTheRequestPipeline() {
+    public void async_malformedBody_isWrappedOnceByTheRequestPipeline() {
         MockAsyncHttpClient http = new MockAsyncHttpClient();
-        http.stubResponses(malformedResponses());
+        http.stubNextResponse(malformedResponse());
         ProtocolRestJsonAsyncClient client = ProtocolRestJsonAsyncClient.builder()
                                                                         .httpClient(http)
                                                                         .credentialsProvider(
@@ -78,23 +73,13 @@ public class UnmarshallingFailureMessageTest {
             .isInstanceOf(CompletionException.class)
             .satisfies(e -> assertThat(e.getCause())
                 .isExactlyInstanceOf(SdkClientException.class)
-                .hasMessage("Unable to execute HTTP request: " + CAUSE + " (SDK Attempt Count: " + DEFAULT_MAX_ATTEMPTS
-                            + ")")
-                .hasCauseInstanceOf(UncheckedIOException.class));
-        assertThat(http.getRequests()).hasSize(DEFAULT_MAX_ATTEMPTS);
+                .hasMessage("Unable to execute HTTP request: " + CAUSE + " (SDK Attempt Count: 1)"));
     }
 
-    /**
-     * One response per attempt, each with its own unread body.
-     */
-    private static HttpExecuteResponse[] malformedResponses() {
-        HttpExecuteResponse[] responses = new HttpExecuteResponse[DEFAULT_MAX_ATTEMPTS];
-        for (int i = 0; i < responses.length; i++) {
-            responses[i] = HttpExecuteResponse.builder()
-                                              .response(SdkHttpResponse.builder().statusCode(200).build())
-                                              .responseBody(AbortableInputStream.create(new StringInputStream("response")))
-                                              .build();
-        }
-        return responses;
+    private static HttpExecuteResponse malformedResponse() {
+        return HttpExecuteResponse.builder()
+                                  .response(SdkHttpResponse.builder().statusCode(200).build())
+                                  .responseBody(AbortableInputStream.create(new StringInputStream("response")))
+                                  .build();
     }
 }
