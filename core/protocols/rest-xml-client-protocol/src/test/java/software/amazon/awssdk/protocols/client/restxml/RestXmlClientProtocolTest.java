@@ -428,6 +428,10 @@ class RestXmlClientProtocolTest {
         assertThat(error.requestId()).isEqualTo("req");
         assertThat(((AwsServiceException) error).awsErrorDetails().errorCode()).isEqualTo(code);
         assertThat(((AwsServiceException) error).awsErrorDetails().errorMessage()).isEqualTo(message);
+        if (message == null) {
+            // As earlier SDK clients of restXml, an error without a message gets none.
+            assertThat(error.getMessage()).startsWith("(Service: ");
+        }
     }
 
     @Test

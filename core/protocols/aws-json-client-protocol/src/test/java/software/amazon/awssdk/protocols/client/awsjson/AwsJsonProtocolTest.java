@@ -365,6 +365,19 @@ class AwsJsonProtocolTest {
 
     @ParameterizedTest
     @MethodSource("variants")
+    void errorsWithoutAMessage_getTheMessageOfEarlierSdkClients(Variant variant) {
+        AwsJsonProtocol protocol = variant.create(SETTINGS);
+        assertThatThrownBy(() -> protocol.deserializeResponse(GREET, new ExecutionAttributes(), ERRORS, null,
+                                                              response(503, null).build()))
+            .hasMessageStartingWith("Service returned HTTP status code 503 (");
+        assertThatThrownBy(() -> protocol.deserializeResponse(GREET, new ExecutionAttributes(), ERRORS, null,
+                                                              response(400, json("__type", "smithy.example#Nope"))
+                                                                  .build()))
+            .hasMessageStartingWith("Service returned error code Nope (");
+    }
+
+    @ParameterizedTest
+    @MethodSource("variants")
     void awsQueryCompatibleErrorsResolveTheQueryErrorHeaderFirst(Variant variant) {
         AwsJsonProtocol queryCompatible = variant.create(QUERY_COMPATIBLE_SETTINGS);
         SdkHttpFullResponse headerOverridesBody = response(400, json("__type", "smithy.example#FooError"))

@@ -125,6 +125,7 @@ abstract class AwsJsonProtocol extends HttpClientProtocol {
                                                       .headerErrorExtractor(AmznErrorHeaderExtractor.INSTANCE)
                                                       .errorPayloadParser(
                                                           HttpErrorDeserializer.DEFAULT_ERROR_PAYLOAD_PARSER)
+                                                      .defaultErrorMessage(true)
                                                       .build();
     }
 

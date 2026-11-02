@@ -286,6 +286,40 @@ class HttpErrorDeserializerTest {
     }
 
     @Test
+    void defaultErrorMessageNamesTheProtocolErrorCodeOrTheStatusCode() {
+        HttpErrorDeserializer withDefault = deserializer().headerErrorExtractor(AmznErrorHeaderExtractor.INSTANCE)
+                                                          .awsQueryCompatible(true)
+                                                          .defaultErrorMessage(true)
+                                                          .build();
+
+        // The protocol's code, not the x-amzn-query-error code, names the error; the error details keep no message.
+        SdkHttpFullResponse withCode = response(400, cbor("__type", "smithy.example#FooError", "reason", "r"))
+            .putHeader("x-amzn-query-error", QueueMissing.CODE + ";Sender")
+            .build();
+        AwsServiceException byCode = (AwsServiceException) withDefault.createError(GREET, context(), ERRORS, withCode);
+        assertThat(byCode.getMessage()).startsWith("Service returned error code FooError (Service: Example");
+        assertThat(byCode.awsErrorDetails().errorCode()).isEqualTo(QueueMissing.CODE);
+        assertThat(byCode.awsErrorDetails().errorMessage()).isNull();
+
+        AwsServiceException byStatus =
+            (AwsServiceException) withDefault.createError(GREET, context(), ERRORS, response(403, null).build());
+        assertThat(byStatus).isExactlyInstanceOf(ExampleServiceException.class);
+        assertThat(byStatus.getMessage()).startsWith("Service returned HTTP status code 403 (Service: Example");
+
+        AwsServiceException blank = (AwsServiceException) withDefault.createError(
+            GREET, context(), ERRORS, response(400, cbor("__type", "Unknown", "message", " ")).build());
+        assertThat(blank.getMessage()).startsWith("Service returned error code Unknown (");
+
+        AwsServiceException withMessage = (AwsServiceException) withDefault.createError(
+            GREET, context(), ERRORS, response(400, cbor("__type", "FooError", "message", "Bad foo")).build());
+        assertThat(withMessage.getMessage()).startsWith("Bad foo (");
+
+        assertThat(JSON_LIKE.createError(GREET, context(), ERRORS, response(403, null).build()).getMessage())
+            .startsWith("(Service: Example, Status Code: 403");
+        assertThat(withDefault.toString()).contains("defaultErrorMessage=true");
+    }
+
+    @Test
     void plainSdkServiceExceptionBaseKeepsTheCodeInTheMessage() {
         HttpErrorDeserializer plain = HttpErrorDeserializer.builder()
                                                            .codec(CODEC)

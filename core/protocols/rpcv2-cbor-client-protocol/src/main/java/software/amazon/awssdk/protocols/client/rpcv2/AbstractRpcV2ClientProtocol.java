@@ -125,6 +125,7 @@ public abstract class AbstractRpcV2ClientProtocol extends HttpClientProtocol {
                                                       .protocolSettings(settings)
                                                       .errorPayloadParser(
                                                           HttpErrorDeserializer.TYPE_ONLY_ERROR_PAYLOAD_PARSER)
+                                                      .defaultErrorMessage(true)
                                                       .build();
     }
 

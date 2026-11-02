@@ -38,6 +38,7 @@ import software.amazon.awssdk.schema.serde.ErrorRegistry;
 import software.amazon.awssdk.schema.serde.TypeRegistry;
 import software.amazon.awssdk.schema.serde.document.Document;
 import software.amazon.awssdk.utils.Logger;
+import software.amazon.awssdk.utils.StringUtils;
 import software.amazon.awssdk.utils.ToString;
 import software.amazon.awssdk.utils.Validate;
 
@@ -62,10 +63,11 @@ import software.amazon.awssdk.utils.Validate;
  * {@link Builder#useErrorCodeIndex(boolean)} or {@code awsQueryCompatible} is set.
  *
  * <p>The exception is populated the way earlier SDK clients populate it: the message (the header extractor's message,
- * then the payload parser's, then a modeled {@code message} member), the status code, the request ID (from the payload
- * parser, then {@code x-amzn-RequestId}, then {@code x-amz-request-id}), the extended request ID ({@code x-amz-id-2})
- * and, for an {@link AwsServiceException}, the {@link AwsErrorDetails} (error code, message, service name, raw body and
- * HTTP response) and the clock skew from {@link SdkExecutionAttribute#TIME_OFFSET}.
+ * then the payload parser's, then a modeled {@code message} member, then, with
+ * {@link Builder#defaultErrorMessage(boolean)}, a message naming the error code or status code), the status code, the
+ * request ID (from the payload parser, then {@code x-amzn-RequestId}, then {@code x-amz-request-id}), the extended
+ * request ID ({@code x-amz-id-2}) and, for an {@link AwsServiceException}, the {@link AwsErrorDetails} (error code,
+ * message, service name, raw body and HTTP response) and the clock skew from {@link SdkExecutionAttribute#TIME_OFFSET}.
  *
  * <p>Instances are immutable and safe to use from multiple threads.
  *
@@ -140,6 +142,7 @@ public final class HttpErrorDeserializer {
     private final KnownErrorFactory knownErrorFactory;
     private final boolean awsQueryCompatible;
     private final boolean useErrorCodeIndex;
+    private final boolean defaultErrorMessage;
 
     private HttpErrorDeserializer(Builder builder) {
         this.codec = Validate.paramNotNull(builder.codec, "codec");
@@ -150,6 +153,7 @@ public final class HttpErrorDeserializer {
         this.knownErrorFactory = builder.knownErrorFactory;
         this.awsQueryCompatible = builder.awsQueryCompatible;
         this.useErrorCodeIndex = builder.useErrorCodeIndex || builder.awsQueryCompatible;
+        this.defaultErrorMessage = builder.defaultErrorMessage;
     }
 
     /**
@@ -195,12 +199,15 @@ public final class HttpErrorDeserializer {
             protocolErrorType = payload.errorType();
         }
 
-        String errorCode = queryErrorCode != null ? queryErrorCode : ErrorTypeUtils.removeNamespaceAndUri(protocolErrorType);
+        String protocolErrorCode = ErrorTypeUtils.removeNamespaceAndUri(protocolErrorType);
+        String errorCode = queryErrorCode != null ? queryErrorCode : protocolErrorCode;
         String message = headerErrorExtractor.errorMessage(response);
         if (message == null && payload != null) {
             message = payload.message();
         }
-        ErrorFields fields = new ErrorFields(errorCode, message, payload != null ? payload.requestId() : null, body);
+        String defaultMessage = defaultErrorMessage ? defaultErrorMessage(protocolErrorCode, response.statusCode()) : null;
+        ErrorFields fields = new ErrorFields(errorCode, message, defaultMessage,
+                                             payload != null ? payload.requestId() : null, body);
 
         String namespace = serviceId.getNamespace();
         ShapeId id = ErrorTypeUtils.resolve(queryErrorCode, namespace, registry, useErrorCodeIndex);
@@ -280,7 +287,21 @@ public final class HttpErrorDeserializer {
             // A plain SdkServiceException has no error code field; keep the code in the message.
             builder.message("Service returned error code " + fields.errorCode);
         }
+        if (fields.defaultMessage != null && StringUtils.isBlank(message)) {
+            builder.message(fields.defaultMessage);
+        }
         return builder;
+    }
+
+    /**
+     * The message the earlier SDK clients of the JSON protocols give an error without one. It names the protocol's
+     * error code, not the {@code x-amzn-query-error} code.
+     */
+    private static String defaultErrorMessage(String protocolErrorCode, int statusCode) {
+        if (StringUtils.isNotBlank(protocolErrorCode)) {
+            return "Service returned error code " + protocolErrorCode;
+        }
+        return "Service returned HTTP status code " + statusCode;
     }
 
     private static String headerRequestId(SdkHttpFullResponse response) {
@@ -305,6 +326,7 @@ public final class HttpErrorDeserializer {
                        .add("knownErrorFactory", knownErrorFactory)
                        .add("awsQueryCompatible", awsQueryCompatible)
                        .add("useErrorCodeIndex", useErrorCodeIndex)
+                       .add("defaultErrorMessage", defaultErrorMessage)
                        .build();
     }
 
@@ -314,12 +336,14 @@ public final class HttpErrorDeserializer {
     private static final class ErrorFields {
         private final String errorCode;
         private final String message;
+        private final String defaultMessage;
         private final String requestId;
         private final ByteBuffer body;
 
-        private ErrorFields(String errorCode, String message, String requestId, ByteBuffer body) {
+        private ErrorFields(String errorCode, String message, String defaultMessage, String requestId, ByteBuffer body) {
             this.errorCode = errorCode;
             this.message = message;
+            this.defaultMessage = defaultMessage;
             this.requestId = requestId;
             this.body = body;
         }
@@ -468,6 +492,7 @@ public final class HttpErrorDeserializer {
         private KnownErrorFactory knownErrorFactory = DEFAULT_KNOWN_ERROR_FACTORY;
         private boolean awsQueryCompatible;
         private boolean useErrorCodeIndex;
+        private boolean defaultErrorMessage;
 
         private Builder() {
         }
@@ -580,6 +605,22 @@ public final class HttpErrorDeserializer {
          */
         public Builder useErrorCodeIndex(boolean useErrorCodeIndex) {
             this.useErrorCodeIndex = useErrorCodeIndex;
+            return this;
+        }
+
+        /**
+         * Sets whether an exception without a message (none, or a blank one, in the headers, the body or a modeled
+         * {@code message} member) gets the message {@code Service returned error code <code>}, or
+         * {@code Service returned HTTP status code <status>} when the response has no error code either. The code is
+         * the protocol's discriminator without its namespace, not the {@code x-amzn-query-error} code. The
+         * {@link AwsErrorDetails#errorMessage()} stays as read. This is what earlier SDK clients of the awsJson1_0,
+         * awsJson1_1, restJson1 and rpcv2Cbor protocols do. Defaults to false: the message is left unset.
+         *
+         * @param defaultErrorMessage whether to give an error without a message the default message
+         * @return this builder
+         */
+        public Builder defaultErrorMessage(boolean defaultErrorMessage) {
+            this.defaultErrorMessage = defaultErrorMessage;
             return this;
         }
 

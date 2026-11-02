@@ -379,6 +379,9 @@ class RestJsonClientProtocolTest {
         assertThat(error).isExactlyInstanceOf(ExampleServiceException.class);
         assertThat(error.statusCode()).isEqualTo(500);
         assertThat(((AwsServiceException) error).awsErrorDetails().errorCode()).isEqualTo(code);
+        // As earlier SDK clients, an error without a message names its code, or the status code.
+        assertThat(error.getMessage()).startsWith(code != null ? "Service returned error code " + code + " ("
+                                                               : "Service returned HTTP status code 500 (");
     }
 
     @Test

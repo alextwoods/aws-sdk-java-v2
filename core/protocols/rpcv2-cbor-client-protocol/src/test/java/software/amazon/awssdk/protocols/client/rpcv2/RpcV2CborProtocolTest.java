@@ -331,6 +331,10 @@ class RpcV2CborProtocolTest {
                                                                             .build(), null, 400);
         assertBaseException(protocol, response(503, null).build(), null, 503);
         assertBaseException(protocol, response(400, new byte[] {0x7f}).build(), null, 400);
+        // As earlier SDK clients, an error without a message names the status code.
+        assertThatThrownBy(() -> protocol.deserializeResponse(GREET, new ExecutionAttributes(), ERRORS, null,
+                                                              response(503, null).build()))
+            .hasMessageStartingWith("Service returned HTTP status code 503 (");
     }
 
     @Test

@@ -90,6 +90,7 @@ public final class RestJsonClientProtocol extends HttpBindingClientProtocol {
                                                       .errorPayloadParser(
                                                           HttpErrorDeserializer.DEFAULT_ERROR_PAYLOAD_PARSER)
                                                       .knownErrorFactory(new HttpBindingErrorFactory(httpBinding()))
+                                                      .defaultErrorMessage(true)
                                                       .build();
     }
 
