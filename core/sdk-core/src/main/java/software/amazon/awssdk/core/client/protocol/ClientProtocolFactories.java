@@ -21,7 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.ServiceLoader;
-import software.amazon.awssdk.annotations.SdkPublicApi;
+import software.amazon.awssdk.annotations.SdkProtectedApi;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.internal.util.ClassLoaderHelper;
 import software.amazon.awssdk.schema.ShapeId;
@@ -37,7 +37,7 @@ import software.amazon.awssdk.utils.Validate;
  *
  * <p>SDK addition: smithy-java has no protocol factory lookup.
  */
-@SdkPublicApi
+@SdkProtectedApi
 public final class ClientProtocolFactories {
     private static final Object LOCK = new Object();
 

@@ -15,7 +15,7 @@
 
 package software.amazon.awssdk.core.client.protocol;
 
-import software.amazon.awssdk.annotations.SdkPublicApi;
+import software.amazon.awssdk.annotations.SdkProtectedApi;
 
 /**
  * Identifies the pair of message types that a {@link ClientProtocol} produces and consumes.
@@ -28,6 +28,6 @@ import software.amazon.awssdk.annotations.SdkPublicApi;
  * @param <RequestT> the request message type
  * @param <ResponseT> the response message type
  */
-@SdkPublicApi
+@SdkProtectedApi
 public interface MessageExchange<RequestT, ResponseT> {
 }

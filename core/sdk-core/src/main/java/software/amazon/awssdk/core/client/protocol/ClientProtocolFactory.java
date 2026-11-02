@@ -15,7 +15,7 @@
 
 package software.amazon.awssdk.core.client.protocol;
 
-import software.amazon.awssdk.annotations.SdkPublicApi;
+import software.amazon.awssdk.annotations.SdkProtectedApi;
 import software.amazon.awssdk.schema.ShapeId;
 import software.amazon.awssdk.schema.traits.Trait;
 
@@ -33,7 +33,7 @@ import software.amazon.awssdk.schema.traits.Trait;
  *
  * @param <T> the type of the protocol definition trait
  */
-@SdkPublicApi
+@SdkProtectedApi
 public interface ClientProtocolFactory<T extends Trait> {
     /**
      * Returns the ID of the protocol the factory creates.

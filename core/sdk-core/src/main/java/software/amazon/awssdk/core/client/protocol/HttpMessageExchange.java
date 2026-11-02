@@ -15,7 +15,7 @@
 
 package software.amazon.awssdk.core.client.protocol;
 
-import software.amazon.awssdk.annotations.SdkPublicApi;
+import software.amazon.awssdk.annotations.SdkProtectedApi;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.utils.ToString;
@@ -30,7 +30,7 @@ import software.amazon.awssdk.utils.ToString;
  * and with {@link #requestType()} and {@link #responseType()} added so that its {@link #toString()} can name the
  * types.
  */
-@SdkPublicApi
+@SdkProtectedApi
 public final class HttpMessageExchange implements MessageExchange<SdkHttpFullRequest, SdkHttpFullResponse> {
     /**
      * The only instance.
