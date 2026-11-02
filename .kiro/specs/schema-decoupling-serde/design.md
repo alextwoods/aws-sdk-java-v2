@@ -131,8 +131,12 @@ client is the transport. `ResponseBodyReader` and `IdempotencyTokens` moved into
   `ProtocolSettings`, `MessageExchange` and `HttpMessageExchange` are `@SdkProtectedApi`, not `@SdkPublicApi`; every
   member is kept (`b7cb98d4953`). **Flagged:** `protocol(ClientProtocol)` on generated client builders and
   `DynamicClient.Builder.protocol(ClientProtocol)` stay public methods whose parameter type is now a protected API, so
-  a user who passes a custom protocol depends on a type without the public compatibility promise. The generated
-  `<Svc>Protocol` enum and `serviceProtocol(...)` stay `@SdkPublicApi`; the enum exposes only `ShapeId protocolId()`.
+  a user who passes a custom protocol depends on a type without the public compatibility promise. The same holds for
+  the `@SdkPublicApi` protocol classes, which were not narrowed: `HttpClientProtocol`, `HttpBindingClientProtocol`,
+  `AwsJson1Protocol`, `AwsJson11Protocol`, `RestJsonClientProtocol`, `RestXmlClientProtocol`,
+  `AwsQueryClientProtocol`, `Ec2QueryClientProtocol` and `RpcV2CborProtocol` implement `ClientProtocol`, and the
+  nested `Factory` classes of the last seven implement `ClientProtocolFactory`. The generated `<Svc>Protocol` enum and
+  `serviceProtocol(...)` stay `@SdkPublicApi`; the enum exposes only `ShapeId protocolId()`.
 - *`UnmarshallingDuration`.* `ClientProtocolHandlers` wraps its response handler and both error handler variants in
   `MetricCollectingHttpResponseHandler` with `CoreMetric.UNMARSHALLING_DURATION`, as the generated clients wrap the
   legacy handlers, so schema-serde calls report the metric again (`f973a53ca8e`; `CoreMetricsTest` passes on the
