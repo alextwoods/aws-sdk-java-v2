@@ -38,8 +38,9 @@ import software.amazon.awssdk.schema.traits.AwsQueryTrait;
  * with form keys built from member names and {@code xmlName}, {@code Name.member.N} lists ({@code Name.N} when
  * {@code xmlFlattened}) and {@code Name.entry.N.key}/{@code .value} maps.
  *
- * <p>The output is read by {@link XmlCodec} from {@code <PublishResponse><PublishResult>}, and the request ID of the
- * response metadata from {@code <PublishResponse><ResponseMetadata><RequestId>}. Errors are resolved from the
+ * <p>The output is read by {@link XmlCodec} from the first child of {@code <PublishResponse>}, normally
+ * {@code <PublishResult>}, and the request ID of the response metadata from
+ * {@code <PublishResponse><ResponseMetadata><RequestId>}. Errors are resolved from the
  * {@code Code} of {@code <ErrorResponse><Error>}: an {@code awsQueryError} custom code first, then the shape name in
  * the service namespace. The message is the error's {@code Message}, and the request ID the {@code RequestId} next to
  * {@code <Error>}.

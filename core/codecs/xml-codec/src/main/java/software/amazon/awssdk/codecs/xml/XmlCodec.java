@@ -65,6 +65,11 @@ import software.amazon.awssdk.schema.traits.XmlNamespaceTrait;
  */
 @SdkPublicApi
 public final class XmlCodec implements Codec {
+    /**
+     * A {@linkplain Builder#wrapperElements(List) wrapper element} name that matches one element of any name. It is not
+     * a valid XML name, so no real element has it.
+     */
+    public static final String ANY_WRAPPER_ELEMENT = XmlSerdeFactory.ANY_WRAPPER_ELEMENT;
 
     private static final byte[] XML_DECLARATION =
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>".getBytes(StandardCharsets.UTF_8);
@@ -257,7 +262,7 @@ public final class XmlCodec implements Codec {
          * {@code <OperationNameResponse>} and {@code <OperationNameResult>}.
          *
          * <p>The elements must match exactly (not by suffix) and are only skipped at the top level, not for nested
-         * structures. None by default.
+         * structures. {@link #ANY_WRAPPER_ELEMENT} matches one element of any name. None by default.
          *
          * @param wrapperElements the list of wrapper element names to skip, in order
          * @return this builder

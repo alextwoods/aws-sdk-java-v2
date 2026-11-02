@@ -1149,7 +1149,7 @@ In `software.amazon.awssdk.protocols.client.awsquery`: `AwsQueryClientProtocol` 
 | Request path for an endpoint with a path | The endpoint path (`/custom`): `encodedPath("")` joined to the endpoint | `/custom/` (protocol tests above). Endpoints without a path send `/` on both |
 | Form encoding of space, `*`, `~` | `+`, `*`, `%7E` | `%20`, `%2A`, `~` (task 7.5). **Open question**, kept as task 7.5 decided: both decode to the same values, and the Smithy tests compare decoded pairs. Decide before 9.4 whether SNS must send the legacy bytes |
 | Other form values | See task 7.5 (epoch-seconds fractions, `bigDecimal`, `byte`) | Same as task 7.5 |
-| Result element | The first child of `<OpResponse>`, whatever its name (`hasResultWrapper`) | Exactly `<OpResponse><OpResult>`; another name is `SdkClientException("Unable to unmarshall <op>: ...")` |
+| Result element | The first child of `<OpResponse>`, whatever its name (`hasResultWrapper`) | Same since the schema-serde parity fixes: the output codec's wrapper elements are `<OpResponse>` and `XmlCodec.ANY_WRAPPER_ELEMENT`. Earlier only `<OpResponse><OpResult>` was read, and another name was `SdkClientException("Unable to unmarshall <op>: ...")` (`BlobUnmarshallingTest` QUERY FIELD rows) |
 | Response metadata | Every `ResponseMetadata` child under its element name (`RequestId` as `AWS_REQUEST_ID`), plus all headers | `AWS_REQUEST_ID` and all headers; other `ResponseMetadata` children are not copied |
 | Output without members | The body is parsed (a malformed body fails) | Members not read; an unreadable envelope only loses the body request ID |
 | Raw blob `@httpPayload` output (`responsePayloadIsBlob`) | The body text as the blob | Not supported (no awsQuery or ec2Query model has one) |

@@ -143,14 +143,14 @@ final class XmlDeserializer implements ShapeDeserializer, XmlErrorCodeParser {
     }
 
     private void skipWrapperElements() throws XMLStreamException {
-        // Navigate through wrapper elements (exact match).
+        // Navigate through wrapper elements (exact match, or any name for ANY_WRAPPER_ELEMENT).
         // After this, we should be positioned so the next nextMemberElement returns content.
         for (String wrapperName : wrapperElements) {
             String name = reader.nextMemberElement();
             if (name == null) {
                 return;
             }
-            if (!name.equals(wrapperName)) {
+            if (!name.equals(wrapperName) && !XmlSerdeFactory.ANY_WRAPPER_ELEMENT.equals(wrapperName)) {
                 // Not the expected wrapper element - protocol mismatch.
                 throw new SerializationException("Expected wrapper element '" + wrapperName + "', found '" + name + "'");
             }

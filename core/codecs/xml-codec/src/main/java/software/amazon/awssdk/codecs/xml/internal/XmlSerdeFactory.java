@@ -41,6 +41,10 @@ import software.amazon.awssdk.schema.traits.XmlNamespaceTrait;
  */
 @SdkInternalApi
 public final class XmlSerdeFactory {
+    /**
+     * A wrapper element name that matches an element of any name.
+     */
+    public static final String ANY_WRAPPER_ELEMENT = "*";
 
     private final XmlInfo xmlInfo;
     private final XmlNamespaceTrait defaultNamespace;

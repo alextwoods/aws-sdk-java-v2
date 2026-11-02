@@ -269,8 +269,9 @@ abstract class QueryClientProtocol extends HttpClientProtocol {
     }
 
     /**
-     * The response codecs of one operation: {@code output} reads the output members inside
-     * {@code <OpResponse><OpResult>} (awsQuery) or {@code <OpResponse>} (ec2Query), and {@code envelope} reads the
+     * The response codecs of one operation: {@code output} reads the output members inside the first child of
+     * {@code <OpResponse>}, normally {@code <OpResult>} (awsQuery), or inside {@code <OpResponse>} (ec2Query), and
+     * {@code envelope} reads the
      * children of {@code <OpResponse>}.
      */
     private static final class ResponseCodecs {
@@ -280,8 +281,10 @@ abstract class QueryClientProtocol extends HttpClientProtocol {
         private ResponseCodecs(String operationName, boolean ec2) {
             List<String> responseWrapper = Collections.singletonList(operationName + "Response");
             this.envelope = responseCodec(responseWrapper);
+            // As in earlier SDK clients, the awsQuery result element is the first child of <OpResponse>, whatever
+            // its name.
             this.output = ec2 ? envelope
-                              : responseCodec(Arrays.asList(operationName + "Response", operationName + "Result"));
+                              : responseCodec(Arrays.asList(operationName + "Response", XmlCodec.ANY_WRAPPER_ELEMENT));
         }
 
         private static XmlCodec responseCodec(List<String> wrapperElements) {

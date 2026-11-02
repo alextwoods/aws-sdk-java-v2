@@ -985,7 +985,7 @@ final class SmithyXmlDeserializer implements ShapeDeserializer, XmlErrorCodePars
                 return;
             }
             String name = elementName();
-            if (!name.equals(wrapperName)) {
+            if (!name.equals(wrapperName) && !XmlSerdeFactory.ANY_WRAPPER_ELEMENT.equals(wrapperName)) {
                 throw new SerializationException("Expected wrapper element '" + wrapperName + "', found '" + name + "'");
             }
         }

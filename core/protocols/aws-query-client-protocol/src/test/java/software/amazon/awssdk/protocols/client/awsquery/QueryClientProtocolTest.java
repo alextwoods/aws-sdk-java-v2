@@ -204,6 +204,19 @@ class QueryClientProtocolTest {
     }
 
     @Test
+    void deserializeResponse_awsQuery_readsTheFirstChildOfTheResponseElementWhateverItsName() {
+        SdkHttpFullResponse response =
+            response(200, "<GreetResponse" + XMLNS + "><Greet><greeting>hi</greeting></Greet>"
+                          + "<ResponseMetadata><RequestId>body-id</RequestId></ResponseMetadata></GreetResponse>")
+                .build();
+
+        GreetResponse output = AWS_QUERY.deserializeResponse(GREET, new ExecutionAttributes(), ERRORS, null, response);
+
+        assertThat(output.greeting()).isEqualTo("hi");
+        assertThat(output.responseMetadata().requestId()).isEqualTo("body-id");
+    }
+
+    @Test
     void deserializeResponse_ec2Query_readsTheResponseAndItsRequestId() {
         SdkHttpFullResponse response =
             response(200, "<GreetResponse" + XMLNS + "><requestId>ec2-id</requestId><greeting>hi</greeting>"
@@ -256,8 +269,7 @@ class QueryClientProtocolTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"not xml", "<OtherResponse><GreetResult/></OtherResponse>",
-                            "<GreetResponse><OtherResult/></GreetResponse>", "<GreetResponse><GreetResult>"})
+    @ValueSource(strings = {"not xml", "<OtherResponse><GreetResult/></OtherResponse>", "<GreetResponse><GreetResult>"})
     void deserializeResponse_unreadableBody_isAClientException(String body) {
         assertThatThrownBy(() -> AWS_QUERY.deserializeResponse(GREET, new ExecutionAttributes(), ERRORS, null,
                                                                response(200, body).build()))

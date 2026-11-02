@@ -416,6 +416,21 @@ public class XmlCodecWireFormatTest extends ProviderTestBase {
     }
 
     @PerProvider
+    void wrapperElements_anyWrapperElement_matchesAnElementOfAnyName(boolean useNative) {
+        try (XmlCodec codec = XmlCodec.builder().useNative(useNative)
+                                      .wrapperElements(listOf("OpResponse", XmlCodec.ANY_WRAPPER_ELEMENT))
+                                      .strictRootElement(false).build()) {
+            assertThat(read(codec, "<OpResponse><OpResult><stringMember>x</stringMember></OpResult></OpResponse>", SIMPLE)
+                           .get("stringMember")).isEqualTo("x");
+            assertThat(read(codec, "<OpResponse><Other><stringMember>y</stringMember></Other></OpResponse>", SIMPLE)
+                           .get("stringMember")).isEqualTo("y");
+            assertThatThrownBy(() -> read(codec, "<Other><OpResult/></Other>", SIMPLE))
+                .isInstanceOf(SerializationException.class)
+                .hasMessageContaining("Expected wrapper element 'OpResponse', found 'Other'");
+        }
+    }
+
+    @PerProvider
     void parseErrorCodeName_emptyBodyOrNonError_throws(boolean useNative) {
         try (XmlCodec codec = codec(useNative)) {
             assertThatThrownBy(() -> XmlUtil.parseErrorCodeName(codec.createDeserializer(new byte[0])))
