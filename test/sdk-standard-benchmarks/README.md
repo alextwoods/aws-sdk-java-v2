@@ -130,9 +130,9 @@ marshaller or unmarshaller (`JsonProtocolMarshaller`, `XmlProtocolMarshaller`,
 call. On the feature branch it calls `ClientProtocol.serializeRequest` /
 `deserializeResponse` (`AwsJson1Protocol`, `RestJsonClientProtocol`,
 `RestXmlClientProtocol`, `AwsQueryClientProtocol`, `RpcV2CborProtocol`) over the ported
-codecs, with the protocol and operation resolved once per trial. That is the path feature
-clients use when `stagedClientProtocols` is enabled; clients generated without it (four of
-the five serde services here, and services such as S3) still run the legacy marshallers.
+codecs, with the protocol and operation resolved once per trial. That is the path of clients
+generated with `schemaSerde`, which all five serde services here set; clients generated
+without it (services such as S3) still run the legacy marshallers.
 The legacy protocol modules are identical in both builds, so benchmarking them would not
 measure the new codecs. Inputs and responses are built exactly as on the Baseline_Build.
 `SerdeBenchmarkEquivalenceTest` checks, for all 71 combinations, that the schema path
@@ -403,7 +403,7 @@ sends. Both are parameterized by `protocol` (`RPCV2_CBOR`, `AWS_JSON_1_0`, `AWS_
 `LARGE`, at least 100 KB), and report µs/op (`AverageTime`).
 The services are generated from the C2J models in
 `src/main/resources/schema-codegen-resources` (one per protocol, same shapes,
-`stagedClientProtocols`). The payload has a timestamp, a blob, a nested structure, a list
+`schemaSerde`). The payload has a timestamp, a blob, a nested structure, a list
 of structures and a map of structures; each list item has a string map, a double list, a
 timestamp, a blob and a nested structure with a string list. `SchemaSerdeFixtureTest`
 checks the body sizes and that each protocol reads the payload back.
