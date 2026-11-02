@@ -915,8 +915,8 @@ Phase 1 generates Schemas only; generated model classes are otherwise unchanged.
   - [x] 19.2 Report `UnmarshallingDuration` from the client protocol adapters
     - Commit `f973a53ca8e`; `ClientProtocolHandlersTest.handlers_reportTheUnmarshallingDurationOfTheAttempt`; `CoreMetricsTest` on the schema route
   - [x] 19.3 Run `codegen-generated-classes-test` on schema serde and resolve the serde parity cases
-    - Commits `9d857891a93`, `c177b38d592`, `d8c5f13478c`, `91ac0ee962f`, `e4ba5433334`, `6283196b171`; only the 32 FU-32 tests fail; deviations in `porting-deviations.md` Phase 5 policy rows 4 (user decision) and 7 (pending the user's decision)
-    - Part B convergence: a malformed awsJson, restJson1 or rpcv2Cbor success body is retried as legacy (`41c25a37267`, FU-49 closed); `XmlCodec.ANY_WRAPPER_ELEMENT` is `@SdkProtectedApi` (`5d822aeac3c`); spec references removed from `http-binding`, `xml-codec` and `AwsEventShapeEncoder` (`f7915d6ee8d`) and the SQS pom comment (`3aee515e8b8`); FU-50 records the legacy-route coverage gap
+    - Commits `9d857891a93`, `c177b38d592`, `d8c5f13478c`, `91ac0ee962f`, `e4ba5433334`, `6283196b171`; only the 32 FU-32 tests fail; deviations in `porting-deviations.md` Phase 5 policy rows 4, 7 and 8 and FU-49 (user decisions; rows 7 and 8 on 2026-11-02)
+    - Part B convergence: a retry match for FU-49 (`41c25a37267`) was reverted (`61ce1a67cb3`) after the user approved the deviation; `XmlCodec.ANY_WRAPPER_ELEMENT` is `@SdkProtectedApi` (`5d822aeac3c`); spec references removed from `http-binding`, `xml-codec` and `AwsEventShapeEncoder` (`f7915d6ee8d`) and the SQS pom comment (`3aee515e8b8`); FU-50 records the legacy-route coverage gap
   - [x] 19.4 Mark the client protocol SPI `@SdkProtectedApi` and remove spec references from production Javadoc
     - `ClientProtocol`, `ClientProtocolFactory`, `ClientProtocolFactories`, `ProtocolSettings`, `MessageExchange`, `HttpMessageExchange`; every member kept; `protocol(ClientProtocol)` stays a public builder method (flagged in the decision record)
     - Commits `b7cb98d4953`, `2eaefa74911`; the SQS japicmp `transform.*` exclude is still needed (`6b8a7cb9666`)

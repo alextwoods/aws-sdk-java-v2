@@ -150,18 +150,14 @@ client is the transport. `ResponseBodyReader` and `IdempotencyTokens` moved into
   for a string `@httpPayload` (`d8c5f13478c`); a JSON-family error with no message gets the legacy message
   `Service returned error code <code>` or `Service returned HTTP status code <n>` on awsJson, restJson1 and rpcv2Cbor,
   while restXml and awsQuery keep `null` as the legacy XML clients do (`91ac0ee962f`); an unmarshalling failure is
-  wrapped once by the request pipeline, with the legacy JSON clients' message (`e4ba5433334`); a success body that
-  awsJson, restJson1 or rpcv2Cbor cannot read is retried by the default retry strategy, as the legacy JSON and CBOR
-  parsers' `IOException` is: `HttpClientProtocol.retriesUnreadableResponse()` is true for those protocols, and
-  `ClientProtocolHandlers` then throws the codec's `SerializationException` as an `UncheckedIOException` with the
-  same message (`41c25a37267`, FU-49). restXml, awsQuery and ec2Query keep one attempt, as legacy. On restJson1 a
-  header value that cannot be read is retried too, which legacy does not do. Accepted deviation (user decision,
-  `porting-deviations.md` Phase 5 policy row 4; `BlobUnmarshallingTest` updated in `6283196b171`): a missing blob
-  payload stays `null`. **Pending the user's decision** (policy row 7; `DocumentTypeTest` updated in
-  `6283196b171`): an explicit document `@httpPayload` is the body itself, as `@httpPayload` defines, where legacy
-  sends and reads a `{"<member>": <document>}` wrapper.
-  `XmlCodec.ANY_WRAPPER_ELEMENT`, which the awsQuery fix added, is `@SdkProtectedApi` (`5d822aeac3c`).
-
+  wrapped once by the request pipeline, with the legacy JSON clients' message (`e4ba5433334`). Accepted
+  deviations (`porting-deviations.md` Phase 5 policy rows 4, 7 and 8; tests updated in `6283196b171`):
+  a missing blob payload stays `null` (row 4, an earlier user decision); an explicit document
+  `@httpPayload` is the body itself, a null document sends no body, and the whole body is read as the
+  document (row 7, user decision, 2026-11-02; moving a service with this form, only bedrockagentcore
+  `GetAgentCard` today, to schema serde changes its wire format); a malformed JSON success body is not
+  retried (row 8 and FU-49, user decision, 2026-11-02). `XmlCodec.ANY_WRAPPER_ELEMENT`, which the awsQuery fix
+  added, is `@SdkProtectedApi` (`5d822aeac3c`).
 **Mock_Plugin (D.4).** `MockPlugin` sets placeholder `SdkHttpClient`/`SdkAsyncHttpClient` instances that open no
 connection, and adds an interceptor last. At `beforeTransmission` the interceptor records the request (once per
 attempt), picks the queued result with the same matcher order, and either throws a queued `MockedResult.Error` (inside
@@ -1080,7 +1076,7 @@ The resolved ShapeId is then looked up in the Error_Registry passed by the pipel
 
 Because the generated Error_Registry is service-wide, an error not listed in the operation's `errors` still resolves to its modeled type (Requirement 23.7).
 
-**Client-side failures.** A failure inside `serializeRequest` (for example a missing label) or a body parse failure on a success response becomes `SdkClientException("Unable to (un)marshall <op>: <cause>", cause)` for a direct caller of `serializeRequest` or `deserializeResponse`. No partial request or output is returned (Requirement 11.14). SDK clients and the Dynamic_Client call the protocol through `ClientProtocolHandlers`, whose response handler leaves out that wrapper, so the request pipeline wraps a success-body parse failure once, as it wraps a failure of a generated unmarshaller: `Unable to unmarshall response (<cause>). Response Code: <n>, Response Text: <text>` (sync) or `Unable to execute HTTP request: <cause>` (async), without the operation name. On awsJson, restJson1 and rpcv2Cbor the failure is retried, as legacy *(shared-pipeline decision record, part B)*.
+**Client-side failures.** A failure inside `serializeRequest` (for example a missing label) or a body parse failure on a success response becomes `SdkClientException("Unable to (un)marshall <op>: <cause>", cause)` for a direct caller of `serializeRequest` or `deserializeResponse`. No partial request or output is returned (Requirement 11.14). SDK clients and the Dynamic_Client call the protocol through `ClientProtocolHandlers`, whose response handler leaves out that wrapper, so the request pipeline wraps a success-body parse failure once, as it wraps a failure of a generated unmarshaller: `Unable to unmarshall response (<cause>). Response Code: <n>, Response Text: <text>` (sync) or `Unable to execute HTTP request: <cause>` (async), without the operation name, after one attempt *(shared-pipeline decision record, part B; legacy JSON clients retry it, FU-49)*.
 
 **Third-party protocols.** `ClientProtocol`, `ClientProtocolFactory`, `ProtocolSettings` and `HttpMessageExchange` are `@SdkProtectedApi` with Javadoc *(shared-pipeline decision record, part B; they were `@SdkPublicApi`, so a third-party protocol now builds on a protected API)*. A third party can implement a protocol and set it on any generated client builder or the Dynamic_Client without regenerating code (Requirement 11.11). Lookup by ShapeId uses `ClientProtocolFactories.forId(ShapeId)`; if nothing is registered, it throws `SdkClientException("No ClientProtocolFactory registered for <id>")` (Requirements 11.12, 11.15).
 
@@ -3282,7 +3278,7 @@ _Requirements: 2.8–2.10, 3.12, 3.13, 5.10, 5.11, 7.7, 8.7, 9.6, 9.8, 9.10, 9.1
 | HTTP binding | Null or empty label | `SerializationException` → `SdkClientException` before transport | Member |
 | HTTP binding | Unconvertible header | `SerializationException` → `SdkClientException` | Member |
 | Protocol | Serialization failure | `SdkClientException("Unable to marshall request to <op>")` with the cause | Operation |
-| Protocol | Success-body parse failure | Direct `deserializeResponse` caller: `SdkClientException("Unable to unmarshall <op>: <cause>")`. SDK client: `SdkClientException("Unable to unmarshall response (<cause>). Response Code: <n>, Response Text: <text>")` (sync) or `SdkClientException("Unable to execute HTTP request: <cause>")` (async), after the default retries on awsJson, restJson1 and rpcv2Cbor | Operation (direct caller); the codec's cause (SDK client) |
+| Protocol | Success-body parse failure | Direct `deserializeResponse` caller: `SdkClientException("Unable to unmarshall <op>: <cause>")`. SDK client: `SdkClientException("Unable to unmarshall response (<cause>). Response Code: <n>, Response Text: <text>")` (sync) or `SdkClientException("Unable to execute HTTP request: <cause>")` (async), not retried | Operation (direct caller); the codec's cause (SDK client) |
 | Protocol | Unknown or absent error code, or unparseable error body | Service base exception (`AwsServiceException` subtype), never a parse exception | Code, message, status, request ID |
 | Protocol factory lookup | No factory for an ID | `SdkClientException` | ShapeId |
 | Client build | Protocol/transport mismatch | `IllegalStateException` | Both message-exchange type pairs |
