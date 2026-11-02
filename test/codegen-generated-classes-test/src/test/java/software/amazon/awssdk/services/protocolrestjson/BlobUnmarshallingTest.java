@@ -39,9 +39,11 @@ import software.amazon.awssdk.services.protocolrestxml.ProtocolRestXmlAsyncClien
 import software.amazon.awssdk.services.protocolrestxml.ProtocolRestXmlClient;
 
 /**
- * This verifies that blob types are unmarshalled correctly depending on where they exist. Specifically, we currently unmarshall
- * SdkBytes fields bound to the payload as empty if the service responds with no data and SdkBytes fields bound to a field as
- * null if the service does not specify that field.
+ * This verifies that blob types are unmarshalled correctly depending on where they exist. SdkBytes fields bound to a field are
+ * null if the service does not specify that field. SdkBytes fields bound to the payload are null if the service responds with
+ * no data, as the upstream RestJsonHttpPayloadTraitsWithNoBlobBody and HttpPayloadTraitsWithNoBlobBody protocol tests
+ * require; earlier SDK clients returned empty SdkBytes. The awsQuery payload rows are a C2J-only form (a non-streaming
+ * awsQuery payload member) that schema serde does not carry, and keep the earlier expectation.
  */
 @WireMockTest
 public class BlobUnmarshallingTest {
@@ -95,8 +97,10 @@ public class BlobUnmarshallingTest {
 
         SdkBytes serviceResult = callService(wm, clientType, protocol, bytesLoc);
 
-        if (bytesLoc == SdkBytesLocation.PAYLOAD) {
+        if (bytesLoc == SdkBytesLocation.PAYLOAD && protocol == Protocol.QUERY) {
             assertThat(serviceResult).isNotNull().isEqualTo(SdkBytes.fromUtf8String(""));
+        } else if (bytesLoc == SdkBytesLocation.PAYLOAD) {
+            assertThat(serviceResult).isNull();
         } else if (bytesLoc == SdkBytesLocation.FIELD) {
             assertThat(serviceResult).isNull();
         }

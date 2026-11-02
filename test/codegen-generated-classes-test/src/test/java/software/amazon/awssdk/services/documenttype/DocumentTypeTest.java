@@ -11,6 +11,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.junit.Before;
 import org.junit.Rule;
@@ -23,6 +24,7 @@ import software.amazon.awssdk.awscore.client.builder.AwsSyncClientBuilder;
 import software.amazon.awssdk.core.SdkNumber;
 import software.amazon.awssdk.core.document.Document;
 import software.amazon.awssdk.http.AbortableInputStream;
+import software.amazon.awssdk.http.ContentStreamProvider;
 import software.amazon.awssdk.http.ExecutableHttpRequest;
 import software.amazon.awssdk.http.HttpExecuteRequest;
 import software.amazon.awssdk.http.HttpExecuteResponse;
@@ -171,9 +173,12 @@ public class DocumentTypeTest {
         assertThat(response.accept()).isEqualTo(AcceptHeader.IMAGE_JPEG);
     }
 
+    // The explicit document payload is the request and response body itself, as @httpPayload defines and the upstream
+    // DocumentTypeAsPayloadInput and DocumentTypeAsPayloadOutput protocol tests require. Earlier SDK clients ignored the
+    // payload binding of a document member and sent {"MyDocument": <document>}, or {} for a null document.
     @Test
     public void explicitDocumentOnlyStringPayload() {
-        String jsonFormat = "{\"MyDocument\":\"docsString\"}";
+        String jsonFormat = "\"docsString\"";
         setUpStub(jsonFormat);
         WithExplicitDocumentPayloadResponse response =
             jsonClient.withExplicitDocumentPayload(c -> c.myDocument(STRING_DOCUMENT).accept(AcceptHeader.IMAGE_JPEG));
@@ -187,7 +192,7 @@ public class DocumentTypeTest {
 
     @Test
     public void explicitDocumentOnlyListPayload() {
-        String jsonFormat = "{\"MyDocument\":[{\"key\":\"value\"},null,\"string\",3,false]}";
+        String jsonFormat = "[{\"key\":\"value\"},null,\"string\",3,false]";
         setUpStub(jsonFormat);
         Document document = Document.listBuilder()
                                     .addDocument(Document.mapBuilder().putString("key", "value").build())
@@ -204,7 +209,7 @@ public class DocumentTypeTest {
 
     @Test
     public void explicitDocumentOnlyNullDocumentPayload() {
-        String jsonFormat = "{\"MyDocument\":null}";
+        String jsonFormat = "null";
         setUpStub(jsonFormat);
         WithExplicitDocumentPayloadResponse response =
             jsonClient.withExplicitDocumentPayload(c -> c.myDocument(Document.fromNull()).accept(AcceptHeader.IMAGE_JPEG));
@@ -222,11 +227,11 @@ public class DocumentTypeTest {
         setUpStub(jsonFormat);
         WithExplicitDocumentPayloadResponse response =
             jsonClient.withExplicitDocumentPayload(c -> c.myDocument(null).accept(AcceptHeader.IMAGE_JPEG));
-        String syncRequest = getSyncRequestBody();
-        assertThat(syncRequest).isEqualTo("{}");
+        assertThat(getSyncRequestContent()).isEmpty();
         SdkHttpRequest sdkHttpRequest = getSyncRequest();
         assertThat(sdkHttpRequest.firstMatchingHeader("accept").get()).contains(AcceptHeader.IMAGE_JPEG.toString());
-        assertThat(response.myDocument()).isNull();
+        assertThat(response.myDocument()).isNotNull();
+        assertThat(response.myDocument().isNull()).isTrue();
     }
 
     @Test
@@ -235,31 +240,27 @@ public class DocumentTypeTest {
         setUpStub(jsonFormat);
         WithExplicitDocumentPayloadResponse response =
             jsonClient.withExplicitDocumentPayload(c -> c.myDocument(null).accept(AcceptHeader.IMAGE_JPEG));
-        String syncRequest = getSyncRequestBody();
-        assertThat(syncRequest).isEqualTo("{}");
+        assertThat(getSyncRequestContent()).isEmpty();
         SdkHttpRequest sdkHttpRequest = getSyncRequest();
         assertThat(sdkHttpRequest.firstMatchingHeader("accept").get()).contains(AcceptHeader.IMAGE_JPEG.toString());
         assertThat(response.myDocument()).isNull();
     }
 
-
     @Test
     public void explicitDocumentOnlyPayloadWithMemberNameAsKeyNames() {
-        String jsonFormat = "{\"MyDocument\":{\"MyDocument\":\"docsString\"}}";
+        String jsonFormat = "{\"MyDocument\":\"docsString\"}";
         setUpStub(jsonFormat);
         Document document = Document.mapBuilder()
                                     .putDocument("MyDocument", STRING_DOCUMENT).build();
         WithExplicitDocumentPayloadResponse response =
             jsonClient.withExplicitDocumentPayload(c -> c.myDocument(document).accept(AcceptHeader.IMAGE_JPEG));
         String syncRequest = getSyncRequestBody();
-        assertThat(syncRequest).isEqualTo("{\"MyDocument\":{\"MyDocument\":\"docsString\"}}");
+        assertThat(syncRequest).isEqualTo(jsonFormat);
         SdkHttpRequest sdkHttpRequest = getSyncRequest();
         assertThat(sdkHttpRequest.firstMatchingHeader("accept").get()).contains(AcceptHeader.IMAGE_JPEG.toString());
         assertThat(response.myDocument()).isEqualTo(document);
         assertThat(response.myDocument().isMap()).isTrue();
-
     }
-
 
     @Test
     public void explicitPayloadWithRecursiveMember() {
@@ -447,6 +448,12 @@ public class DocumentTypeTest {
         ArgumentCaptor<HttpExecuteRequest> captor = ArgumentCaptor.forClass(HttpExecuteRequest.class);
         Mockito.verify(httpClient).prepareRequest(captor.capture());
         return captor.getValue().httpRequest();
+    }
+
+    private Optional<ContentStreamProvider> getSyncRequestContent() {
+        ArgumentCaptor<HttpExecuteRequest> captor = ArgumentCaptor.forClass(HttpExecuteRequest.class);
+        Mockito.verify(httpClient).prepareRequest(captor.capture());
+        return captor.getValue().contentStreamProvider();
     }
 
     private String getSyncRequestBody() {
