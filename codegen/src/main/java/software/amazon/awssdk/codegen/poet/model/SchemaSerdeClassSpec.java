@@ -50,7 +50,7 @@ import software.amazon.smithy.model.neighbor.Walker;
 import software.amazon.smithy.model.shapes.Shape;
 
 /**
- * The schema serde members of a generated model class and its builder (design A.6, task 3.7): the {@code SCHEMA} and
+ * The schema serde members of a generated model class and its builder: the {@code SCHEMA} and
  * member schema constants, {@code sdkSchema()}, {@code serializeMembers}, {@code getMemberValue},
  * {@code newShapeBuilder()} and {@code toString()}, and on the builder {@code sdkSchema()}, {@code deserialize},
  * {@code deserializeMember}, {@code setMemberValue} and {@code StructMemberConsumer.accept}. {@code sdkFields()} and
@@ -220,7 +220,7 @@ final class SchemaSerdeClassSpec {
                                               .addParameter(SchemaRuntimeType.SHAPE_SERIALIZER, SERIALIZER);
         for (MemberBinding binding : entry.members()) {
             if (binding.isStreaming()) {
-                // The client method takes the stream; the request pipeline binds it (task 7.19).
+                // The client method takes the stream; the request pipeline binds it.
                 continue;
             }
             CodeBlock schema = CodeBlock.of("$N", binding.constantName());

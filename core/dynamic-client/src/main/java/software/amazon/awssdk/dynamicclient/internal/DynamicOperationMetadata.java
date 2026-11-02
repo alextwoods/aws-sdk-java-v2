@@ -58,7 +58,7 @@ import software.amazon.awssdk.utils.StringUtils;
 
 /**
  * The per-operation settings of a dynamic call that a generated client hard-codes in each operation method, derived
- * once per operation from the operation's schemas and runtime traits only (Requirement 30.4): the
+ * once per operation from the operation's schemas and runtime traits only: the
  * {@code smithy.api#endpoint} host prefix, {@code smithy.api#requestCompression}, {@code aws.protocols#httpChecksum},
  * {@code smithy.api#httpChecksumRequired}, the bearer credential type, the settings of the streaming request
  * marshallers and the {@code smithy.api#paginated} trait merged with the service's.

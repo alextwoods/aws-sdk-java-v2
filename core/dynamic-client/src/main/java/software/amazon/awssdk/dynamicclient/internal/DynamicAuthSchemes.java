@@ -46,7 +46,7 @@ import software.amazon.smithy.model.traits.Trait;
 
 /**
  * The effective auth schemes of every operation of a dynamic client's service, derived from the model with the rules
- * codegen uses for {@code OperationModel.effectiveAuthSchemes} (Requirement 27.3):
+ * codegen uses for {@code OperationModel.effectiveAuthSchemes}:
  * {@code ServiceIndex.getEffectiveAuthSchemes(service, operation, NO_AUTH_AWARE)}, so the {@code auth},
  * {@code optionalAuth} and auth definition traits apply, and an operation with no modeled scheme gets
  * {@code smithy.api#noAuth} only.

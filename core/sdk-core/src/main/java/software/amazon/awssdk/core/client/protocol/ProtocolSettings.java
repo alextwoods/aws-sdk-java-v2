@@ -37,7 +37,8 @@ import software.amazon.awssdk.utils.builder.ToCopyableBuilder;
  */
 @SdkProtectedApi
 public final class ProtocolSettings implements ToCopyableBuilder<ProtocolSettings.Builder, ProtocolSettings> {
-    private static final Supplier<SdkServiceException.Builder> DEFAULT_BASE_EXCEPTION_BUILDER = SdkServiceException::builder;
+    private static final Supplier<SdkServiceException.Builder> DEFAULT_BASE_EXCEPTION_BUILDER =
+        SdkServiceException::builder;
 
     private final ShapeId service;
     private final String serviceVersion;

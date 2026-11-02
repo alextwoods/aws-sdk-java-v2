@@ -50,7 +50,7 @@ import software.amazon.smithy.model.shapes.ShapeId;
 
 /**
  * Turns test case {@code params} into Java expressions that build SDK values, by walking the {@link Node} against the
- * Smithy shape it describes (Requirement 41.3: expected values never come from the SDK's own deserializer).
+ * Smithy shape it describes (expected values never come from the SDK's own deserializer).
  *
  * <p>Value rules, which follow smithy-java's {@code ProtocolTestDocument}:
  * <ul>

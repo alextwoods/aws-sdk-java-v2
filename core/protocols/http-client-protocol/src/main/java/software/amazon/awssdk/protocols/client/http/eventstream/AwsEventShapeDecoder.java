@@ -45,17 +45,17 @@ import software.amazon.eventstream.HeaderValue;
 import software.amazon.eventstream.Message;
 
 /**
- * Decodes AWS event stream frames into events through the event stream union's Schema (Requirements 14.5–14.7).
+ * Decodes AWS event stream frames into events through the event stream union's Schema.
  *
  * <p>Port of smithy-java {@code software.amazon.smithy.java.aws.events.AwsEventShapeDecoder}. SDK deviations:
  * <ul>
  *     <li>An event is the union member's value, built by {@code memberBuilders} (the generated per-member event class)
  *     or the member target's builder; it is wrapped in a union only when a {@code unionBuilder} is given (smithy-java's
  *     form).</li>
- *     <li>An unknown {@code :event-type} returns {@code unknownEvent} (the generated visitor's unknown-event value,
- *     Requirement 14.8) when one is given, instead of failing.</li>
+ *     <li>An unknown {@code :event-type} returns {@code unknownEvent} (the generated visitor's unknown-event value)
+ *     when one is given, instead of failing.</li>
  *     <li>A {@code :message-type: exception} message is thrown as the modeled exception built from the error member's
- *     target (Requirement 14.6) instead of returned as a union value.</li>
+ *     target instead of returned as a union value.</li>
  *     <li>An {@code eventPayload} blob or string member is read from the raw payload bytes, as the encoder writes it,
  *     instead of through the codec.</li>
  *     <li>An empty payload is not given to the codec.</li>

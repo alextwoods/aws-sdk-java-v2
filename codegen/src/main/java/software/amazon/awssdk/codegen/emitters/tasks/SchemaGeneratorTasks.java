@@ -32,11 +32,11 @@ import software.amazon.awssdk.codegen.poet.schema.SchemaCodegen;
 import software.amazon.awssdk.codegen.poet.schema.SchemaIndexGenerator;
 
 /**
- * Generates the schema classes of a service built from a Smithy model (design A.17): the {@code <Svc>Schemas}
+ * Generates the schema classes of a service built from a Smithy model: the {@code <Svc>Schemas}
  * partitions, {@code <Svc>SchemaIndex} with its {@code META-INF/services} entry, {@code <Svc>ServiceSchemas}, and
  * {@code <Svc>Operations} with the service's {@code ApiOperation}s and Error_Registry, and the Primary_Type_Registry
- * {@code <Svc>TypeRegistry} (design A.18), and the model package's {@code package-info.java} with the settings of the
- * model classes' inherited {@code sdkFields()}. Has no tasks for an intermediate model built from C2J, so the legacy
+ * {@code <Svc>TypeRegistry}, and the model package's {@code package-info.java} with the settings of the model
+ * classes' inherited {@code sdkFields()}. Has no tasks for an intermediate model built from C2J, so the legacy
  * route's output is unchanged.
  *
  * <p>The trait inclusion policy, the trait initializer registry and every class are prepared in the constructor,

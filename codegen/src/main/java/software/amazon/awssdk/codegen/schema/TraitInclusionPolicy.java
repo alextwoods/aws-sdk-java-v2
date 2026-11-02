@@ -36,23 +36,22 @@ import software.amazon.smithy.model.traits.ProtocolDefinitionTrait;
 import software.amazon.smithy.model.traits.Trait;
 
 /**
- * The Trait_Inclusion_Policy: which traits the Schema_Generator emits into a service's generated Schemas (design A.16,
- * Requirement 9).
+ * The Trait_Inclusion_Policy: which traits the Schema_Generator emits into a service's generated Schemas.
  *
  * <p>The effective set is computed in this order:
  * <ol>
- *     <li>The defaults in {@link DefaultTraitInclusion#DEFAULT_TRAITS} (Requirement 9.2).</li>
+ *     <li>The defaults in {@link DefaultTraitInclusion#DEFAULT_TRAITS}.</li>
  *     <li>For each trait on the service shape whose definition has {@code @protocolDefinition} or
- *     {@code @authDefinition}: that trait and every trait in the definition's {@code traits} list (Requirement 9.1).</li>
+ *     {@code @authDefinition}: that trait and every trait in the definition's {@code traits} list.</li>
  *     <li>Minus the constraint traits in {@link DefaultTraitInclusion#EXCLUDED_CONSTRAINT_TRAITS}, which the SDK runtime
- *     does not validate (Requirement 9.3, OD-13).</li>
- *     <li>Minus hard-excluded traits (Requirement 9.4). Steps 1–4 are the SDK-owned set.</li>
- *     <li>Plus the configuration's additions, minus its removals (Requirement 9.5).</li>
+ *     does not validate.</li>
+ *     <li>Minus hard-excluded traits. Steps 1–4 are the SDK-owned set.</li>
+ *     <li>Plus the configuration's additions, minus its removals.</li>
  * </ol>
  *
  * <p>{@link #forService} fails with a {@link SchemaCodegenException} that lists every problem in the configuration:
- * an identifier that is not an absolute shape ID (Requirement 9.11), an addition of a hard-excluded trait (Requirement
- * 9.10), a removal of an SDK-owned trait (Requirement 9.6), or a removal of a trait the configuration does not add.
+ * an identifier that is not an absolute shape ID, an addition of a hard-excluded trait, a removal of an SDK-owned
+ * trait, or a removal of a trait the configuration does not add.
  * Generation calls it before writing any code.
  */
 @SdkProtectedApi
@@ -182,7 +181,7 @@ public final class TraitInclusionPolicy {
     }
 
     /**
-     * @return the trait ShapeIds that generated Schemas carry, sorted (Requirement 9.5(c))
+     * @return the trait ShapeIds that generated Schemas carry, sorted
      */
     public SortedSet<ShapeId> effectiveTraits() {
         return effectiveTraits;
@@ -212,9 +211,8 @@ public final class TraitInclusionPolicy {
     }
 
     /**
-     * Returns the included traits a shape or member declares itself, sorted by trait ShapeId (Requirement 9.9). A
-     * member's result does not contain its target's traits: those are on the target's Schema and merged at runtime
-     * (Requirement 10.4).
+     * Returns the included traits a shape or member declares itself, sorted by trait ShapeId. A member's result does
+     * not contain its target's traits: those are on the target's Schema and merged at runtime.
      *
      * @param shape a shape or member
      * @return the traits to emit for it

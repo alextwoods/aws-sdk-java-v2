@@ -48,7 +48,7 @@ import software.amazon.smithy.model.traits.UnitTypeTrait;
 /**
  * Generates the {@code <Svc>Schemas}, {@code <Svc>Schemas1}, … partition classes: one package-private
  * {@code static final Schema} field per shape in the service closure, in the order and partitions of
- * {@link SchemaFieldOrder} (design A.17, Requirements 10.1, 10.4, 10.5, 10.6, 10.7, 10.9). Port of smithy-java
+ * {@link SchemaFieldOrder}. Port of smithy-java
  * {@code SchemasGenerator}, rewritten on JavaPoet.
  *
  * <p>For example:

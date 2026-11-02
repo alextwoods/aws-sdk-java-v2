@@ -30,7 +30,7 @@ import software.amazon.awssdk.codegen.validation.ModelInvalidException;
 /**
  * Stage 2 of the Codegen_Pipeline: applies the C2J (source model) half of the customizations to the C2J service model.
  *
- * <p>Each customization runs on its own (Requirement 17.11). One listed in {@code disabledCustomizations} is not run,
+ * <p>Each customization runs on its own. One listed in {@code disabledCustomizations} is not run,
  * and one that throws is undone, so that the model is as it was before the customization started. Both are reported as
  * {@code customization <name> skipped for <service>: <reason>} and the remaining customizations still run.
  * {@link ModelInvalidException} is not a customization failure but a model validation result, so it is propagated.

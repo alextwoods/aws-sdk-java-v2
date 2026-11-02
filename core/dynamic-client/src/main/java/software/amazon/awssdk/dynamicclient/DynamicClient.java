@@ -221,7 +221,7 @@ public final class DynamicClient implements AwsClient {
     private final Map<String, OperationShape> operationShapes;
 
     /**
-     * The operations created so far, by name: each is created on first use and then reused (Requirement 28.9).
+     * The operations created so far, by name: each is created on first use and then reused.
      */
     private final ConcurrentMap<String, DynamicOperation> operations = new ConcurrentHashMap<>();
 
@@ -372,7 +372,7 @@ public final class DynamicClient implements AwsClient {
 
     /**
      * Calls an operation that has a streaming blob output member, and hands the response body to a transformer, as a
-     * generated client's streaming operation method does (Requirement 31.4).
+     * generated client's streaming operation method does.
      *
      * <p>The transformer receives the output document, which holds the members that are not the stream (headers and
      * status code), and the response body, unread. For example, {@code ResponseTransformer.toBytes()} returns the body
@@ -444,7 +444,7 @@ public final class DynamicClient implements AwsClient {
      * <p>This method does not throw: every failure, including an unknown operation, an input that cannot be coerced
      * and a misused streaming member (the {@code IllegalArgumentException}s of
      * {@link #call(String, Document, AwsRequestOverrideConfiguration)}, with an {@link AsyncRequestBody} in place of
-     * the {@link RequestBody}), completes the returned future exceptionally (Requirement 28.12).
+     * the {@link RequestBody}), completes the returned future exceptionally.
      *
      * @param operationName the shape name of the operation, case-sensitive
      * @param input the input: a map or structure document keyed by Smithy member name
@@ -483,7 +483,7 @@ public final class DynamicClient implements AwsClient {
 
     /**
      * Calls an operation that has a streaming blob output member asynchronously, and streams the response body to a
-     * transformer, as a generated asynchronous client's streaming operation method does (Requirement 31.4).
+     * transformer, as a generated asynchronous client's streaming operation method does.
      *
      * <p>The transformer is prepared, receives the output document (the members that are not the stream) in
      * {@code onResponse}, and then the response body as it arrives in {@code onStream}. An error response fails the
@@ -716,8 +716,8 @@ public final class DynamicClient implements AwsClient {
     }
 
     /**
-     * Checks the call's streaming members (Requirement 31.6), then coerces the input to the operation's input schema,
-     * before any interceptor runs (Requirement 28.3).
+     * Checks the call's streaming members, then coerces the input to the operation's input schema,
+     * before any interceptor runs.
      */
     private DynamicRequest request(DynamicOperation operation, Document input,
                                    AwsRequestOverrideConfiguration overrideConfiguration, boolean async,
@@ -1344,7 +1344,7 @@ public final class DynamicClient implements AwsClient {
 
         /**
          * Logs one warning per effective auth scheme of the model that has no implementation, when the client uses the
-         * auth scheme resolver of the model (Requirement 27.4). A configured resolver replaces the model's schemes, so
+         * auth scheme resolver of the model. A configured resolver replaces the model's schemes, so
          * nothing is logged for it.
          */
         private static void warnAboutMissingAuthSchemes(SdkClientConfiguration config, DynamicServiceMetadata service) {

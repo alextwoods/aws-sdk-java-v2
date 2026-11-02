@@ -46,7 +46,7 @@ import software.amazon.smithy.model.shapes.ShapeId;
 
 /**
  * Which generated model classes of a schema-enabled service implement {@code SerializableStruct} (or
- * {@code SmithyEnum}), and how their members map to the members of their Root_Schema (design A.6, task 3.7).
+ * {@code SmithyEnum}), and how their members map to the members of their Root_Schema.
  *
  * <p>Built from the IntermediateModel and its Smithy model before the schema partitions are rendered, because the
  * partitions reference the classes ({@code X::newShapeBuilder}, {@code X.class}). Once the partitions are laid out,
@@ -74,7 +74,7 @@ import software.amazon.smithy.model.shapes.ShapeId;
  * that is both an operation's input and its output, or the input of two operations), each class holds its own copy of
  * the structure's schema with its own builder ({@link Entry#isSharedShape()}): one Root_Schema names one
  * {@code shapeClass}. The partition field of the structure keeps no builder, unless a model class also represents the
- * structure (for example a structure that is an operation's input and also a member target, task 7.21): that class
+ * structure (for example a structure that is an operation's input and also a member target): that class
  * owns the partition field, with its builder, and members that target the structure reference it.
  */
 @SdkInternalApi
@@ -735,7 +735,7 @@ public final class SchemaSerdeModel {
         }
 
         /**
-         * @return whether the member is a streaming blob (task 7.19): it is in the schema, but the class does not hold
+         * @return whether the member is a streaming blob: it is in the schema, but the class does not hold
          *     it, because the client method takes it as a {@code RequestBody}/{@code AsyncRequestBody} or hands it to a
          *     response transformer. The class neither writes nor reads it, and {@code getMemberValue} returns null
          */

@@ -34,8 +34,8 @@ import software.amazon.awssdk.codegen.model.service.ServiceModel;
  *
  * <p>The C2J route applies this customization through the C2J member ({@link ShapeModifiersProcessor} preprocess and
  * {@code AddShapes}). The Smithy route builds members from the Smithy model, where the C2J_Converter can only carry it
- * on a {@code com.amazonaws.c2j#alternateBeanPropertyName} marker, which the intermediate model does not read
- * (Requirement 17.9). So the Smithy route applies it here, from {@code customization.config}. A member renamed by
+ * on a {@code com.amazonaws.c2j#alternateBeanPropertyName} marker, which the intermediate model does not read.
+ * So the Smithy route applies it here, from {@code customization.config}. A member renamed by
  * {@code emitPropertyName} is looked up by its new name. A shape or member that does not exist is skipped: stage 2 of
  * the Codegen_Pipeline already reports a shape modifier for a missing shape.
  */

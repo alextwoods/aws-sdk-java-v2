@@ -36,7 +36,7 @@ import software.amazon.awssdk.schema.io.DataStream;
 import software.amazon.awssdk.schema.serde.document.Document;
 
 /**
- * The streaming members of dynamic calls (Requirements 31.1, 31.4 and 31.6): the checks a call's input and form must
+ * The streaming members of dynamic calls: the checks a call's input and form must
  * pass before anything is sent, the request bodies of streaming blob inputs, and the response transformers of
  * streaming blob outputs.
  *

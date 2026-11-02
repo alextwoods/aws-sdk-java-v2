@@ -29,7 +29,7 @@ import software.amazon.awssdk.endpoints.EndpointProvider;
  * rules of the service's model for every call. The dynamic counterpart of a generated client's
  * {@code <Service>EndpointProvider}, with the same method shape.
  *
- * <p>SDK addition (design C.2); smithy-java's counterpart is {@code EndpointResolver}.
+ * <p>SDK addition; smithy-java's counterpart is {@code EndpointResolver}.
  */
 @SdkPublicApi
 @ThreadSafe

@@ -50,7 +50,7 @@ import software.amazon.smithy.model.traits.EnumValueTrait;
 import software.amazon.smithy.model.traits.synthetic.OriginalShapeIdTrait;
 
 /**
- * Converts the shapes of a Smithy {@link Model} to runtime {@link Schema}s (Requirement 25), so that a client can work
+ * Converts the shapes of a Smithy {@link Model} to runtime {@link Schema}s, so that a client can work
  * with a model it was not generated from.
  *
  * <p>A converted schema has the shape's ShapeId, ShapeType and members in model declaration order. It carries exactly
@@ -433,7 +433,7 @@ public final class SchemaConverter {
 
     /**
      * Returns the ShapeId a shape's schema carries: the original ID that a model transform recorded with
-     * {@code OriginalShapeIdTrait} (Requirement 25.6), except for shapes synthesized from {@code smithy.api#Unit},
+     * {@code OriginalShapeIdTrait}, except for shapes synthesized from {@code smithy.api#Unit},
      * which keep their own ID, as in the Schema_Generator.
      */
     private static software.amazon.awssdk.schema.ShapeId schemaId(Shape shape) {

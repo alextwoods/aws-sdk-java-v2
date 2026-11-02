@@ -22,7 +22,7 @@ import software.amazon.awssdk.annotations.Generated;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 
 /**
- * The fixed trait lists of the SDK's Trait_Inclusion_Policy (design A.16), generated from codegen's
+ * The fixed trait lists of the SDK's Trait_Inclusion_Policy, generated from codegen's
  * {@code DefaultTraitInclusion}.
  *
  * <p>This file is the output of codegen's {@code DefaultTraitInclusionSpec}, reformatted to the SDK code style. Do not
@@ -33,7 +33,7 @@ import software.amazon.awssdk.annotations.SdkInternalApi;
 @SdkInternalApi
 public final class DefaultTraitInclusion {
     /**
-     * Trait shape IDs every schema includes (Requirement 9.2).
+     * Trait shape IDs every schema includes.
      */
     public static final List<String> DEFAULT_TRAITS = Collections.unmodifiableList(Arrays.<String>asList(
         "aws.protocols#awsQueryCompatible",
@@ -69,7 +69,7 @@ public final class DefaultTraitInclusion {
         "smithy.api#xmlNamespace"));
 
     /**
-     * Constraint trait shape IDs left out of the defaults and the protocol and auth trait lists (Requirement 9.3).
+     * Constraint trait shape IDs left out of the defaults and the protocol and auth trait lists.
      */
     public static final List<String> EXCLUDED_CONSTRAINT_TRAITS = Collections.unmodifiableList(Arrays.<String>asList(
         "smithy.api#enum",
@@ -79,7 +79,7 @@ public final class DefaultTraitInclusion {
         "smithy.api#uniqueItems"));
 
     /**
-     * Trait shape IDs never included (Requirement 9.4).
+     * Trait shape IDs never included.
      */
     public static final List<String> HARD_EXCLUDED_TRAITS = Collections.unmodifiableList(Arrays.<String>asList(
         "smithy.api#documentation",
@@ -89,7 +89,7 @@ public final class DefaultTraitInclusion {
         "smithy.api#tags"));
 
     /**
-     * Namespaces whose traits are never included (Requirement 9.4).
+     * Namespaces whose traits are never included.
      */
     public static final List<String> HARD_EXCLUDED_NAMESPACES =
         Collections.unmodifiableList(Collections.<String>singletonList("com.amazonaws.c2j"));

@@ -97,7 +97,7 @@ public class AwsServiceModel implements ClassSpec {
 
     /**
      * @param schemaSerde the schema serde classes of the service, or null; when the shape's class is one of them, the
-     *     class implements {@code SerializableStruct} and its builder {@code ShapeBuilder} (task 3.7)
+     *     class implements {@code SerializableStruct} and its builder {@code ShapeBuilder}
      */
     public AwsServiceModel(IntermediateModel intermediateModel, ShapeModel shapeModel, SchemaSerdeModel schemaSerde) {
         this.intermediateModel = intermediateModel;

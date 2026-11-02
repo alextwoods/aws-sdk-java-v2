@@ -47,7 +47,7 @@ import software.amazon.smithy.model.shapes.ShapeId;
 
 /**
  * Generates {@code <Svc>Operations}, the one class per service that holds every operation's {@code ApiOperation} and
- * the service's Error_Registry, shared by the sync and async clients (design A.18, K4; Requirements 23.1, 23.6, 36.4).
+ * the service's Error_Registry, shared by the sync and async clients.
  * In the {@link OperationsShape#CONSTANTS} shape:
  *
  * <pre>{@code
@@ -68,7 +68,7 @@ import software.amazon.smithy.model.shapes.ShapeId;
  * <ul>
  *     <li>Operation fields have the names of the {@code <Svc>ServiceSchemas} operation fields and are in the same
  *     (ShapeId) order.</li>
- *     <li>Input and output schemas are non-capturing lambdas over the {@code <Svc>Schemas*} fields (OD-8), so
+ *     <li>Input and output schemas are non-capturing lambdas over the {@code <Svc>Schemas*} fields, so
  *     initializing the class initializes no schema partition and no model class. A {@code smithy.api#Unit} input or
  *     output reads {@code PreludeSchemas.UNIT}.</li>
  *     <li>Error IDs are the operation's errors, then the service's errors, resolved through the Error_Registry's
@@ -80,7 +80,7 @@ import software.amazon.smithy.model.shapes.ShapeId;
  *
  * <p>The class is public and {@code @SdkInternalApi}, and lives in the model package because the partition fields it
  * reads are package-private. An operation whose input and output classes have schema serde members
- * ({@link SchemaSerdeModel}, task 3.7) is typed with those classes, {@code ApiOperation<GetQueueUrlRequest,
+ * ({@link SchemaSerdeModel}) is typed with those classes, {@code ApiOperation<GetQueueUrlRequest,
  * GetQueueUrlResponse>}, and its schemas are their {@code SCHEMA} constants; the supplier initializes the class only
  * when the schema is first requested. Other operations are typed {@code ApiOperation<SerializableStruct,
  * SerializableStruct>} and read the partition fields.

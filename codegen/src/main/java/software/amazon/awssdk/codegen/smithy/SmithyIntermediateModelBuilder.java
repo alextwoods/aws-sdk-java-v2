@@ -67,7 +67,7 @@ import software.amazon.smithy.rulesengine.traits.ClientContextParamsTrait;
  * {@link software.amazon.awssdk.codegen.IntermediateModelBuilder}.
  *
  * <p>Every view is built from the Smithy model's standard Smithy and AWS traits; no {@code com.amazonaws.c2j} marker
- * trait is read (Requirement 17.9). Paginators come from {@code @paginated} ({@link PaginatorTraitTranslator}) and waiters
+ * trait is read. Paginators come from {@code @paginated} ({@link PaginatorTraitTranslator}) and waiters
  * from {@code smithy.waiters#waitable} ({@link WaiterTraitTranslator}). The intermediate model keeps the Smithy model and
  * the service ShapeId ({@link IntermediateModel#smithyModel()}, {@link IntermediateModel#serviceId()}).
  *

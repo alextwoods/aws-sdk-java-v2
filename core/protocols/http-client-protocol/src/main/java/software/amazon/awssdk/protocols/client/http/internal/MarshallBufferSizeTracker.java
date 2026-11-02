@@ -22,7 +22,7 @@ import software.amazon.awssdk.schema.ApiOperation;
 
 /**
  * Remembers, per operation, how large the last request or response body was, so the next body buffer of that operation
- * starts large enough and does not grow (racecar phase E1, re-implemented).
+ * starts large enough and does not grow.
  *
  * <p>Each operation gets an ordinal, the index of its slot in an identity hash table owned by one protocol instance,
  * and its hint is the {@code int} at that index of the table's hint array. Lookups are lock-free reads of a

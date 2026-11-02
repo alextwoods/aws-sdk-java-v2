@@ -36,7 +36,7 @@ public final class EnumClass extends AbstractEnumClass {
 
     /**
      * @param schemaReference the expression of the enum's schema; when not null, the enum implements
-     *     {@code SmithyEnum} (task 3.7)
+     *     {@code SmithyEnum}
      */
     public EnumClass(String enumPackage, ShapeModel shape, CodeBlock schemaReference) {
         super(shape);

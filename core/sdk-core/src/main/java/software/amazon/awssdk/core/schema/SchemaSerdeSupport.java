@@ -39,7 +39,7 @@ import software.amazon.awssdk.utils.BinaryUtils;
 import software.amazon.awssdk.utils.Validate;
 
 /**
- * Adapters between schema serde values and the {@code sdk-core} types of generated model classes (design A.6). The
+ * Adapters between schema serde values and the {@code sdk-core} types of generated model classes. The
  * schema module is below {@code sdk-core}, so it reads and writes blobs as {@link ByteBuffer}s and documents as schema
  * documents; generated classes hold {@link SdkBytes} and Legacy_Documents ({@link Document}).
  */

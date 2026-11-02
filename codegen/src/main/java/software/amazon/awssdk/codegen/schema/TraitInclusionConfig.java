@@ -25,11 +25,11 @@ import software.amazon.awssdk.codegen.model.config.customization.SchemaTraitsCon
 import software.amazon.smithy.model.shapes.ShapeId;
 
 /**
- * Additions to and removals from the default Trait_Inclusion_Policy (Requirement 9.5), from the {@code schemaTraits}
+ * Additions to and removals from the default Trait_Inclusion_Policy, from the {@code schemaTraits}
  * entry of {@code customization.config} or built through {@link #builder()}.
  *
  * <p>Entries are kept as the strings given. {@link TraitInclusionPolicy#forService} parses and checks them, so an invalid
- * identifier fails generation before any code is written (Requirement 9.11).
+ * identifier fails generation before any code is written.
  */
 @SdkProtectedApi
 public final class TraitInclusionConfig {

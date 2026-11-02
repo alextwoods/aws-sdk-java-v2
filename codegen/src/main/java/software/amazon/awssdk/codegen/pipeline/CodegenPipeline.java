@@ -55,7 +55,7 @@ import software.amazon.smithy.model.validation.ValidatedResult;
 import software.amazon.smithy.model.validation.ValidationEvent;
 
 /**
- * The Codegen_Pipeline (design A.14, Requirement 17): turns one service's model into generated code in six stages that
+ * The Codegen_Pipeline: turns one service's model into generated code in six stages that
  * run strictly in order.
  *
  * <ol>

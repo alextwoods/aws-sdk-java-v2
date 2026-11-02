@@ -182,7 +182,7 @@ abstract class QueryClientProtocol extends HttpClientProtocol {
     protected final <I extends SerializableStruct, O extends SerializableStruct> SdkHttpFullRequest createRequest(
         ApiOperation<I, O> operation, I input, ExecutionAttributes context, URI endpoint) {
         if (operation.inputStreamMember() != null) {
-            // The query protocols have no HTTP bindings, so no streaming blob or event stream member (task 7.19).
+            // The query protocols have no HTTP bindings, so no streaming blob or event stream member.
             throw new UnsupportedOperationException("Streaming input is not supported by " + id());
         }
         // The body array starts at the capacity the operation's last body needed, so a body of a similar size is

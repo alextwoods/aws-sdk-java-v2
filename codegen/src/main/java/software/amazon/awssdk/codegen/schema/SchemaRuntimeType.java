@@ -57,7 +57,7 @@ public final class SchemaRuntimeType {
     public static final ClassName TO_STRING_SERIALIZER = ClassName.get(SCHEMA_PACKAGE + ".serde", "ToStringSerializer");
 
     /**
-     * {@code sdk-core} types that generated schema serde code uses (design A.6).
+     * {@code sdk-core} types that generated schema serde code uses.
      */
     public static final ClassName SDK_FIELDS_FROM_SCHEMA = ClassName.get("software.amazon.awssdk.core.schema",
                                                                          "SdkFieldsFromSchema");

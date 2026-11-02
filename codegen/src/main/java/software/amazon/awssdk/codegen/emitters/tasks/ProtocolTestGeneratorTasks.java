@@ -24,7 +24,7 @@ import software.amazon.awssdk.codegen.poet.protocoltest.ProtocolTestGenerator;
 
 /**
  * Generates the protocol tests of a service whose {@code customization.config} sets {@code "protocolTests": true}
- * (design D.1) into the tests directory. Has no tasks otherwise, so the output of every other service is unchanged.
+ * into the tests directory. Has no tasks otherwise, so the output of every other service is unchanged.
  *
  * <p>The generator renders every class in the constructor, which runs when the composite task tree is created, so a skip
  * list error or an ungeneratable case fails before any generator task writes a file.

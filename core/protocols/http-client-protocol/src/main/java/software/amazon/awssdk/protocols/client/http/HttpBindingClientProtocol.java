@@ -49,7 +49,7 @@ import software.amazon.awssdk.schema.serde.TypeRegistry;
  * <p>A {@code @streaming} blob payload member is skipped in both directions: the request has no body or
  * {@code Content-Type} for it, because the request pipeline binds the caller's {@code RequestBody} or
  * {@code AsyncRequestBody} with its own headers, and a successful response's body is left unread for the caller's
- * response transformer. An error response of such an operation is read as for any other operation (Requirement 14.3).
+ * response transformer. An error response of such an operation is read as for any other operation.
  *
  * <p>An event stream {@code @httpPayload} member is skipped the same way: the other input members are bound to the
  * request line and headers, the request gets {@code Content-Type: application/vnd.amazon.eventstream} and

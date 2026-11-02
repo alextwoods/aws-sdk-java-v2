@@ -49,9 +49,9 @@ import software.amazon.smithy.utils.CaseUtils;
 /**
  * Decides which shapes get a generated Root_Schema, the name of each schema field, the order in which the fields are
  * initialized, which member edges are deferred, and how the fields are split into {@code <Svc>Schemas},
- * {@code <Svc>Schemas1}, … partition classes (design A.17). Port of smithy-java {@code SchemaFieldOrder}.
+ * {@code <Svc>Schemas1}, … partition classes. Port of smithy-java {@code SchemaFieldOrder}.
  *
- * <p><b>Closure</b> (Requirement 10.1): the input, output and errors of every operation the service contains, the
+ * <p><b>Closure</b>: the input, output and errors of every operation the service contains, the
  * service's errors, any extra root shapes the caller gives, and every shape reachable from those through members.
  * Prelude shapes are left out; members that target them reference {@code PreludeSchemas}.
  *
@@ -60,16 +60,16 @@ import software.amazon.smithy.utils.CaseUtils;
  * field is initialized after the fields it references. A component with more than one shape, or one shape with a
  * member that targets itself, is recursive. Inside a recursive component the shapes are built in depth-first
  * post-order; a member that targets a shape still on the depth-first path closes a cycle and is the only kind of edge
- * built from a {@code SchemaBuilder} (a Deferred_Schema, Requirement 10.5). Only those targets get an
+ * built from a {@code SchemaBuilder} (a Deferred_Schema). Only those targets get an
  * {@code X_BUILDER} field.
  *
- * <p><b>Partitions</b> (Requirement 10.7): components are assigned greedily, in order, to partition classes whose
+ * <p><b>Partitions</b>: components are assigned greedily, in order, to partition classes whose
  * estimated static-initializer bytecode stays under a budget; a component is never split. A partition therefore only
  * references itself and earlier partitions, so initializing any one of them first initializes only partitions whose
  * fields it needs, without a cycle between class initializers.
  *
  * <p>Iteration uses ShapeId order and model declaration order only, so the result does not depend on hash order or on
- * the order of the model's source files (Requirement 10.9).
+ * the order of the model's source files.
  */
 @SdkInternalApi
 public final class SchemaFieldOrder {
@@ -417,8 +417,8 @@ public final class SchemaFieldOrder {
         }
 
         /**
-         * @return the ShapeId the runtime schema carries: the shape's original ID if a model transform recorded one
-         *     (Requirement 10.6), otherwise its own ID
+         * @return the ShapeId the runtime schema carries: the shape's original ID if a model transform recorded one,
+         *     otherwise its own ID
          */
         public ShapeId schemaId() {
             return schemaId;

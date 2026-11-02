@@ -22,11 +22,11 @@ import software.amazon.smithy.model.traits.Trait;
 
 /**
  * Renders the Java expression that creates one trait's runtime value in generated Schema code (port of smithy-java
- * {@code TraitInitializer}, Requirement 9.8). The expression must evaluate to a
+ * {@code TraitInitializer}). The expression must evaluate to a
  * {@code software.amazon.awssdk.schema.traits.Trait}.
  *
  * <p>Initializers are registered per trait ShapeId through {@link SchemaCodegenExtension}. A trait with no registered
- * initializer is rendered as a {@code GenericTrait} (Requirement 9.7).
+ * initializer is rendered as a {@code GenericTrait}.
  *
  * @param <T> the smithy-model trait class the initializer reads. Initializers that read only {@link Trait#toNode()} use
  *     {@link Trait}.

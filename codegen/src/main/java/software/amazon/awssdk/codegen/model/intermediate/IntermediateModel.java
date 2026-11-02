@@ -145,7 +145,7 @@ public final class IntermediateModel {
     }
 
     /**
-     * The assembled, validated Smithy model this intermediate model was built from (Requirement 17.5), or null for an
+     * The assembled, validated Smithy model this intermediate model was built from, or null for an
      * intermediate model built from C2J by the legacy {@code IntermediateModelBuilder}. Not serialized.
      */
     public Model smithyModel() {
@@ -191,7 +191,7 @@ public final class IntermediateModel {
      * Looks up a shape by name and verifies that the expected C2J name matches
      *
      * <p>A view of the legacy C2J route: the Smithy route links shapes by {@link #getShape(ShapeId)}. Removed together
-     * with the C2J IntermediateModel builder (task 5.1).</p>
+     * with the C2J IntermediateModel builder.</p>
      *
      * @param shapeName the name of the shape in the intermediate model
      * @param shapeC2jName C2J's name for the shape

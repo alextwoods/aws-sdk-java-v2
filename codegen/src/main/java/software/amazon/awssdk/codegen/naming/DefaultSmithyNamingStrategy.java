@@ -87,7 +87,7 @@ public class DefaultSmithyNamingStrategy implements NamingStrategy {
         Set<String> reservedJavaPojoMethodNames = new HashSet<>(reservedJavaMethodNames);
         Collections.addAll(reservedJavaPojoMethodNames,
                            "builder", "sdkFields", "toBuilder",
-                           // SerializableStruct and the schema serde members of generated classes (OD-1, task 3.7)
+                           // SerializableStruct and the schema serde members of generated classes
                            "sdkSchema", "serialize", "serializeMembers", "getMemberValue", "newShapeBuilder");
 
         Set<String> reservedExceptionMethodNames = new HashSet<>(reservedJavaPojoMethodNames);

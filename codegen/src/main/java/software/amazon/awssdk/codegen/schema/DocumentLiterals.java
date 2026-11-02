@@ -37,8 +37,8 @@ import software.amazon.smithy.model.node.ObjectNode;
  * {@code software.amazon.awssdk.schema.serde.document.Document} (port of smithy-java's {@code NodeWriter}, which renders
  * {@code Node} expressions instead).
  *
- * <p>Mapping (the Dynamic_Client's node-to-document conversion in task 13.1 must use the same one, so converted and
- * generated trait values are equal):
+ * <p>Mapping (the Dynamic_Client's node-to-document conversion must use the same one, so converted and generated
+ * trait values are equal):
  * <ul>
  *     <li>null → {@code null}; boolean → {@code Document.of(boolean)}; string → {@code Document.of(String)}</li>
  *     <li>integral number → {@code Document.of(int)} when it fits an {@code int}, else {@code Document.of(long)}, else

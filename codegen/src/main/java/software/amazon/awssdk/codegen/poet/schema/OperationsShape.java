@@ -21,7 +21,7 @@ import software.amazon.awssdk.codegen.schema.SchemaCodegenException;
 
 /**
  * How {@code <Svc>Operations} holds a service's operations. The default is {@link #ACCESSORS} (the cold-start fix);
- * {@link #CONSTANTS}, the shape of design A.18, is the rollback, selected with the {@code aws.codegen.operationsShape}
+ * {@link #CONSTANTS}, the original shape, is the rollback, selected with the {@code aws.codegen.operationsShape}
  * system property, which only {@link SchemaCodegen#builderFor} reads.
  */
 @SdkInternalApi

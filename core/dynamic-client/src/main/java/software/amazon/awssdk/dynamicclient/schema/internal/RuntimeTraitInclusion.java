@@ -37,16 +37,16 @@ import software.amazon.smithy.model.traits.Trait;
 
 /**
  * The runtime port of codegen's default Trait_Inclusion_Policy ({@code TraitInclusionPolicy.forService} with an empty
- * {@code schemaTraits} configuration; design A.16, Requirement 25.3).
+ * {@code schemaTraits} configuration).
  *
  * <p>The effective set is computed in the same order as codegen, from the lists in {@link DefaultTraitInclusion}:
  * <ol>
- *     <li>the default traits (Requirement 9.2);</li>
+ *     <li>the default traits;</li>
  *     <li>for each trait on a service shape whose definition has {@code @protocolDefinition} or
- *     {@code @authDefinition}: that trait and every trait in the definition's {@code traits} list (Requirement 9.1);
+ *     {@code @authDefinition}: that trait and every trait in the definition's {@code traits} list;
  *     </li>
- *     <li>minus the constraint traits (Requirement 9.3);</li>
- *     <li>minus the hard-excluded traits and namespaces, which include every C2J_Marker_Trait (Requirement 9.4).</li>
+ *     <li>minus the constraint traits;</li>
+ *     <li>minus the hard-excluded traits and namespaces, which include every C2J_Marker_Trait.</li>
  * </ol>
  *
  * <p>A protocol or auth trait whose definition shape is not in the model (for example because the model was assembled
@@ -115,7 +115,7 @@ public final class RuntimeTraitInclusion {
     }
 
     /**
-     * Returns whether a trait is never included, whatever the service (Requirement 9.4).
+     * Returns whether a trait is never included, whatever the service.
      *
      * @param traitId the trait shape ID
      * @return true if the trait is hard-excluded
@@ -141,7 +141,7 @@ public final class RuntimeTraitInclusion {
 
     /**
      * Returns the included traits a shape or member declares itself, sorted by trait shape ID. A member's result does
-     * not contain its target's traits; those are merged at runtime (Requirement 10.4).
+     * not contain its target's traits; those are merged at runtime.
      *
      * @param shape a shape or member
      * @return the included traits

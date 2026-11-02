@@ -31,7 +31,7 @@ import software.amazon.smithy.model.shapes.ShapeId;
 import software.amazon.smithy.model.traits.Trait;
 
 /**
- * Renders the included traits a shape or member declares itself (Requirements 9.9, 10.4), with the Trait_Initializer
+ * Renders the included traits a shape or member declares itself, with the Trait_Initializer
  * registry, and caches the result per shape so the size estimate and the generated code use the same expressions.
  */
 @SdkInternalApi

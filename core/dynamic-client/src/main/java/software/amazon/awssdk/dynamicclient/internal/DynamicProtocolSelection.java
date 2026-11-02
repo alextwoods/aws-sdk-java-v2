@@ -42,9 +42,9 @@ import software.amazon.smithy.model.shapes.ServiceShape;
 import software.amazon.smithy.model.shapes.ShapeId;
 
 /**
- * Selects the protocol of a dynamic client from the protocol traits of its service (Requirements 27.1 and 27.2).
+ * Selects the protocol of a dynamic client from the protocol traits of its service.
  *
- * <p>The protocols are tried in the SDK's fixed priority order (Requirement 12.3, the same list as codegen's
+ * <p>The protocols are tried in the SDK's fixed priority order (the same list as codegen's
  * {@code ProtocolUtils.CLIENT_PROTOCOL_PRIORITY}): {@code rpcv2Cbor}, {@code awsJson1_0}, {@code awsJson1_1},
  * {@code restJson1}, {@code restXml}, {@code awsQuery}, {@code ec2Query}. The factories are referenced directly, as in
  * generated builders, so neither the order of the traits in the model nor the order in which a {@code ServiceLoader}
@@ -142,7 +142,7 @@ public final class DynamicProtocolSelection {
 
     /**
      * Returns the build error of a client whose service carries none of the SDK's protocol traits and that has no
-     * configured protocol (Requirement 27.2).
+     * configured protocol.
      *
      * @return the exception to throw
      */

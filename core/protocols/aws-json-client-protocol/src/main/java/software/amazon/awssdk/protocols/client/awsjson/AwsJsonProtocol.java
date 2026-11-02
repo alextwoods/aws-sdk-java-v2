@@ -147,7 +147,7 @@ abstract class AwsJsonProtocol extends HttpClientProtocol {
     protected final <I extends SerializableStruct, O extends SerializableStruct> SdkHttpFullRequest createRequest(
         ApiOperation<I, O> operation, I input, ExecutionAttributes context, URI endpoint) {
         if (isStreamingBlob(operation.inputStreamMember())) {
-            // Smithy binds a streaming blob only through @httpPayload, which this protocol does not have (task 7.19).
+            // Smithy binds a streaming blob only through @httpPayload, which this protocol does not have.
             throw new UnsupportedOperationException("Streaming blob input is not supported by " + id());
         }
         String endpointPath = endpoint.getRawPath() == null ? "" : endpoint.getRawPath();

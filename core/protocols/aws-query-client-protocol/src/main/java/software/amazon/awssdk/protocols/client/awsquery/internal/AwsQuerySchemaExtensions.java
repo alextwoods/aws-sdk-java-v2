@@ -27,7 +27,7 @@ import software.amazon.awssdk.schema.traits.TimestampFormatTrait;
 import software.amazon.awssdk.schema.traits.XmlNameTrait;
 import software.amazon.awssdk.utils.StringUtils;
 
-// CHECKSTYLE:OFF - Keeps the smithy-java (and design Porting_Map) name.
+// CHECKSTYLE:OFF - Keeps the smithy-java name.
 /**
  * Computes, once per member schema, the form keys the AWS Query serializer needs: the percent-encoded member name for
  * {@code awsQuery} and for {@code ec2Query}, the list and map key segments, and the timestamp format.

@@ -44,7 +44,7 @@ import software.amazon.awssdk.utils.BinaryUtils;
 
 /**
  * Lazy views between the SDK's Legacy_Document ({@link software.amazon.awssdk.core.document.Document}) and the schema
- * {@link Document} (design B.4), behind {@code SchemaSerdeSupport.wrapLegacy}/{@code unwrapLegacy} (generated code) and
+ * {@link Document}, behind {@code SchemaSerdeSupport.wrapLegacy}/{@code unwrapLegacy} (generated code) and
  * {@code DocumentConverter} (customers). Neither direction copies a tree: a list or map view converts an element or
  * value when it is read, so a document member is converted only as far as a codec walks it.
  *
@@ -160,7 +160,7 @@ public final class LegacyDocumentAdapter {
 
     /**
      * The schema document a Legacy_Document number reads as. The type is the first of integer, long, bigInteger,
-     * double and bigDecimal that holds the value exactly (Requirement 18.5); NaN and infinities are doubles.
+     * double and bigDecimal that holds the value exactly; NaN and infinities are doubles.
      */
     static Document numberDocument(SdkNumber number) {
         String text = number.stringValue();

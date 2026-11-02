@@ -36,8 +36,7 @@ import software.amazon.awssdk.schema.serde.SerializationException;
 import software.amazon.awssdk.schema.serde.document.Document;
 
 /**
- * The dynamic client's input coercion: {@link StructDocument#convertDocument} with the SDK's stricter rules (design
- * C.3, Requirements 28.3 to 28.6, 28.10 and 28.11).
+ * The dynamic client's input coercion: {@link StructDocument#convertDocument} with the SDK's stricter rules.
  *
  * <ul>
  *     <li>A name that is not a member of its structure fails, instead of being dropped.</li>
@@ -249,7 +248,7 @@ final class StrictDocumentCoercion {
     }
 
     /**
-     * Returns the member of a structure or union, or fails naming the member and the structure (Requirement 28.10).
+     * Returns the member of a structure or union, or fails naming the member and the structure.
      */
     private static Schema memberOf(Schema schema, String name) {
         Schema member = schema.member(name);
@@ -271,8 +270,7 @@ final class StrictDocumentCoercion {
     }
 
     /**
-     * Reads a timestamp from a timestamp document, a number of epoch seconds (Requirement 28.4) or a {@code date-time}
-     * string (Requirement 28.5).
+     * Reads a timestamp from a timestamp document, a number of epoch seconds or a {@code date-time} string.
      */
     private static Instant timestamp(Schema member, Document value) {
         ShapeType type = value.type();
@@ -311,7 +309,7 @@ final class StrictDocumentCoercion {
     }
 
     /**
-     * An integral number within [min, max], without narrowing (Requirement 28.11).
+     * An integral number within [min, max], without narrowing.
      */
     private static long integral(Schema member, Document value, long min, long max) {
         expectNumber(member, value);

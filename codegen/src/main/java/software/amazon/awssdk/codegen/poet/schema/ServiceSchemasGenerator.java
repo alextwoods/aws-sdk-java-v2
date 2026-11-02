@@ -40,9 +40,8 @@ import software.amazon.smithy.model.shapes.ShapeId;
 /**
  * Generates {@code <Svc>ServiceSchemas} in the client's {@code internal} package: {@code SERVICE}, the service schema
  * with the service's included traits (protocol, auth and {@code awsQueryCompatible} traits among them), and one
- * operation schema per operation the service contains, with the operation's included traits (design A.17,
- * Requirement 10.2). Operation schemas hold no input, output or error references; {@code <Svc>Operations} (task 3.15)
- * pairs them with the input, output and error schemas.
+ * operation schema per operation the service contains, with the operation's included traits. Operation schemas hold
+ * no input, output or error references; {@code <Svc>Operations} pairs them with the input, output and error schemas.
  *
  * <p>In the {@link OperationsShape#ACCESSORS} shape the class holds only {@code SERVICE}: each operation's schema is
  * created by the operation's accessor ({@link #operationSchema(ShapeId)}), so that building the client creates no

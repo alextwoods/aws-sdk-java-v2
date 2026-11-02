@@ -143,8 +143,8 @@ public final class StructDocument implements Document, SerializableStruct {
     }
 
     /**
-     * Converts an untyped document to a structure document with the dynamic client's strict input rules (design C.3,
-     * Requirements 28.3 to 28.6, 28.10 and 28.11), where {@link #of(Schema, Document, ShapeId)} is lenient:
+     * Converts an untyped document to a structure document with the dynamic client's strict input rules, where
+     * {@link #of(Schema, Document, ShapeId)} is lenient:
      * <ul>
      *     <li>a name that is not a member of its structure fails instead of being ignored;</li>
      *     <li>a value whose document type does not fit its member fails, naming the member;</li>

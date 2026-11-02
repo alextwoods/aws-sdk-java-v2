@@ -85,7 +85,7 @@ import software.amazon.smithy.rulesengine.traits.StaticContextParamDefinition;
 /**
  * The default endpoint provider of a dynamic client: evaluates the service's {@code smithy.rules#endpointRuleSet}, or
  * its {@code smithy.rules#endpointBdd} when it has no rule set, with the {@code smithy-rules-engine} evaluator for
- * each call (Requirements 27.5, 27.6 and 27.9).
+ * each call.
  *
  * <p>The parameters are bound in the order of the Smithy rules engine specification, most specific last, so a later
  * binding replaces an earlier one: the parameter defaults (applied by the evaluator), the built-ins, the
@@ -95,7 +95,7 @@ import software.amazon.smithy.rulesengine.traits.StaticContextParamDefinition;
  * {@code AWS::Region}, {@code AWS::UseFIPS}, {@code AWS::UseDualStack}, {@code AWS::Auth::AccountId} (from the
  * resolved AWS credentials), {@code AWS::Auth::AccountIdEndpointMode} and {@code AWS::S3::UseGlobalEndpoint}.
  *
- * <p>A configured endpoint override is the endpoint of every call; the rules are not evaluated (Requirement 27.6), so
+ * <p>A configured endpoint override is the endpoint of every call; the rules are not evaluated, so
  * the {@code SDK::Endpoint} built-in is never bound.
  *
  * <p>The result becomes an SDK {@link Endpoint}: its URL, its headers, and the {@code authSchemes} and

@@ -61,7 +61,7 @@ import software.amazon.awssdk.utils.Pair;
 import software.amazon.awssdk.utils.StringUtils;
 
 /**
- * Derives the {@link SdkPojo#sdkFields()} of a generated model class from its Schema (design A.6, OD-14), so that
+ * Derives the {@link SdkPojo#sdkFields()} of a generated model class from its Schema, so that
  * generated classes keep their public {@code sdkFields()} and {@code sdkFieldNameToField()} without per-member
  * {@code SdkField} constants.
  *

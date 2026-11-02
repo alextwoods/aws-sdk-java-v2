@@ -28,7 +28,7 @@ import software.amazon.awssdk.annotations.SdkProtectedApi;
 public interface SchemaCodegenExtension {
     /**
      * Returns trait initializers to register. Each trait ShapeId may have one initializer across all extensions,
-     * including the SDK's built-in ones; a second one fails generation (Requirement 9.8).
+     * including the SDK's built-in ones; a second one fails generation.
      *
      * @return the initializers
      */

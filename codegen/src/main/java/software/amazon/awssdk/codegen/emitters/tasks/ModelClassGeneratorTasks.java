@@ -92,8 +92,8 @@ class ModelClassGeneratorTasks extends BaseGeneratorTasks {
 
     /**
      * Whether the service shares the model package of a service that gets schemas and generates the same class. The
-     * shared definitions are identical ({@code SharedModelsValidator}); the target's class may have schema serde members
-     * (task 3.7), which this service's model has no schemas for, so its class is kept.
+     * shared definitions are identical ({@code SharedModelsValidator}); the target's class may have schema serde
+     * members, which this service's model has no schemas for, so its class is kept.
      */
     private boolean isGeneratedBySchemaShareTarget(ShapeModel shapeModel) {
         IntermediateModel target = shareModelsTarget;

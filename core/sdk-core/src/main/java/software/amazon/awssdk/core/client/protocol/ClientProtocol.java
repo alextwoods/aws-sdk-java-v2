@@ -41,9 +41,9 @@ import software.amazon.awssdk.schema.serde.TypeRegistry;
  * <p>The client adapts the protocol to the request pipeline's marshaller and response handler interfaces. The request
  * pipeline is the same one clients with generated marshallers use: it still resolves the endpoint, signs, retries and
  * runs interceptors. The marshaller interface has no access to the call's execution attributes, and the response
- * handler interface has no access to the request that was sent, so SDK clients pass an empty {@link ExecutionAttributes}
- * to {@link #serializeRequest} and a null request to {@link #deserializeResponse}. A protocol used by an SDK client must
- * not depend on either.
+ * handler interface has no access to the request that was sent, so SDK clients pass an empty
+ * {@link ExecutionAttributes} to {@link #serializeRequest} and a null request to {@link #deserializeResponse}. A
+ * protocol used by an SDK client must not depend on either.
  *
  * <p>The request and response message types are type parameters, and {@link #messageExchange()} names them. The request
  * pipeline exchanges SDK HTTP requests and responses, so a protocol used by an SDK client returns

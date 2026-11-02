@@ -29,7 +29,7 @@ import software.amazon.awssdk.http.auth.spi.scheme.AuthSchemeProvider;
  * auth schemes of the service's model for every call. The dynamic counterpart of a generated client's
  * {@code <Service>AuthSchemeProvider}, with the same method shape.
  *
- * <p>SDK addition (design C.2); smithy-java's counterpart is {@code AuthSchemeResolver}.
+ * <p>SDK addition; smithy-java's counterpart is {@code AuthSchemeResolver}.
  */
 @SdkPublicApi
 @ThreadSafe

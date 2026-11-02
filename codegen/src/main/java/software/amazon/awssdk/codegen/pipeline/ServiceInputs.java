@@ -33,7 +33,7 @@ import software.amazon.smithy.model.validation.ValidationEvent;
  *     <li>{@link Builder#c2jModelDirectory(Path)}: a C2J {@code codegen-resources} directory. The pipeline runs all six
  *     stages.</li>
  *     <li>{@link Builder#smithyModelSources(List)}: native Smithy model files or directories. Stages 1 to 3 are skipped
- *     (Requirement 17.4) and stage 4 assembles the files.</li>
+ *     and stage 4 assembles the files.</li>
  *     <li>{@link Builder#smithyModel(Model, List)}: a model that a caller already assembled, such as a smithy-build
  *     projection, with its validation events. Stages 1 to 3 are skipped and stage 4 checks the events.</li>
  * </ul>

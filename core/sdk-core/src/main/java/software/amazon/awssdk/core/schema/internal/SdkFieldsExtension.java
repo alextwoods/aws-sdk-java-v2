@@ -23,8 +23,8 @@ import software.amazon.awssdk.schema.ShapeType;
 
 /**
  * Gives every structure and union schema a slot that caches the {@code SdkField}s that
- * {@link software.amazon.awssdk.core.schema.SdkFieldsFromSchema} derives from it, so they are derived once per schema
- * (design A.6). Registered as a {@link SchemaExtensionProvider} through {@code META-INF/services}.
+ * {@link software.amazon.awssdk.core.schema.SdkFieldsFromSchema} derives from it, so they are derived once per schema.
+ * Registered as a {@link SchemaExtensionProvider} through {@code META-INF/services}.
  */
 @SdkInternalApi
 public final class SdkFieldsExtension implements SchemaExtensionProvider<SdkFieldsExtension.Holder> {

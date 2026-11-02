@@ -80,7 +80,7 @@ public class GeneratorTaskParams {
 
     /**
      * Returns the Schema_Generator of the model, prepared once and shared by the schema and model class generator
-     * tasks: the model classes read which of them get schema serde members (task 3.7).
+     * tasks: the model classes read which of them get schema serde members.
      *
      * @return the prepared generator, or null if the model gets no schemas ({@link SchemaCodegen#isApplicable})
      * @throws software.amazon.awssdk.codegen.schema.SchemaCodegenException if schema generation cannot proceed

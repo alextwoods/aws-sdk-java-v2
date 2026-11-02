@@ -20,7 +20,7 @@ import java.util.List;
 
 /**
  * The {@code schemaTraits} entry of {@code customization.config}: trait ShapeIds to add to, or remove from, the traits
- * that generated Schemas carry (Requirement 9.5). For example:
+ * that generated Schemas carry. For example:
  *
  * <pre>
  * "schemaTraits": {

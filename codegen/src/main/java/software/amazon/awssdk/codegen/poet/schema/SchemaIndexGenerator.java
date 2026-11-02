@@ -36,8 +36,8 @@ import software.amazon.smithy.model.shapes.ShapeId;
 /**
  * Generates {@code <Svc>SchemaIndex}, the service's {@code SchemaIndex}: a map from each closure shape's schema
  * ShapeId to its schema, filled by one {@code _initN()} method per partition (per 1,000 fields under
- * {@link SchemaLayout#SHAPE_LOCAL}) so no method grows with the service
- * (design A.17, Requirements 10.3, 10.10). Port of smithy-java {@code SchemaIndexGenerator}.
+ * {@link SchemaLayout#SHAPE_LOCAL}) so no method grows with the service.
+ * Port of smithy-java {@code SchemaIndexGenerator}.
  *
  * <p>The class is public with a public no-argument constructor, because {@code ServiceLoader} instantiates it from
  * {@code META-INF/services/software.amazon.awssdk.schema.SchemaIndex} ({@link #serviceFileName()}). It sits in the

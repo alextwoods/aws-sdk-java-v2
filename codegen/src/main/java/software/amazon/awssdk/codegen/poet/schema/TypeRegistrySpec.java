@@ -40,8 +40,7 @@ import software.amazon.smithy.model.shapes.ShapeId;
 import software.amazon.smithy.model.traits.UnitTypeTrait;
 
 /**
- * Generates {@code <Svc>TypeRegistry}, the package's Primary_Type_Registry (design A.18, B.5, OD-18; Requirements 22.6
- * and 22.7):
+ * Generates {@code <Svc>TypeRegistry}, the package's Primary_Type_Registry:
  *
  * <pre>{@code
  * @SdkPublicApi
@@ -65,7 +64,7 @@ import software.amazon.smithy.model.traits.UnitTypeTrait;
  * them.
  *
  * <p>Each schema supplier is a non-capturing lambda that reads a {@code <Svc>Schemas*} field, so initializing the
- * registry, and calling {@code contains}, initializes no schema partition and no model class (Requirement 22.7). The
+ * registry, and calling {@code contains}, initializes no schema partition and no model class. The
  * class lives in the model package because the partition fields are package-private.
  */
 @SdkInternalApi

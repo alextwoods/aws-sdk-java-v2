@@ -63,8 +63,8 @@ public final class DynamicServiceMetadata {
      *
      * <ul>
      *     <li>With a service ID, the model must contain a service shape with that ID, whatever the number of services
-     *     in the model (Requirements 26.8, 26.9).</li>
-     *     <li>Without one, the model must contain exactly one service shape (Requirements 26.2 to 26.4).</li>
+     *     in the model.</li>
+     *     <li>Without one, the model must contain exactly one service shape.</li>
      * </ul>
      *
      * @param model the model, not null

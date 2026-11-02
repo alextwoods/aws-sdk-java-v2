@@ -37,8 +37,7 @@ import software.amazon.smithy.model.shapes.ShapeId;
 import software.amazon.smithy.model.traits.ErrorTrait;
 
 /**
- * Computes and renders the service's Error_Registry, the {@code ERROR_REGISTRY} field of {@code <Svc>Operations}
- * (design A.18 and B.5, Requirement 23.1):
+ * Computes and renders the service's Error_Registry, the {@code ERROR_REGISTRY} field of {@code <Svc>Operations}:
  *
  * <pre>{@code
  * public static final ErrorRegistry ERROR_REGISTRY = ErrorRegistry.builder()
@@ -60,7 +59,7 @@ import software.amazon.smithy.model.traits.ErrorTrait;
  *
  * <p>Each schema supplier is a non-capturing lambda that reads a {@code <Svc>Schemas*} field, and each ShapeId is a
  * {@code private static final} constant, so initializing the registry initializes no schema partition and no
- * exception class (Requirement 22.7, OD-8).
+ * exception class.
  */
 @SdkInternalApi
 final class ErrorRegistrySpec {

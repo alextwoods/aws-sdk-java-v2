@@ -28,7 +28,7 @@ import software.amazon.smithy.model.loader.ModelDiscovery;
  * {@link ModelAssembler#discoverModels(ClassLoader)} without the Smithy protocol test models.
  *
  * <p>The codegen class path holds {@code smithy-aws-protocol-tests} and {@code smithy-protocol-tests} so that protocol
- * tests can be generated from them (Requirement 32). Their {@code META-INF/smithy} manifests declare dozens of test
+ * tests can be generated from them. Their {@code META-INF/smithy} manifests declare dozens of test
  * services; discovering them would add those services to every model codegen assembles. This discovery imports the
  * model files of every other manifest on the class path, which keeps trait definitions such as {@code aws.api},
  * {@code smithy.test} and the {@code com.amazonaws.c2j} markers. A build that generates the protocol tests imports the

@@ -20,7 +20,7 @@ import software.amazon.awssdk.codegen.schema.SchemaCodegenException;
 
 /**
  * Where a service's schema fields live, and so how they reference the generated classes. The default is
- * {@link #SHAPE_LOCAL} (the cold-start fix); {@link #PARTITIONS}, the layout of design A.17, is the rollback, selected
+ * {@link #SHAPE_LOCAL} (the cold-start fix); {@link #PARTITIONS}, the original layout, is the rollback, selected
  * with the {@code aws.codegen.schemaLayout} system property, which only {@link SchemaCodegen#builderFor} reads.
  * Types-only generation ({@link SchemaCodegen.Builder#typesOnly}) always uses {@link #PARTITIONS}, because it has no
  * model classes to host schemas.

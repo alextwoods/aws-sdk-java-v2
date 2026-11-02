@@ -21,7 +21,7 @@ import software.amazon.smithy.model.traits.Trait;
 
 /**
  * Renders a trait that has no registered {@link TraitInitializer} as
- * {@code new GenericTrait(ShapeId.fromParts(ns, name), <Document literal>)} (Requirement 9.7). Port of smithy-java's
+ * {@code new GenericTrait(ShapeId.fromParts(ns, name), <Document literal>)}. Port of smithy-java's
  * {@code GenericTraitInitializer}, which instead calls the trait's smithy-model {@code TraitService} at runtime.
  */
 @SdkInternalApi

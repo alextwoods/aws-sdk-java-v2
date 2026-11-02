@@ -47,7 +47,7 @@ import software.amazon.awssdk.utils.Validate;
 import software.amazon.eventstream.Message;
 
 /**
- * Encodes events into AWS event stream frames through the event stream union's Schema (Requirement 14.4):
+ * Encodes events into AWS event stream frames through the event stream union's Schema:
  * {@code eventHeader} members become message headers, the {@code eventPayload} member (raw bytes for a blob, UTF-8 for
  * a string, the codec otherwise) or the remaining members (through the codec) become the body, and
  * {@code :event-type} is the union member name.

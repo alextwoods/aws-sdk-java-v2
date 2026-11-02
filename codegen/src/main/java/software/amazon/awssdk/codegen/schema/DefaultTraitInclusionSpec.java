@@ -34,7 +34,7 @@ import software.amazon.awssdk.codegen.poet.PoetUtils;
 
 /**
  * Generates the shared constants class with the fixed Trait_Inclusion_Policy lists of {@link DefaultTraitInclusion}, for
- * the Dynamic_Client's runtime port of the policy (task 13.1, Requirement 25.3).
+ * the Dynamic_Client's runtime port of the policy.
  *
  * <p>The generated class holds only {@code List<String>} constants of absolute shape IDs and namespaces, so it compiles
  * in any module without {@code smithy-model} or the runtime schema module. The Dynamic_Client cannot depend on
@@ -60,18 +60,18 @@ public final class DefaultTraitInclusionSpec implements ClassSpec {
         return PoetUtils.createClassBuilder(className)
                         .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
                         .addAnnotation(SdkInternalApi.class)
-                        .addJavadoc("The fixed trait lists of the SDK's Trait_Inclusion_Policy (design A.16), generated from "
+                        .addJavadoc("The fixed trait lists of the SDK's Trait_Inclusion_Policy, generated from "
                                     + "codegen's {@code DefaultTraitInclusion}.\n")
-                        .addField(field("DEFAULT_TRAITS", "Trait shape IDs every schema includes (Requirement 9.2).",
+                        .addField(field("DEFAULT_TRAITS", "Trait shape IDs every schema includes.",
                                         DefaultTraitInclusion.DEFAULT_TRAITS))
                         .addField(field("EXCLUDED_CONSTRAINT_TRAITS",
                                         "Constraint trait shape IDs left out of the defaults and the protocol and auth "
-                                        + "trait lists (Requirement 9.3).",
+                                        + "trait lists.",
                                         DefaultTraitInclusion.EXCLUDED_CONSTRAINT_TRAITS))
-                        .addField(field("HARD_EXCLUDED_TRAITS", "Trait shape IDs never included (Requirement 9.4).",
+                        .addField(field("HARD_EXCLUDED_TRAITS", "Trait shape IDs never included.",
                                         DefaultTraitInclusion.HARD_EXCLUDED_TRAITS))
                         .addField(field("HARD_EXCLUDED_NAMESPACES",
-                                        "Namespaces whose traits are never included (Requirement 9.4).",
+                                        "Namespaces whose traits are never included.",
                                         DefaultTraitInclusion.HARD_EXCLUDED_NAMESPACES))
                         .addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build())
                         .build();

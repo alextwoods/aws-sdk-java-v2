@@ -28,8 +28,7 @@ import software.amazon.smithy.model.validation.ValidationEvent;
 
 /**
  * The {@code smithyValidationSuppressions} of one service's customization config: Smithy validation events of severity
- * {@code ERROR} or {@code DANGER} that stage 4 does not fail the service on (checkpoint 6 amendment to Requirement
- * 17.13).
+ * {@code ERROR} or {@code DANGER} that stage 4 does not fail the service on.
  *
  * <p>They exist for the C2J test models of {@code test/codegen-generated-classes-test}, which exercise C2J forms on
  * purpose that a Smithy model cannot hold (an idempotency token on three members, a GET operation with a body, test

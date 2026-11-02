@@ -39,11 +39,10 @@ import software.amazon.awssdk.codegen.poet.schema.ClientProtocolSelection.Declar
 import software.amazon.awssdk.core.client.protocol.ClientProtocolFactory;
 
 /**
- * The {@code <Svc>Protocol} enum of a client with runtime protocol selection (task 15.2, Requirements 12.8–12.10,
- * design A.11, OD-21): one constant per protocol the service declares, in Requirement 12.3 priority order, so the first
- * constant is the default. Each constant references its protocol's factory directly ({@code <Factory>.INSTANCE}), so
- * selecting a protocol needs no {@code ServiceLoader} lookup. The generated base builder's
- * {@code serviceProtocol(<Svc>Protocol)} creates the protocol from the constant.
+ * The {@code <Svc>Protocol} enum of a client with runtime protocol selection: one constant per protocol the service
+ * declares, in the SDK's protocol priority order, so the first constant is the default. Each constant references its
+ * protocol's factory directly ({@code <Factory>.INSTANCE}), so selecting a protocol needs no {@code ServiceLoader}
+ * lookup. The generated base builder's {@code serviceProtocol(<Svc>Protocol)} creates the protocol from the constant.
  */
 public class ProtocolEnumClass implements ClassSpec {
     private static final ClassName SHAPE_ID = ClassName.get("software.amazon.awssdk.schema", "ShapeId");

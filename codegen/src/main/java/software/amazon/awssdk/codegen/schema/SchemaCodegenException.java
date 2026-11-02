@@ -18,8 +18,8 @@ package software.amazon.awssdk.codegen.schema;
 import software.amazon.awssdk.annotations.SdkProtectedApi;
 
 /**
- * Thrown when schema code generation cannot proceed: a misused trait inclusion setting (Requirements 9.6, 9.10, 9.11),
- * conflicting trait initializers (Requirement 9.8), or a trait value an initializer cannot render. It is raised while
+ * Thrown when schema code generation cannot proceed: a misused trait inclusion setting,
+ * conflicting trait initializers, or a trait value an initializer cannot render. It is raised while
  * the trait inclusion policy or the initializer registry is built, or while a trait is rendered, which all happen before
  * any generated source is written.
  */

@@ -39,8 +39,7 @@ import software.amazon.awssdk.utils.Validate;
 
 /**
  * The default auth scheme resolver of a dynamic client: the effective auth schemes of the called operation from the
- * model ({@link DynamicAuthSchemes}), in model order, without the schemes that have no implementation (Requirements
- * 27.3 and 27.4).
+ * model ({@link DynamicAuthSchemes}), in model order, without the schemes that have no implementation.
  *
  * <p>The options carry the signer properties a generated {@code <Service>AuthSchemeProvider} sets:
  * <ul>

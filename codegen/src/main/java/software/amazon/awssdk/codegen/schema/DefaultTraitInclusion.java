@@ -22,15 +22,15 @@ import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.smithy.model.shapes.ShapeId;
 
 /**
- * The fixed trait lists of the Trait_Inclusion_Policy (design A.16). This class is the single source of truth: the
+ * The fixed trait lists of the Trait_Inclusion_Policy. This class is the single source of truth: the
  * policy reads it, and {@link DefaultTraitInclusionSpec} renders it as a dependency-free constants class for the
- * Dynamic_Client's runtime port of the policy (task 13.1).
+ * Dynamic_Client's runtime port of the policy.
  */
 @SdkInternalApi
 public final class DefaultTraitInclusion {
     /**
-     * Traits included in every service's schemas regardless of protocol (Requirement 9.2). Includes {@code requiresLength}
-     * and {@code unitType}, which design A.16 adds to the requirement's list.
+     * Traits included in every service's schemas regardless of protocol, {@code requiresLength} and
+     * {@code unitType} among them.
      */
     public static final SortedSet<ShapeId> DEFAULT_TRAITS = ids(
         "smithy.api#sensitive",
@@ -67,7 +67,7 @@ public final class DefaultTraitInclusion {
 
     /**
      * Constraint traits the SDK runtime does not validate, so they are left out of the defaults and the protocol and auth
-     * trait lists (Requirement 9.3, OD-13). Enum values travel in {@code Schema.createEnum}, not in the {@code enum}
+     * trait lists. Enum values travel in {@code Schema.createEnum}, not in the {@code enum}
      * trait.
      */
     public static final SortedSet<ShapeId> EXCLUDED_CONSTRAINT_TRAITS = ids(
@@ -78,7 +78,7 @@ public final class DefaultTraitInclusion {
         "smithy.api#enum");
 
     /**
-     * Traits never included, whatever the configuration says (Requirement 9.4).
+     * Traits never included, whatever the configuration says.
      */
     public static final SortedSet<ShapeId> HARD_EXCLUDED_TRAITS = ids(
         "smithy.api#documentation",
@@ -88,7 +88,7 @@ public final class DefaultTraitInclusion {
         "smithy.api#tags");
 
     /**
-     * Namespaces whose traits are never included (Requirement 9.4): the C2J_Marker_Traits.
+     * Namespaces whose traits are never included: the C2J_Marker_Traits.
      */
     public static final SortedSet<String> HARD_EXCLUDED_NAMESPACES =
         Collections.unmodifiableSortedSet(new TreeSet<>(Collections.singleton("com.amazonaws.c2j")));
@@ -97,7 +97,7 @@ public final class DefaultTraitInclusion {
     }
 
     /**
-     * Returns whether a trait is hard-excluded (Requirement 9.4).
+     * Returns whether a trait is hard-excluded.
      *
      * @param traitId the trait ShapeId
      * @return true if the trait is never included

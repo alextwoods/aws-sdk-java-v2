@@ -46,7 +46,7 @@ import software.amazon.smithy.model.shapes.ServiceShape;
 import software.amazon.smithy.model.shapes.ShapeId;
 
 /**
- * The Schema_Generator (design A.17): generates a service's schema classes from its Smithy model.
+ * The Schema_Generator: generates a service's schema classes from its Smithy model.
  *
  * <ul>
  *     <li>{@code <Svc>Schemas}, {@code <Svc>Schemas1}, … in the model package ({@link SchemasGenerator}); under the
@@ -57,15 +57,15 @@ import software.amazon.smithy.model.shapes.ShapeId;
  *     ({@link SchemaIndexGenerator})</li>
  *     <li>{@code <Svc>ServiceSchemas} in the client's {@code internal} package ({@link ServiceSchemasGenerator})</li>
  *     <li>{@code <Svc>Operations}, with every operation's {@code ApiOperation} (by default a lazy accessor per
- *     operation, {@link OperationsShape}) and the Error_Registry, in the model package ({@link OperationsClassSpec},
- *     design A.18)</li>
+ *     operation, {@link OperationsShape}) and the Error_Registry, in the model package
+ *     ({@link OperationsClassSpec})</li>
  *     <li>{@code <Svc>TypeRegistry}, the Primary_Type_Registry, in the model package ({@link TypeRegistrySpec})</li>
  * </ul>
  *
  * <p>Everything is computed and rendered when the instance is created, so an invalid trait inclusion configuration, a
  * conflicting trait initializer, a trait that cannot be rendered or a name conflict fails with a
  * {@link SchemaCodegenException} before any code is written. When created from an IntermediateModel, it also decides
- * which model classes get schema serde members ({@link #serde()}, task 3.7) and generates their
+ * which model classes get schema serde members ({@link #serde()}) and generates their
  * {@code <Svc>SharedSerde} ({@link SharedSerdeSpec}); the model class generators read {@link #serde()}.
  *
  * <p>In types-only mode ({@link Builder#typesOnly}) only the partition classes and the schema index are generated, for
@@ -174,7 +174,7 @@ public final class SchemaCodegen {
      * @throws SchemaCodegenException if the trait inclusion configuration is invalid or generation cannot proceed
      */
     public static SchemaCodegen create(IntermediateModel model, TraitInitializers initializers) {
-        // No serviceShapes: Smithy's service shape has no shapes property yet (OD-18).
+        // No serviceShapes: Smithy's service shape has no shapes property yet.
         return builderFor(model, initializers).build();
     }
 
@@ -428,7 +428,7 @@ public final class SchemaCodegen {
          * @param typesOnly whether to generate only the partition classes ({@code <Svc>Schemas}, …) and
          *     {@code <Svc>SchemaIndex}: no service schemas, operations, type registry or shared serde class, so no client
          *     is needed. Used by libraries whose model classes are hand-written and implement {@code SerializableStruct}
-         *     themselves (design D.7, S3 Event Notifications). The intermediate model, internal package and service
+         *     themselves (S3 Event Notifications). The intermediate model, internal package and service
          *     shapes must then be left unset. Off by default
          */
         public Builder typesOnly(boolean typesOnly) {
@@ -460,7 +460,7 @@ public final class SchemaCodegen {
         }
 
         /**
-         * @param intermediateModel the IntermediateModel whose model classes get schema serde members (task 3.7); when
+         * @param intermediateModel the IntermediateModel whose model classes get schema serde members; when
          *     absent, schemas reference no generated class
          */
         public Builder intermediateModel(IntermediateModel intermediateModel) {

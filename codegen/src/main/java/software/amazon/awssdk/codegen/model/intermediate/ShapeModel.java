@@ -36,7 +36,7 @@ import software.amazon.smithy.model.shapes.ShapeId;
 public class ShapeModel extends DocumentationModel implements HasDeprecation {
 
     /**
-     * The absolute Smithy ShapeId of the shape this model represents (Requirement 17.6).
+     * The absolute Smithy ShapeId of the shape this model represents.
      *
      * <p>Set only by the Smithy route ({@code SmithyIntermediateModelBuilder}); null for the legacy C2J route. Not
      * serialized.
@@ -762,7 +762,7 @@ public class ShapeModel extends DocumentationModel implements HasDeprecation {
     }
 
     /**
-     * The absolute Smithy ShapeId of the shape this model represents (Requirement 17.6).
+     * The absolute Smithy ShapeId of the shape this model represents.
      */
     public ShapeId shapeId() {
         return shapeId;

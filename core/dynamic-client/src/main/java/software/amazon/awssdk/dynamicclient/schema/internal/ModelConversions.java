@@ -68,8 +68,7 @@ public final class ModelConversions {
 
     /**
      * Converts a smithy-model trait to an SDK runtime trait with {@link TraitFactories#create}: the typed trait when
-     * a factory is registered for its ID, else a {@code GenericTrait} holding {@link #document(Node)} of its value
-     * (Requirement 25.4).
+     * a factory is registered for its ID, else a {@code GenericTrait} holding {@link #document(Node)} of its value.
      *
      * @param trait the smithy-model trait
      * @return the runtime trait

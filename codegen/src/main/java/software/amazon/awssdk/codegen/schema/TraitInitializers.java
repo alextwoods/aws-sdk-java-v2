@@ -33,7 +33,7 @@ import software.amazon.smithy.model.traits.Trait;
 /**
  * The registry of {@link TraitInitializer}s: the SDK's built-in ones ({@link CoreSchemaCodegenExtension}) plus those of
  * every {@link SchemaCodegenExtension} given or discovered. Renders a trait with its initializer, or as a
- * {@code GenericTrait} when it has none (Requirements 9.7, 9.8).
+ * {@code GenericTrait} when it has none.
  *
  * <p>Construction fails with a {@link SchemaCodegenException} if two initializers are registered for one trait
  * ShapeId, so the Schema_Generator, which builds the registry before generating, writes no code in that case.

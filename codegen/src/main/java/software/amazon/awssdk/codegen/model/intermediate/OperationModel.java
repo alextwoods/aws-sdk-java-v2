@@ -36,7 +36,7 @@ import software.amazon.smithy.model.shapes.ShapeId;
 public class OperationModel extends DocumentationModel {
 
     /**
-     * The absolute Smithy ShapeId of the operation (Requirement 17.6).
+     * The absolute Smithy ShapeId of the operation.
      *
      * <p>Set only by the Smithy route ({@code SmithyIntermediateModelBuilder}); null for the legacy C2J route. Not
      * serialized.
@@ -463,7 +463,7 @@ public class OperationModel extends DocumentationModel {
     }
 
     /**
-     * The absolute Smithy ShapeId of the operation (Requirement 17.6).
+     * The absolute Smithy ShapeId of the operation.
      */
     public ShapeId operationId() {
         return operationId;

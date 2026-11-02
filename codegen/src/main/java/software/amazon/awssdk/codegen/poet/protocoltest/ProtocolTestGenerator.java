@@ -85,12 +85,12 @@ import software.amazon.smithy.protocoltests.traits.HttpResponseTestCase;
 import software.amazon.smithy.protocoltests.traits.HttpResponseTestsTrait;
 
 /**
- * The Protocol_Test_Generator (design D.1): generates JUnit 5 tests from the Smithy {@code httpRequestTests} and
+ * The Protocol_Test_Generator: generates JUnit 5 tests from the Smithy {@code httpRequestTests} and
  * {@code httpResponseTests} traits of a service built from a Smithy model.
  *
  * <p>One {@code @Test} method is generated for each case whose {@code protocol} is a Supported_Protocol and whose
  * {@code appliesTo} is {@code client} or unset: request cases on the service's operations, response cases on its
- * operations, and response cases on its error shapes (Requirement 32.1). Each method has a {@code @DisplayName} equal
+ * operations, and response cases on its error shapes. Each method has a {@code @DisplayName} equal
  * to the case id. Methods are grouped into classes by protocol and kind ({@code <Svc>RequestTests1},
  * {@code <Svc>ResponseTests1}, …, with the protocol name in the class name when the service has cases for more than one
  * protocol), at most {@value #DEFAULT_MAX_TESTS_PER_CLASS} per class, each class tagged
@@ -102,7 +102,7 @@ import software.amazon.smithy.protocoltests.traits.HttpResponseTestsTrait;
  *
  * <p>A case listed in the skip list is generated with {@code @Disabled("<reason>")}. Everything is rendered when the
  * instance is created, so an unknown skip id or a selected case that is not skipped but cannot be generated fails with a
- * {@link ProtocolTestCodegenException} naming the ids, before any file is written (Requirements 32.6–32.8).
+ * {@link ProtocolTestCodegenException} naming the ids, before any file is written.
  */
 @SdkInternalApi
 public final class ProtocolTestGenerator {

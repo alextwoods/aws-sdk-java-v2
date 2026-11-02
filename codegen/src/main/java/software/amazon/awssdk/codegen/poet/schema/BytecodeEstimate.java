@@ -21,7 +21,7 @@ import software.amazon.awssdk.annotations.SdkInternalApi;
 
 /**
  * Conservative estimates of the static-initializer bytecode that generated schema expressions compile to. The
- * Schema_Generator sums them to keep each partition class's {@code <clinit>} under its budget (Requirement 10.7).
+ * Schema_Generator sums them to keep each partition class's {@code <clinit>} under its budget.
  *
  * <p>smithy-java partitions by the character count of the generated source, which is not comparable for JavaPoet
  * output. These estimates count instructions instead: 3 bytes for each {@code ldc_w}, {@code getstatic},

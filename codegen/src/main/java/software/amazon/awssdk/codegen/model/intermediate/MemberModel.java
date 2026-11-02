@@ -44,7 +44,7 @@ import software.amazon.smithy.model.shapes.ShapeId;
 public class MemberModel extends DocumentationModel {
 
     /**
-     * The absolute Smithy ShapeId of the member, {@code namespace#Shape$member} (Requirement 17.6).
+     * The absolute Smithy ShapeId of the member, {@code namespace#Shape$member}.
      *
      * <p>Set only by the Smithy route ({@code SmithyIntermediateModelBuilder}); null for the legacy C2J route. Not
      * serialized.
@@ -910,7 +910,7 @@ public class MemberModel extends DocumentationModel {
     }
 
     /**
-     * The absolute Smithy ShapeId of the member, {@code namespace#Shape$member} (Requirement 17.6).
+     * The absolute Smithy ShapeId of the member, {@code namespace#Shape$member}.
      */
     public ShapeId memberId() {
         return memberId;

@@ -49,7 +49,7 @@ public final class ClientProtocolSupport {
 
     /**
      * Creates a protocol the service declares, as {@link #createProtocol(ClientProtocolFactory, ProtocolSettings)} does,
-     * after checking that the factory's protocol is one of the service's declared protocols (Requirement 12.9).
+     * after checking that the factory's protocol is one of the service's declared protocols.
      *
      * @param factory the factory of the selected protocol
      * @param declaredProtocols the IDs of the protocol definition traits the service declares, in priority order
@@ -75,8 +75,8 @@ public final class ClientProtocolSupport {
     }
 
     /**
-     * Checks that a builder does not both select a protocol by constant and set a {@link ClientProtocol} instance
-     * (Requirement 12.10). Nothing is checked when either is null.
+     * Checks that a builder does not both select a protocol by constant and set a {@link ClientProtocol} instance.
+     * Nothing is checked when either is null.
      *
      * @param selected the {@code <Svc>Protocol} constant set with {@code serviceProtocol(...)}, or null. Typed
      *     {@code Object}, not {@code Enum}, so that verifying a generated builder does not load its enum class when no

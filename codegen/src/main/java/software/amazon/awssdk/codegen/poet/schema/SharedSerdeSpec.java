@@ -43,7 +43,7 @@ import software.amazon.smithy.model.traits.SparseTrait;
 
 /**
  * Generates {@code <Svc>SharedSerde}, the package-private class with the schema serde code that the model classes of a
- * service share (design A.6, task 3.7):
+ * service share:
  * <ul>
  *     <li>one nested class per list or map shape, with a static {@code INSTANCE} that is both the
  *     {@code ShapeSerializer.writeList}/{@code writeMap} writer and the element consumer of

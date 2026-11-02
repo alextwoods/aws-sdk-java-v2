@@ -98,7 +98,7 @@ public class CodeGenerator {
 
     /**
      * Validates the intermediate model and generates its code. In the SDK build the intermediate model comes from the
-     * Codegen_Pipeline ({@code CodegenPipeline}), which converts C2J models to Smithy first (Requirement 17.2).
+     * Codegen_Pipeline ({@code CodegenPipeline}), which converts C2J models to Smithy first.
      */
     public void execute() {
         ModelValidationReport report = new ModelValidationReport();

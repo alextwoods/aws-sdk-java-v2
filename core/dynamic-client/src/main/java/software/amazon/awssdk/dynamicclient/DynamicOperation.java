@@ -200,7 +200,7 @@ public final class DynamicOperation implements ApiOperation<DynamicRequest, Dyna
     /**
      * Registers the errors in order; {@code errorSchemas} has no duplicate ShapeIds, so an error that both the
      * operation and the service list has one entry. The first error with a custom code wins, so the operation's errors
-     * take precedence over the service's (Requirement 29.4). One registry, rather than
+     * take precedence over the service's. One registry, rather than
      * {@code TypeRegistry.compose}, because a composed registry is not an {@link ErrorRegistry} and would lose the
      * custom code index that the query protocols resolve first.
      */
