@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import software.amazon.awssdk.annotations.SdkProtectedApi;
 import software.amazon.awssdk.annotations.SdkPublicApi;
 import software.amazon.awssdk.codecs.commons.Codec;
 import software.amazon.awssdk.codecs.xml.internal.XmlSerdeFactory;
@@ -67,8 +68,10 @@ import software.amazon.awssdk.schema.traits.XmlNamespaceTrait;
 public final class XmlCodec implements Codec {
     /**
      * A {@linkplain Builder#wrapperElements(List) wrapper element} name that matches one element of any name. It is not
-     * a valid XML name, so no real element has it.
+     * a valid XML name, so no real element has it. The SDK's awsQuery protocol uses it to read the result from the
+     * first child of the response element, whatever its name.
      */
+    @SdkProtectedApi
     public static final String ANY_WRAPPER_ELEMENT = XmlSerdeFactory.ANY_WRAPPER_ELEMENT;
 
     private static final byte[] XML_DECLARATION =
