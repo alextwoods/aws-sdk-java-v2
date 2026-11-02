@@ -69,7 +69,8 @@
                 <configuration>
                     <parameter>
                         <!-- The 23 @SdkInternalApi <Operation>RequestMarshaller classes, no longer generated
-                             (Requirement 17.12); listed in porting-deviations.md (task 9.28). -->
+                             (Requirement 17.12); listed in porting-deviations.md (task 9.28). Still needed on the
+                             shared request pipeline: without it japicmp fails with CLASS_REMOVED for all 23. -->
                         <excludes combine.children="append">
                             <exclude>software.amazon.awssdk.services.sqs.transform.*</exclude>
                         </excludes>
