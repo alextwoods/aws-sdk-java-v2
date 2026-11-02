@@ -55,7 +55,7 @@ public class QueryParametersToBodyStageTest {
     private void verifyParametersMovedToBody(SdkHttpFullRequest output) throws Exception {
         assertThat(output.rawQueryParameters()).hasSize(0);
         assertThat(output.headers())
-            .containsKey("Content-Length")
+            .containsEntry("Content-Length", singletonList("9"))
             .containsEntry("Content-Type", singletonList("application/x-www-form-urlencoded; charset=utf-8"));
         assertThat(output.contentStreamProvider()).isNotEmpty();
         String bodyContent = new String(IoUtils.toByteArray(output.contentStreamProvider().get().newStream()));
@@ -119,6 +119,89 @@ public class QueryParametersToBodyStageTest {
         int numOfParams = 1;
         verifyParametersUnaltered(output, numOfParams);
         assertThat(IoUtils.toByteArray(output.contentStreamProvider().get().newStream())).isEqualTo(contentBytes);
+    }
+
+    @Test
+    public void postWithFormBody_queryProtocol_parametersAreAppendedToTheBody() throws Exception {
+        SdkHttpFullRequest output = executeWithBody("query", "application/x-www-form-urlencoded; charset=utf-8",
+                                                    "Action=Op&Version=1");
+
+        verifyParametersAppendedToBody(output, "Action=Op&Version=1&key=value",
+                                       "application/x-www-form-urlencoded; charset=utf-8");
+    }
+
+    @Test
+    public void postWithFormBody_ec2Protocol_contentTypeIsMatchedIgnoringCase() throws Exception {
+        SdkHttpFullRequest output = executeWithBody("ec2", "Application/X-WWW-Form-Urlencoded", "Action=Op");
+
+        verifyParametersAppendedToBody(output, "Action=Op&key=value", "Application/X-WWW-Form-Urlencoded");
+    }
+
+    @Test
+    public void postWithEmptyFormBody_parametersBecomeTheBodyWithoutSeparator() throws Exception {
+        SdkHttpFullRequest output = executeWithBody("query", "application/x-www-form-urlencoded", "");
+
+        verifyParametersAppendedToBody(output, "key=value", "application/x-www-form-urlencoded");
+    }
+
+    @Test
+    public void postWithStreamOnlyFormBody_parametersAreAppendedToTheBody() throws Exception {
+        byte[] contentBytes = "Action=Op".getBytes(StandardCharsets.UTF_8);
+        requestBuilder.contentStreamProvider(() -> new ByteArrayInputStream(contentBytes))
+                      .putHeader("Content-Type", "application/x-www-form-urlencoded");
+
+        SdkHttpFullRequest output = stage.execute(requestBuilder, createRequestExecutionContext("query")).build();
+
+        verifyParametersAppendedToBody(output, "Action=Op&key=value", "application/x-www-form-urlencoded");
+    }
+
+    @Test
+    public void postWithJsonBody_queryProtocol_isUnaltered() throws Exception {
+        SdkHttpFullRequest output = executeWithBody("query", "application/json", "{}");
+
+        assertThat(output.rawQueryParameters()).hasSize(1);
+        assertThat(output.firstMatchingHeader("Content-Length")).isEmpty();
+        assertThat(IoUtils.toByteArray(output.contentStreamProvider().get().newStream()))
+            .isEqualTo("{}".getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void getWithFormBody_isUnaltered() throws Exception {
+        requestBuilder.method(SdkHttpMethod.GET);
+
+        SdkHttpFullRequest output = executeWithBody("query", "application/x-www-form-urlencoded", "Action=Op");
+
+        verifyFormBodyUnaltered(output);
+    }
+
+    @Test
+    public void postWithFormBody_nonQueryProtocol_isUnaltered() throws Exception {
+        SdkHttpFullRequest output = executeWithBody("json", "application/x-www-form-urlencoded", "Action=Op");
+
+        verifyFormBodyUnaltered(output);
+    }
+
+    private SdkHttpFullRequest executeWithBody(String serviceProtocol, String contentType, String body) throws Exception {
+        requestBuilder.contentStreamProvider(ContentStreamProvider.fromByteArray(body.getBytes(StandardCharsets.UTF_8)))
+                      .putHeader("Content-Type", contentType);
+        return stage.execute(requestBuilder, createRequestExecutionContext(serviceProtocol)).build();
+    }
+
+    private void verifyParametersAppendedToBody(SdkHttpFullRequest output, String expectedBody, String expectedContentType)
+            throws Exception {
+        byte[] expectedBytes = expectedBody.getBytes(StandardCharsets.UTF_8);
+        assertThat(output.rawQueryParameters()).isEmpty();
+        assertThat(output.headers())
+            .containsEntry("Content-Length", singletonList(String.valueOf(expectedBytes.length)))
+            .containsEntry("Content-Type", singletonList(expectedContentType));
+        assertThat(IoUtils.toByteArray(output.contentStreamProvider().get().newStream())).isEqualTo(expectedBytes);
+    }
+
+    private void verifyFormBodyUnaltered(SdkHttpFullRequest output) throws Exception {
+        assertThat(output.rawQueryParameters()).hasSize(1);
+        assertThat(output.firstMatchingHeader("Content-Length")).isEmpty();
+        assertThat(IoUtils.toByteArray(output.contentStreamProvider().get().newStream()))
+            .isEqualTo("Action=Op".getBytes(StandardCharsets.UTF_8));
     }
 
     @Test
