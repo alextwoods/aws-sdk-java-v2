@@ -84,6 +84,10 @@
             <artifactId>eventstream</artifactId>
         </dependency>
         <dependency>
+            <groupId>org.reactivestreams</groupId>
+            <artifactId>reactive-streams</artifactId>
+        </dependency>
+        <dependency>
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>cbor-codec</artifactId>
             <version>${awsjavasdk.version}</version>
@@ -149,17 +153,6 @@
                             <Automatic-Module-Name>software.amazon.awssdk.protocols.client.http</Automatic-Module-Name>
                         </manifestEntries>
                     </archive>
-                </configuration>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-dependency-plugin</artifactId>
-                <configuration>
-                    <ignoredUnusedDeclaredDependencies combine.children="append">
-                        <!-- Used by the event stream encoders and decoders (schema-decoupling-serde task 7.20). Remove
-                             the entry when that code lands. -->
-                        <ignoredUnusedDeclaredDependency>software.amazon.eventstream:eventstream</ignoredUnusedDeclaredDependency>
-                    </ignoredUnusedDeclaredDependencies>
                 </configuration>
             </plugin>
         </plugins>

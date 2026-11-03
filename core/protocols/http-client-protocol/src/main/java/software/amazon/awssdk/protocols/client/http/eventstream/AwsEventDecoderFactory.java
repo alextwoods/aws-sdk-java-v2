@@ -33,8 +33,10 @@ import software.amazon.awssdk.utils.Validate;
  *
  * <p>Port of smithy-java {@code software.amazon.smithy.java.aws.events.AwsEventDecoderFactory}, without the
  * {@code FrameProcessor}. SDK additions: {@link #withEventBuilders(Function)} gives the builder of the event class of
- * each union member (the generated per-member event classes), and {@link #withUnknownEvent(Supplier)} the value
- * delivered for an unknown {@code :event-type} (the generated visitor's unknown-event value).
+ * each union member (the generated per-member event classes), {@link #withUnknownEvent(Supplier)} the value
+ * delivered for an unknown {@code :event-type} (the generated visitor's unknown-event value), and
+ * {@link #withInitialEventBuilder(Supplier)} the builder of the initial message (so the caller can attach the response
+ * metadata before the output is built).
  */
 @SdkPublicApi
 public final class AwsEventDecoderFactory implements EventDecoderFactory<AwsEventFrame> {
@@ -95,6 +97,19 @@ public final class AwsEventDecoderFactory implements EventDecoderFactory<AwsEven
         return new AwsEventDecoderFactory(initialEventBuilder, null, Validate.paramNotNull(memberBuilders,
                                                                                            "memberBuilders"),
                                           unknownEvent, eventSchema, codec);
+    }
+
+    /**
+     * Returns a factory whose decoders read the {@code initial-request} or {@code initial-response} message into the
+     * builders {@code initialEventBuilder} supplies, instead of the operation's input or output builders. The decoders
+     * return what those builders build.
+     *
+     * @param initialEventBuilder supplies the builders of the initial message
+     * @return the new factory
+     */
+    public AwsEventDecoderFactory withInitialEventBuilder(Supplier<? extends ShapeBuilder<?>> initialEventBuilder) {
+        return new AwsEventDecoderFactory(Validate.paramNotNull(initialEventBuilder, "initialEventBuilder"),
+                                          unionBuilder, memberBuilders, unknownEvent, eventSchema, codec);
     }
 
     /**
