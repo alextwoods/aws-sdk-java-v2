@@ -34,7 +34,9 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.jqwik.api.ForAll;
@@ -179,6 +181,49 @@ class AwsEventCodecTest {
                                                                 .contentStreamProvider(() -> new ByteArrayInputStream(new byte[] {4, 5}))
                                                                 .build();
         assertThat(encoded).isEqualTo(AwsClientHandlerUtils.encodeEventStreamRequestToByteBuffer(legacyMarshalled));
+    }
+
+    /**
+     * eventstream 1.0.1 encodes byte and short header values as their type tag only; the frame encoder writes their
+     * value bytes. The expected frames are the {@code bytes} of the Smithy {@code ByteHeaderInput} and
+     * {@code ShortHeaderInput} event stream test cases, whose headers are in this order.
+     */
+    @Test
+    void encode_byteAndShortHeaders_writeTheirValueBytes() {
+        Map<String, HeaderValue> byteHeaders = new LinkedHashMap<>();
+        byteHeaders.put(":message-type", HeaderValue.fromString("event"));
+        byteHeaders.put(":event-type", HeaderValue.fromString("headers"));
+        byteHeaders.put("byteHeader", HeaderValue.fromByte((byte) 1));
+        Map<String, HeaderValue> shortHeaders = new LinkedHashMap<>();
+        shortHeaders.put(":message-type", HeaderValue.fromString("event"));
+        shortHeaders.put(":event-type", HeaderValue.fromString("headers"));
+        shortHeaders.put("shortHeader", HeaderValue.fromShort((short) 2));
+
+        ByteBuffer byteFrame = AwsFrameCodec.ENCODER.encode(new AwsEventFrame(new Message(byteHeaders, new byte[0])));
+        ByteBuffer shortFrame = AwsFrameCodec.ENCODER.encode(new AwsEventFrame(new Message(shortHeaders, new byte[0])));
+
+        assertThat(byteFrame).isEqualTo(ByteBuffer.wrap(Base64.getDecoder().decode(
+            "AAAASQAAADlvxG1ZDTptZXNzYWdlLXR5cGUHAAVldmVudAs6ZXZlbnQtdHlwZQcAB2hlYWRlcnMKYnl0ZUhlYWRlcgIBKFTmjg==")));
+        assertThat(shortFrame).isEqualTo(ByteBuffer.wrap(Base64.getDecoder().decode(
+            "AAAASwAAADv7Cl8VDTptZXNzYWdlLXR5cGUHAAVldmVudAs6ZXZlbnQtdHlwZQcAB2hlYWRlcnMLc2hvcnRIZWFkZXIDAAL1ETsK")));
+    }
+
+    @Test
+    void encode_byteAndShortHeadersWithOtherTypesAndAPayload_roundTripsThroughTheLibraryDecoder() {
+        Map<String, HeaderValue> headers = new LinkedHashMap<>();
+        headers.put(":message-type", HeaderValue.fromString("event"));
+        headers.put("byteHeader", HeaderValue.fromByte((byte) -7));
+        headers.put("intHeader", HeaderValue.fromInteger(42));
+        headers.put("shortHeader", HeaderValue.fromShort((short) -300));
+        headers.put("blobHeader", HeaderValue.fromByteArray(new byte[] {1, 2, 3}));
+        headers.put("timestampHeader", HeaderValue.fromTimestamp(Instant.ofEpochMilli(1_700_000_000_123L)));
+        Message message = new Message(headers, "{\"a\":1}".getBytes(StandardCharsets.UTF_8));
+
+        Message decoded = Message.decode(AwsFrameCodec.ENCODER.encode(new AwsEventFrame(message)));
+
+        assertThat(decoded).isEqualTo(message);
+        assertThat(decoded.getHeaders().get("byteHeader").getByte()).isEqualTo((byte) -7);
+        assertThat(decoded.getHeaders().get("shortHeader").getShort()).isEqualTo((short) -300);
     }
 
     @Test
