@@ -52,7 +52,8 @@ import software.amazon.awssdk.codegen.pipeline.CodegenPipeline;
  * Generates the {@code demo.smithy} client and its protocol tests through the Codegen_Pipeline with
  * {@code "protocolTests": true}, compiles all of it with {@code --release 8} against the test class path (which holds
  * the SDK runtime and {@code smithy-protocol-tests-core}), and runs generated tests against the generated client through
- * {@link HttpClientHarnessFactory}.
+ * {@link HttpClientHarnessFactory}. The {@code eventstream.smithy} fixture's event stream tests run on the async harness it
+ * delegates to.
  */
 class GeneratedProtocolTestsCompileTest {
     private static final String DEMO = "software.amazon.awssdk.services.protodemo.protocoltests.";
@@ -66,13 +67,14 @@ class GeneratedProtocolTestsCompileTest {
     static void generateAndCompile() throws IOException {
         Path demo = generate(ProtocolTestGeneratorTest.DEMO);
         Path streaming = generate(ProtocolTestGeneratorTest.STREAMING);
+        Path eventStream = generate(ProtocolTestGeneratorTest.EVENT_STREAM);
 
         Path output = dir.resolve("classes");
         Files.createDirectories(output);
         List<String> args = new ArrayList<>(Arrays.asList("--release", "8", "-proc:none", "-nowarn", "-encoding", "UTF-8",
                                                           "-classpath", System.getProperty("java.class.path"),
                                                           "-d", output.toString()));
-        for (Path service : Arrays.asList(demo, streaming)) {
+        for (Path service : Arrays.asList(demo, streaming, eventStream)) {
             args.addAll(javaFiles(service.resolve("out/src")));
             args.addAll(javaFiles(service.resolve("out/tests")));
         }
@@ -82,7 +84,8 @@ class GeneratedProtocolTestsCompileTest {
         assertThat(result).as("javac output:%n%s", new String(log.toByteArray(), StandardCharsets.UTF_8)).isZero();
         classes = new URLClassLoader(new URL[] {output.toUri().toURL(),
                                                 demo.resolve("out/resources").toUri().toURL(),
-                                                streaming.resolve("out/resources").toUri().toURL()},
+                                                streaming.resolve("out/resources").toUri().toURL(),
+                                                eventStream.resolve("out/resources").toUri().toURL()},
                                      GeneratedProtocolTestsCompileTest.class.getClassLoader());
     }
 
@@ -125,6 +128,7 @@ class GeneratedProtocolTestsCompileTest {
     @Test
     void generatedTestsRunAgainstTheGeneratedClient() throws Exception {
         String stream = "software.amazon.awssdk.services.streamdemo.protocoltests.";
+        String events = "software.amazon.awssdk.services.eventdemo.protocoltests.EventDemoEventStreamTests1#";
         Map<String, TestExecutionResult> results = run(
             DEMO + "ProtoDemoAwsJson10ResponseTests1#response_GetThingOutput",
             DEMO + "ProtoDemoAwsJson10ResponseTests1#response_GetThingEmptyOutput",
@@ -132,12 +136,18 @@ class GeneratedProtocolTestsCompileTest {
             DEMO + "ProtoDemoAwsJson10ResponseTests1#error_ServiceFaultError",
             DEMO + "ProtoDemoAwsJson10RequestTests1#request_WatchThingsEventStream",
             stream + "StreamDemoRequestTests1#request_UploadThingStream",
-            stream + "StreamDemoResponseTests1#response_DownloadThingStream");
+            stream + "StreamDemoResponseTests1#response_DownloadThingStream",
+            events + "eventStream_PublishThingsChanged",
+            events + "eventStream_WatchThingsChanged",
+            events + "eventStream_WatchThingsFault");
 
         assertThat(results.keySet()).as(describe(results))
                                     .containsExactlyInAnyOrder("response_GetThingOutput", "response_GetThingEmptyOutput",
                                                                "error_ThingNotFoundError", "error_ServiceFaultError",
-                                                               "request_UploadThingStream", "response_DownloadThingStream");
+                                                               "request_UploadThingStream", "response_DownloadThingStream",
+                                                               "eventStream_PublishThingsChanged",
+                                                               "eventStream_WatchThingsChanged",
+                                                               "eventStream_WatchThingsFault");
         assertThat(results.values()).as(describe(results))
                                     .allMatch(r -> r.getStatus() == TestExecutionResult.Status.SUCCESSFUL);
     }

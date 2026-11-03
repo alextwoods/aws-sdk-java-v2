@@ -205,6 +205,19 @@
             <version>${awsjavasdk.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- Generated event stream tests build their expected event headers with the eventstream library's HeaderValue. -->
+        <dependency>
+            <groupId>software.amazon.eventstream</groupId>
+            <artifactId>eventstream</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Signs the event stream request bodies of the SigV4 services; http-auth-aws loads it when it is present. -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>http-auth-aws-eventstream</artifactId>
+            <version>${awsjavasdk.version}</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>test-utils</artifactId>
@@ -363,6 +376,8 @@
                         <!-- Protocol test models LegacyDispositionTool loads by model discovery; not referenced. -->
                         <ignoredUnusedDeclaredDependency>software.amazon.smithy:smithy-aws-protocol-tests</ignoredUnusedDeclaredDependency>
                         <ignoredUnusedDeclaredDependency>software.amazon.smithy:smithy-protocol-tests</ignoredUnusedDeclaredDependency>
+                        <!-- Loaded by http-auth-aws to sign event stream bodies; not referenced. -->
+                        <ignoredUnusedDeclaredDependency>software.amazon.awssdk:http-auth-aws-eventstream</ignoredUnusedDeclaredDependency>
                     </ignoredUnusedDeclaredDependencies>
                 </configuration>
             </plugin>
@@ -371,7 +386,7 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <includes combine.children="append">
-                        <!-- Generated classes are <Svc>RequestTests<N> and <Svc>ResponseTests<N>. -->
+                        <!-- Generated classes are <Svc>RequestTests<N>, <Svc>ResponseTests<N> and <Svc>EventStreamTests<N>. -->
                         <include>**/protocoltests/*Tests*.java</include>
                     </includes>
                     <groups>${protocolTests.tagExpression}</groups>

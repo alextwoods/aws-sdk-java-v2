@@ -131,8 +131,25 @@ final class ShapeValueLiteralGenerator {
      */
     CodeBlock structure(ShapeModel shapeModel, Shape smithyShape, ObjectNode params, boolean exception,
                         boolean streamArgument, String path) {
-        ClassName type = modelClass(shapeModel);
-        CodeBlock.Builder code = CodeBlock.builder().add("$T.builder()", type);
+        return structure(CodeBlock.of("$T.builder()", modelClass(shapeModel)), shapeModel, smithyShape, params, exception,
+                         streamArgument, path);
+    }
+
+    /**
+     * An expression that builds the event {@code eventShape} from {@code params}, starting from {@code builder}: the
+     * event stream union's builder method for the event member (for example {@code EventStream.headersBuilder()}), so
+     * the built object is the event class the union registers for that member.
+     *
+     * @param smithyShape the Smithy structure {@code eventShape} was built from
+     * @param path        where {@code params} sits in the test case, for error messages
+     */
+    CodeBlock event(CodeBlock builder, ShapeModel eventShape, Shape smithyShape, ObjectNode params, String path) {
+        return structure(builder, eventShape, smithyShape, params, false, false, path);
+    }
+
+    private CodeBlock structure(CodeBlock builder, ShapeModel shapeModel, Shape smithyShape, ObjectNode params,
+                                boolean exception, boolean streamArgument, String path) {
+        CodeBlock.Builder code = CodeBlock.builder().add(builder);
         boolean any = false;
         for (Map.Entry<StringNode, Node> entry : params.getMembers().entrySet()) {
             String name = entry.getKey().getValue();

@@ -83,22 +83,26 @@ import software.amazon.smithy.protocoltests.traits.HttpRequestTestCase;
 import software.amazon.smithy.protocoltests.traits.HttpRequestTestsTrait;
 import software.amazon.smithy.protocoltests.traits.HttpResponseTestCase;
 import software.amazon.smithy.protocoltests.traits.HttpResponseTestsTrait;
+import software.amazon.smithy.protocoltests.traits.eventstream.EventStreamTestCase;
+import software.amazon.smithy.protocoltests.traits.eventstream.EventStreamTestsTrait;
 
 /**
- * The Protocol_Test_Generator: generates JUnit 5 tests from the Smithy {@code httpRequestTests} and
- * {@code httpResponseTests} traits of a service built from a Smithy model.
+ * The Protocol_Test_Generator: generates JUnit 5 tests from the Smithy {@code httpRequestTests},
+ * {@code httpResponseTests} and {@code eventStreamTests} traits of a service built from a Smithy model.
  *
  * <p>One {@code @Test} method is generated for each case whose {@code protocol} is a Supported_Protocol and whose
  * {@code appliesTo} is {@code client} or unset: request cases on the service's operations, response cases on its
- * operations, and response cases on its error shapes. Each method has a {@code @DisplayName} equal
- * to the case id. Methods are grouped into classes by protocol and kind ({@code <Svc>RequestTests1},
- * {@code <Svc>ResponseTests1}, …, with the protocol name in the class name when the service has cases for more than one
- * protocol), at most {@value #DEFAULT_MAX_TESTS_PER_CLASS} per class, each class tagged
+ * operations, response cases on its error shapes, and event stream cases on its operations
+ * ({@link EventStreamCaseGenerator}). Each method has a {@code @DisplayName} equal to the case id. Methods are grouped
+ * into classes by protocol and kind ({@code <Svc>RequestTests1}, {@code <Svc>ResponseTests1},
+ * {@code <Svc>EventStreamTests1}, …, with the protocol name in the class name when the service has cases for more than
+ * one protocol), at most {@value #DEFAULT_MAX_TESTS_PER_CLASS} per class, each class tagged
  * {@code @Tag("protocol:<protocol ShapeId>")}.
  *
- * <p>Every class gets its client through {@code ProtocolTestHarnesses.forClient} with a fixed region, fixed static
- * credentials (or anonymous credentials when the service has no SigV4 auth) and a no-retry strategy; request test
- * classes also fix the idempotency token for their duration.
+ * <p>Every class gets its client through {@code ProtocolTestHarnesses.forClient} (event stream classes: the async
+ * client, through {@code forAsyncClient}) with a fixed region, fixed static credentials (or anonymous credentials when
+ * the service has no SigV4 auth) and a no-retry strategy; request test classes also fix the idempotency token for their
+ * duration.
  *
  * <p>A case listed in the skip list is generated with {@code @Disabled("<reason>")}. Everything is rendered when the
  * instance is created, so an unknown skip id or a selected case that is not skipped but cannot be generated fails with a
@@ -127,6 +131,7 @@ public final class ProtocolTestGenerator {
     private final Model model;
     private final ServiceShape service;
     private final ShapeValueLiteralGenerator literals;
+    private final EventStreamCaseGenerator eventStreams;
     private final ProtocolTestSkipList skips;
     private final int maxTestsPerClass;
     private final List<TestCase> cases;
@@ -146,6 +151,7 @@ public final class ProtocolTestGenerator {
         }
         this.maxTestsPerClass = builder.maxTestsPerClass;
         this.literals = new ShapeValueLiteralGenerator(intermediateModel);
+        this.eventStreams = new EventStreamCaseGenerator(intermediateModel, literals, HARNESS);
         this.cases = Collections.unmodifiableList(selectCases());
         skips.validateAgainst(knownCases());
         this.classSpecs = Collections.unmodifiableList(render());
@@ -183,7 +189,8 @@ public final class ProtocolTestGenerator {
     }
 
     /**
-     * The generated test classes, request classes before response classes, per protocol in ShapeId order.
+     * The generated test classes, request classes, then response classes, then event stream classes, per protocol in
+     * ShapeId order.
      */
     public List<ClassSpec> classSpecs() {
         return classSpecs;
@@ -219,6 +226,13 @@ public final class ProtocolTestGenerator {
                     }
                 }
             });
+            operation.getTrait(EventStreamTestsTrait.class).ifPresent(trait -> {
+                for (EventStreamTestCase testCase : trait.getTestCases()) {
+                    if (isSelected(testCase.getProtocol(), testCase.getAppliesTo())) {
+                        result.add(new TestCase(testCase, operation));
+                    }
+                }
+            });
         }
         for (StructureShape error : errorShapes(operations)) {
             error.getTrait(HttpResponseTestsTrait.class).ifPresent(trait -> {
@@ -233,8 +247,11 @@ public final class ProtocolTestGenerator {
     }
 
     private static boolean isSelected(HttpMessageTestCase testCase) {
-        return SUPPORTED_PROTOCOLS.contains(testCase.getProtocol())
-               && testCase.getAppliesTo().map(a -> a == AppliesTo.CLIENT).orElse(true);
+        return isSelected(testCase.getProtocol(), testCase.getAppliesTo());
+    }
+
+    private static boolean isSelected(ShapeId protocol, Optional<AppliesTo> appliesTo) {
+        return SUPPORTED_PROTOCOLS.contains(protocol) && appliesTo.map(a -> a == AppliesTo.CLIENT).orElse(true);
     }
 
     /**
@@ -286,13 +303,13 @@ public final class ProtocolTestGenerator {
     // ---------------------------------------------------------------------------------------------------------------
 
     private List<ClassSpec> render() {
-        Map<String, List<MethodSpec>> requestTests = new TreeMap<>();
-        Map<String, List<MethodSpec>> responseTests = new TreeMap<>();
+        Map<Kind, Map<String, List<MethodSpec>>> tests = new LinkedHashMap<>();
         Map<String, Set<String>> methodNames = new LinkedHashMap<>();
         List<String> failures = new ArrayList<>();
         for (TestCase testCase : cases) {
             Optional<ProtocolTestSkipList.Entry> skip = skips.find(testCase.id, testCase.protocol);
-            String group = (testCase.kind == Kind.REQUEST ? "request " : "response ") + testCase.protocol;
+            Kind classKind = testCase.kind == Kind.ERROR ? Kind.RESPONSE : testCase.kind;
+            String group = classKind + " " + testCase.protocol;
             String name = uniqueName(methodName(testCase), methodNames.computeIfAbsent(group, g -> new HashSet<>()));
             MethodSpec.Builder method = testMethod(name, testCase, skip);
             try {
@@ -304,24 +321,25 @@ public final class ProtocolTestGenerator {
                 }
                 method.addComment("Not generated: $L", e.getMessage());
             }
-            (testCase.kind == Kind.REQUEST ? requestTests : responseTests)
-                .computeIfAbsent(testCase.protocol, p -> new ArrayList<>())
-                .add(method.build());
+            tests.computeIfAbsent(classKind, k -> new TreeMap<>())
+                 .computeIfAbsent(testCase.protocol, p -> new ArrayList<>())
+                 .add(method.build());
         }
         if (!failures.isEmpty()) {
             throw new ProtocolTestCodegenException(
                 "Protocol test cases of " + service.getId() + " cannot be generated. List each one in the protocol test "
                 + "skip list with a reason, or fix the model:\n  " + String.join("\n  ", failures));
         }
-        Set<String> protocols = new TreeSet<>(requestTests.keySet());
-        protocols.addAll(responseTests.keySet());
+        Set<String> protocols = new TreeSet<>();
+        tests.values().forEach(byProtocol -> protocols.addAll(byProtocol.keySet()));
         boolean qualify = protocols.size() > 1;
         List<ClassSpec> specs = new ArrayList<>();
         for (String protocol : protocols) {
-            specs.addAll(classes(protocol, Kind.REQUEST, requestTests.getOrDefault(protocol, Collections.emptyList()),
-                                 qualify));
-            specs.addAll(classes(protocol, Kind.RESPONSE, responseTests.getOrDefault(protocol, Collections.emptyList()),
-                                 qualify));
+            for (Kind kind : Arrays.asList(Kind.REQUEST, Kind.RESPONSE, Kind.EVENT_STREAM)) {
+                List<MethodSpec> methods = tests.getOrDefault(kind, Collections.emptyMap())
+                                                .getOrDefault(protocol, Collections.emptyList());
+                specs.addAll(classes(protocol, kind, methods, qualify));
+            }
         }
         return specs;
     }
@@ -331,7 +349,7 @@ public final class ProtocolTestGenerator {
         Metadata metadata = intermediateModel.getMetadata();
         String prefix = metadata.getServiceName()
                         + (qualify ? protocolClassPart(protocol) : "")
-                        + (kind == Kind.REQUEST ? "RequestTests" : "ResponseTests");
+                        + classSuffix(kind);
         String packageName = metadata.getFullClientPackageName() + ".protocoltests";
         for (int start = 0, index = 1; start < tests.size(); start += maxTestsPerClass, index++) {
             List<MethodSpec> chunk = tests.subList(start, Math.min(tests.size(), start + maxTestsPerClass));
@@ -339,6 +357,17 @@ public final class ProtocolTestGenerator {
             specs.add(new GeneratedTestClass(className, testClass(className, protocol, kind, chunk)));
         }
         return specs;
+    }
+
+    private static String classSuffix(Kind kind) {
+        switch (kind) {
+            case REQUEST:
+                return "RequestTests";
+            case EVENT_STREAM:
+                return "EventStreamTests";
+            default:
+                return "ResponseTests";
+        }
     }
 
     private static String protocolClassPart(String protocol) {
@@ -354,7 +383,8 @@ public final class ProtocolTestGenerator {
                                                                                  ProtocolTestRuntimeTypes.PROTOCOL_TAG_PREFIX
                                                                                  + protocol)
                                                                       .build())
-                                         .addField(harnessField(protocol));
+                                         .addField(kind == Kind.EVENT_STREAM ? asyncHarnessField(protocol)
+                                                                             : harnessField(protocol));
         if (kind == Kind.REQUEST) {
             addIdempotencyTokenFixture(type);
         }
@@ -366,18 +396,35 @@ public final class ProtocolTestGenerator {
         Metadata metadata = intermediateModel.getMetadata();
         ClassName client = clientInterface();
         ClassName builder = ClassName.get(metadata.getFullClientPackageName(), metadata.getSyncBuilderInterface());
+        return harnessField(ProtocolTestRuntimeTypes.PROTOCOL_TEST_HARNESS, "forClient", protocol, client, builder);
+    }
+
+    /**
+     * The harness of event stream test classes: the async client, through {@code ProtocolTestHarnesses.forAsyncClient},
+     * with the same settings as {@link #harnessField}.
+     */
+    private FieldSpec asyncHarnessField(String protocol) {
+        Metadata metadata = intermediateModel.getMetadata();
+        ClassName client = asyncClientInterface();
+        ClassName builder = ClassName.get(metadata.getFullClientPackageName(), metadata.getAsyncBuilderInterface());
+        return harnessField(ProtocolTestRuntimeTypes.ASYNC_PROTOCOL_TEST_HARNESS, "forAsyncClient", protocol, client,
+                            builder);
+    }
+
+    private FieldSpec harnessField(ClassName harnessType, String factoryMethod, String protocol, ClassName client,
+                                   ClassName builder) {
         CodeBlock credentials = hasSigV4()
                                 ? CodeBlock.of("$T.create($T.create($S, $S))", StaticCredentialsProvider.class,
                                                AwsBasicCredentials.class, "akid", "secret")
                                 : CodeBlock.of("$T.create()", AnonymousCredentialsProvider.class);
         CodeBlock initializer = CodeBlock.builder()
-            .add("$T.<$T, $T>forClient($S, $T::builder,$>$>\n", ProtocolTestRuntimeTypes.PROTOCOL_TEST_HARNESSES, client,
-                 builder, protocol, client)
+            .add("$T.<$T, $T>$N($S, $T::builder,$>$>\n", ProtocolTestRuntimeTypes.PROTOCOL_TEST_HARNESSES, client,
+                 builder, factoryMethod, protocol, client)
             .add("b -> b.region($T.US_EAST_1)\n", Region.class)
             .add("      .credentialsProvider($L)\n", credentials)
             .add("      .overrideConfiguration(o -> o.retryStrategy($T.doNotRetry())))$<$<", AwsRetryStrategy.class)
             .build();
-        return FieldSpec.builder(ParameterizedTypeName.get(ProtocolTestRuntimeTypes.PROTOCOL_TEST_HARNESS, client), HARNESS,
+        return FieldSpec.builder(ParameterizedTypeName.get(harnessType, client), HARNESS,
                                  Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
                         .initializer(initializer)
                         .build();
@@ -419,8 +466,20 @@ public final class ProtocolTestGenerator {
     }
 
     private static String methodName(TestCase testCase) {
-        String prefix = testCase.kind == Kind.REQUEST ? "request_" : testCase.kind == Kind.RESPONSE ? "response_" : "error_";
-        return prefix + testCase.id.replaceAll("[^A-Za-z0-9_$]", "_");
+        return methodPrefix(testCase.kind) + testCase.id.replaceAll("[^A-Za-z0-9_$]", "_");
+    }
+
+    private static String methodPrefix(Kind kind) {
+        switch (kind) {
+            case REQUEST:
+                return "request_";
+            case RESPONSE:
+                return "response_";
+            case EVENT_STREAM:
+                return "eventStream_";
+            default:
+                return "error_";
+        }
     }
 
     private static String uniqueName(String name, Set<String> used) {
@@ -436,6 +495,9 @@ public final class ProtocolTestGenerator {
             throw new UngeneratableCaseException("the service has no operation to call");
         }
         OperationModel operation = operationModel(testCase.operation);
+        if (testCase.kind == Kind.EVENT_STREAM) {
+            return eventStreams.body(testCase.eventStreamCase, testCase.operation, operation);
+        }
         if (operation.hasEventStreamInput() || operation.hasEventStreamOutput()) {
             throw new UngeneratableCaseException("operation " + testCase.operation.getId().getName()
                                                  + " uses an event stream, which has no synchronous client method");
@@ -467,6 +529,11 @@ public final class ProtocolTestGenerator {
         return ClassName.get(metadata.getFullClientPackageName(), metadata.getSyncInterface());
     }
 
+    private ClassName asyncClientInterface() {
+        Metadata metadata = intermediateModel.getMetadata();
+        return ClassName.get(metadata.getFullClientPackageName(), metadata.getAsyncInterface());
+    }
+
     private CodeBlock requestBody(HttpRequestTestCase testCase, OperationShape operationShape, OperationModel operation) {
         CodeBlock.Builder code = CodeBlock.builder();
         Shape inputShape = model.expectShape(operationShape.getInputShape());
@@ -476,7 +543,22 @@ public final class ProtocolTestGenerator {
                                             operation.hasStreamingInput(), "params"));
         code.addStatement("$T request = $N.captureRequest(c -> c.$N($L), $S)", ProtocolTestRuntimeTypes.CAPTURED_REQUEST,
                           HARNESS, operation.getMethodName(), callArguments(operation, testCase.getParams()),
-                          "https://" + testCase.getHost().orElse(DEFAULT_HOST));
+                          endpoint(testCase.getHost()));
+        addRequestAssertions(code, testCase);
+        return code.build();
+    }
+
+    /**
+     * The client endpoint for a case {@code host}: {@code https://<host>}, {@code https://example.com} without one.
+     */
+    static String endpoint(Optional<String> host) {
+        return "https://" + host.orElse(DEFAULT_HOST);
+    }
+
+    /**
+     * Assertions on {@code request}, the captured request, for each request property {@code testCase} sets.
+     */
+    static void addRequestAssertions(CodeBlock.Builder code, HttpRequestTestCase testCase) {
         ClassName asserts = ProtocolTestRuntimeTypes.PROTOCOL_ASSERTS;
         code.addStatement("$T.method(request, $S)", asserts, testCase.getMethod());
         code.addStatement("$T.uri(request, $S)", asserts, testCase.getUri());
@@ -491,7 +573,6 @@ public final class ProtocolTestGenerator {
         addListAssertion(code, "requireHeaders", testCase.getRequireHeaders());
         testCase.getBody().ifPresent(body -> code.addStatement("$T.body(request, $S, $S)", asserts, body,
                                                                testCase.getBodyMediaType().orElse(null)));
-        return code.build();
     }
 
     /**
@@ -525,7 +606,7 @@ public final class ProtocolTestGenerator {
         }
     }
 
-    private static CodeBlock stringList(List<String> values) {
+    static CodeBlock stringList(List<String> values) {
         CodeBlock.Builder code = CodeBlock.builder().add("$T.asList(", Arrays.class);
         for (int i = 0; i < values.size(); i++) {
             code.add(i == 0 ? "$S" : ", $S", values.get(i));
@@ -533,7 +614,7 @@ public final class ProtocolTestGenerator {
         return code.add(")").build();
     }
 
-    private static CodeBlock stringMap(Map<String, String> values) {
+    static CodeBlock stringMap(Map<String, String> values) {
         CodeBlock.Builder code = CodeBlock.builder().add("$T.<$T>mapOf(", ProtocolTestRuntimeTypes.PROTOCOL_TEST_VALUES,
                                                          String.class);
         boolean first = true;
@@ -643,12 +724,14 @@ public final class ProtocolTestGenerator {
     private enum Kind {
         REQUEST,
         RESPONSE,
-        ERROR
+        ERROR,
+        EVENT_STREAM
     }
 
     private static final class TestCase {
         private final Kind kind;
         private final HttpMessageTestCase testCase;
+        private final EventStreamTestCase eventStreamCase;
         private final OperationShape operation;
         private final StructureShape errorShape;
         private final String id;
@@ -658,11 +741,23 @@ public final class ProtocolTestGenerator {
         private TestCase(Kind kind, HttpMessageTestCase testCase, OperationShape operation, StructureShape errorShape) {
             this.kind = kind;
             this.testCase = testCase;
+            this.eventStreamCase = null;
             this.operation = operation;
             this.errorShape = errorShape;
             this.id = testCase.getId();
             this.protocol = testCase.getProtocol().toString();
             this.documentation = testCase.getDocumentation();
+        }
+
+        private TestCase(EventStreamTestCase eventStreamCase, OperationShape operation) {
+            this.kind = Kind.EVENT_STREAM;
+            this.testCase = null;
+            this.eventStreamCase = eventStreamCase;
+            this.operation = operation;
+            this.errorShape = null;
+            this.id = eventStreamCase.getId();
+            this.protocol = eventStreamCase.getProtocol().toString();
+            this.documentation = eventStreamCase.getDocumentation();
         }
     }
 

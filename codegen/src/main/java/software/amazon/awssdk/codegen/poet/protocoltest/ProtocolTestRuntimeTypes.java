@@ -19,8 +19,8 @@ import com.squareup.javapoet.ClassName;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 
 /**
- * Types of {@code smithy-protocol-tests-core} that generated protocol tests use. Codegen references them by name, so it
- * does not depend on that test module.
+ * Types of {@code smithy-protocol-tests-core} (and of the eventstream library it uses) that generated protocol tests use.
+ * Codegen references them by name, so it does not depend on that test module.
  */
 @SdkInternalApi
 final class ProtocolTestRuntimeTypes {
@@ -32,6 +32,14 @@ final class ProtocolTestRuntimeTypes {
     static final ClassName PROTOCOL_TEST_VALUES = ClassName.get(PACKAGE, "ProtocolTestValues");
     static final ClassName CAPTURED_REQUEST = ClassName.get(PACKAGE, "CapturedRequest");
     static final ClassName STUBBED_RESPONSE = ClassName.get(PACKAGE, "StubbedResponse");
+    static final ClassName ASYNC_PROTOCOL_TEST_HARNESS = ClassName.get(PACKAGE, "AsyncProtocolTestHarness");
+    static final ClassName EVENT_STREAM_FRAMES = ClassName.get(PACKAGE, "EventStreamFrames");
+    static final ClassName EVENT_STREAM_ASSERTS = ClassName.get(PACKAGE, "EventStreamAsserts");
+    static final ClassName EVENT_STREAM_RECORDER = ClassName.get(PACKAGE, "EventStreamRecorder");
+    static final ClassName EXPECTED_EVENT = ClassName.get(PACKAGE, "ExpectedEvent");
+
+    /** The eventstream library's header value, which expected events are built from. */
+    static final ClassName HEADER_VALUE = ClassName.get("software.amazon.eventstream", "HeaderValue");
 
     /** The tag prefix {@code ProtocolTestSummaryExtension} counts by. */
     static final String PROTOCOL_TAG_PREFIX = "protocol:";

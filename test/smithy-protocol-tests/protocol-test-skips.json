@@ -94,5 +94,29 @@
         "protocol": "aws.protocols#restXml",
         "service": "software.amazon.awssdk.protocoltests.restxml#SdkRestXml",
         "reason": "Accepted behavior change (user decision, phase 5 behavior policy in docs/design/schema-serde/porting-deviations.md): on the schema path an empty response body leaves a blob @httpPayload member unset (null), as the upstream HttpPayloadTraitsWithNoBlobBody requires (it passes), instead of the legacy SDK's empty SdkBytes that this SDK-owned case expects. legacy-disposition.csv retires rest-core-output.json#6"
+    },
+    {
+        "id": "ClientErrorInput",
+        "protocol": "aws.protocols#restJson1",
+        "service": "aws.protocoltests.restjson#RestJson",
+        "reason": "input event stream unions have no error members in the SDK: legacy and schema codegen exclude them, so a client cannot publish a modeled error event"
+    },
+    {
+        "id": "DuplexClientErrorInput",
+        "protocol": "aws.protocols#restJson1",
+        "service": "aws.protocoltests.restjson#RestJson",
+        "reason": "input event stream unions have no error members in the SDK: legacy and schema codegen exclude them, so a client cannot publish a modeled error event"
+    },
+    {
+        "id": "MissingRequiredInitialResponseOutput",
+        "protocol": "aws.protocols#restJson1",
+        "service": "aws.protocoltests.restjson#RestJson",
+        "reason": "SDK clients do not validate @required output members, as the legacy SDK"
+    },
+    {
+        "id": "DuplexMissingRequiredInitialResponseOutput",
+        "protocol": "aws.protocols#restJson1",
+        "service": "aws.protocoltests.restjson#RestJson",
+        "reason": "SDK clients do not validate @required output members, as the legacy SDK"
     }
 ]

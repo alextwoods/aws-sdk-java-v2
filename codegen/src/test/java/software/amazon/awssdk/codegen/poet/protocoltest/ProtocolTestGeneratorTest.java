@@ -42,7 +42,7 @@ import software.amazon.awssdk.utils.IoUtils;
 
 /**
  * Generates protocol tests for a small Smithy model ({@code demo.smithy}) and checks case selection, class layout and
- * splitting, skips, failures, and the rendered value literals. {@link GeneratedProtocolTestsCompileTest} compiles and
+ * splitting, skips, failures, and the rendered value literals; {@code eventstream.smithy} covers the event stream cases. {@link GeneratedProtocolTestsCompileTest} compiles and
  * runs the output.
  */
 class ProtocolTestGeneratorTest {
@@ -50,7 +50,9 @@ class ProtocolTestGeneratorTest {
         "[{\"id\": \"WatchThingsEventStream\", \"reason\": \"Event streams have no sync client method\"}]";
     static final String DEMO = "demo.smithy";
     static final String STREAMING = "streaming.smithy";
+    static final String EVENT_STREAM = "eventstream.smithy";
     private static final String PACKAGE = "software.amazon.awssdk.services.protodemo.protocoltests";
+    private static final String EVENT_PACKAGE = "software.amazon.awssdk.services.eventdemo.protocoltests";
 
     @TempDir
     Path dir;
@@ -393,7 +395,96 @@ class ProtocolTestGeneratorTest {
             .hasMessageContaining("repeats the skip for id \"A\" and service s#S");
     }
 
+    @Test
+    void eventStreamCases_areSelectedForClients_inAnAsyncEventStreamClass() throws IOException {
+        ProtocolTestGenerator generator = eventStreamGenerator(resource(EVENT_STREAM));
+
+        assertThat(generator.caseIds()).containsExactly("PublishThingsChanged", "WatchThingsChanged", "WatchThingsFault");
+        List<ClassSpec> specs = generator.classSpecs();
+        assertThat(specs).extracting(s -> s.className().toString())
+                         .containsExactly(EVENT_PACKAGE + ".EventDemoEventStreamTests1");
+        assertThat(testMethods(specs.get(0))).containsExactly("eventStream_PublishThingsChanged",
+                                                              "eventStream_WatchThingsChanged",
+                                                              "eventStream_WatchThingsFault");
+        String source = source(specs.get(0));
+        assertThat(source).contains("@Tag(\"protocol:aws.protocols#restJson1\")")
+                          .contains("AsyncProtocolTestHarness<EventDemoAsyncClient> HARNESS")
+                          .contains("<EventDemoAsyncClient, EventDemoAsyncClientBuilder>forAsyncClient(")
+                          .contains("AnonymousCredentialsProvider.create()")
+                          .doesNotContain("fixIdempotencyToken");
+    }
+
+    @Test
+    void eventStreamRequestCase_publishesTheEvents_andAssertsTheInitialRequestAndEachEvent() throws IOException {
+        String code = method(eventStreamGenerator(resource(EVENT_STREAM)).classSpecs().get(0),
+                             "eventStream_PublishThingsChanged").code.toString();
+
+        assertThat(code).contains(
+            "PublishThingsRequest input = software.amazon.awssdk.services.eventdemo.model.PublishThingsRequest.builder()",
+            ".channel(\"c1\")",
+            "software.amazon.awssdk.core.async.SdkPublisher.fromIterable(java.util.Arrays.<"
+            + "software.amazon.awssdk.services.eventdemo.model.ThingEvents>asList("
+            + "software.amazon.awssdk.services.eventdemo.model.ThingEvents.changedBuilder()",
+            ".label(\"l\")",
+            ".count(2)",
+            ".details(software.amazon.awssdk.services.eventdemo.model.ThingDetails.builder()",
+            "HARNESS.captureRequest(c -> c.publishThings(input, events), \"https://example.com\")",
+            "ProtocolAsserts.method(request, \"POST\")",
+            "ProtocolAsserts.uri(request, \"/publish\")",
+            "mapOf(\"X-Channel\", \"c1\")",
+            "EventStreamAsserts.eventsMatch(software.amazon.awssdk.protocol.smithytests.EventStreamFrames.events("
+            + "request.body())",
+            ".header(\"count\", software.amazon.eventstream.HeaderValue.fromInteger(2))",
+            ".header(\"label\", software.amazon.eventstream.HeaderValue.fromString(\"l\"))",
+            ".forbidHeaders(java.util.Arrays.asList(\"unknown\"))",
+            ".body(\"{\\\"note\\\":\\\"n\\\"}\", \"application/json\")");
+    }
+
+    @Test
+    void eventStreamResponseCases_stubTheFrames_andCompareTheOutputAndEvents_orExpectTheError() throws IOException {
+        List<ClassSpec> specs = eventStreamGenerator(resource(EVENT_STREAM)).classSpecs();
+        String success = method(specs.get(0), "eventStream_WatchThingsChanged").code.toString();
+        String failure = method(specs.get(0), "eventStream_WatchThingsFault").code.toString();
+
+        assertThat(success).contains(
+            "StubbedResponse.create(200, software.amazon.awssdk.protocol.smithytests.ProtocolTestValues.<java.lang.String>"
+            + "mapOf(\"X-Cursor\", \"x\"), software.amazon.awssdk.protocol.smithytests.EventStreamFrames.fromBase64(\"AAAAfg",
+            "EventStreamRecorder<software.amazon.awssdk.services.eventdemo.model.WatchThingsResponse, "
+            + "software.amazon.awssdk.services.eventdemo.model.ThingEvents> recorder",
+            "WatchThingsResponseHandler handler = software.amazon.awssdk.services.eventdemo.model."
+            + "WatchThingsResponseHandler.builder()",
+            ".subscriber(recorder::event)",
+            "HARNESS.respondWith(response, c -> c.watchThings(input, handler));",
+            "recorder.assertSucceeded();",
+            "ProtocolAsserts.outputEquals(software.amazon.awssdk.services.eventdemo.model.WatchThingsResponse.builder()",
+            ".cursor(\"x\")",
+            "ThingEvents.changedBuilder()",
+            "recorder.events())");
+        assertThat(failure).contains(
+            // The naming strategy turns the ThingFault error shape into ThingException.
+            "org.junit.jupiter.api.Assertions.assertThrows(software.amazon.awssdk.services.eventdemo.model."
+            + "ThingException.class, () -> HARNESS.respondWith(response, c -> c.watchThings(input, handler)))")
+                           .doesNotContain("assertSucceeded");
+    }
+
+    @Test
+    void eventStreamCaseThatPublishesAnErrorMember_isUngeneratable() throws IOException {
+        String model = resource(EVENT_STREAM).replace("appliesTo: \"server\"", "appliesTo: \"client\"")
+                                             .replace("changed: { label: \"l\" }", "fault: { message: \"m\" }");
+
+        assertThatThrownBy(() -> eventStreamGenerator(model))
+            .isInstanceOf(ProtocolTestCodegenException.class)
+            .hasMessageContaining("PublishThingsServerOnly (aws.protocols#restJson1): events[0].params.fault is not an "
+                                  + "event of the generated ThingEvents union")
+            .hasMessageContaining("no error members");
+    }
+
     // ---------------------------------------------------------------------------------------------------------------
+
+    private ProtocolTestGenerator eventStreamGenerator(String smithyModel) throws IOException {
+        IntermediateModel model = CodegenPipeline.create().prepare(inputs(dir, smithyModel, null).build()).intermediateModel();
+        return ProtocolTestGenerator.builder().model(model).build();
+    }
 
     private ProtocolTestGenerator generator(String skips, int maxTestsPerClass) throws IOException {
         return ProtocolTestGenerator.builder()
