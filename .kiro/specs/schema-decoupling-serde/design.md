@@ -130,16 +130,23 @@ client is the transport. `ResponseBodyReader` and `IdempotencyTokens` moved into
   The branch does not check for schema serde, so it also applies to legacy query clients: query parameters that an
   interceptor adds next to a form body it sets used to stay in the URL, and are now sent in the body. No test covers
   a legacy client on this branch.
-- *SPI visibility (user decision).* `ClientProtocol`, `ClientProtocolFactory`, `ClientProtocolFactories`,
-  `ProtocolSettings`, `MessageExchange` and `HttpMessageExchange` are `@SdkProtectedApi`, not `@SdkPublicApi`; every
-  member is kept (`fb1a04ba08c`). **Flagged:** `protocol(ClientProtocol)` on generated client builders and
-  `DynamicClient.Builder.protocol(ClientProtocol)` stay public methods whose parameter type is now a protected API, so
-  a user who passes a custom protocol depends on a type without the public compatibility promise. The same holds for
-  the `@SdkPublicApi` protocol classes, which were not narrowed: `HttpClientProtocol`, `HttpBindingClientProtocol`,
-  `AwsJson1Protocol`, `AwsJson11Protocol`, `RestJsonClientProtocol`, `RestXmlClientProtocol`,
-  `AwsQueryClientProtocol`, `Ec2QueryClientProtocol` and `RpcV2CborProtocol` implement `ClientProtocol`, and the
-  nested `Factory` classes of the last seven implement `ClientProtocolFactory`. The generated `<Svc>Protocol` enum and
-  `serviceProtocol(...)` stay `@SdkPublicApi`; the enum exposes only `ShapeId protocolId()`.
+- *SPI visibility (user decision U6, revised 2026-11-03).* `ClientProtocolFactory`, `ClientProtocolFactories`,
+  `MessageExchange` and `HttpMessageExchange` are `@SdkProtectedApi`, not `@SdkPublicApi`; every member is kept
+  (`fb1a04ba08c`). `ClientProtocol` and `ProtocolSettings`, which `fb1a04ba08c` also made protected, are
+  `@SdkPublicApi` again (`e22c69fb5ec`), so `protocol(ClientProtocol)` on generated client builders and
+  `DynamicClient.Builder.protocol(ClientProtocol)` take a public type, as FU-39 and FU-41 classify them. The protocol
+  classes stay `@SdkPublicApi`: `HttpClientProtocol`, `HttpBindingClientProtocol`, `AwsJson1Protocol`,
+  `AwsJson11Protocol`, `RestJsonClientProtocol`, `RestXmlClientProtocol`, `AwsQueryClientProtocol`,
+  `Ec2QueryClientProtocol` and `RpcV2CborProtocol`. The generated `<Svc>Protocol` enum and `serviceProtocol(...)` stay
+  `@SdkPublicApi`; the enum exposes only `ShapeId protocolId()`. **Flagged, not changed:**
+  `ClientProtocol.messageExchange()` returns the protected `MessageExchange`. Every other type in the signatures of
+  `ClientProtocol` and `ProtocolSettings` is public today (FU-39 plans `ApiOperation` and `TypeRegistry` as protected).
+  Recommendation: keep the signature, because FU-41 accepts protected types in `ClientProtocol`'s signatures (the
+  `SdkPojo` precedent: customers hold and pass a `ClientProtocol`, they do not implement one), and do FU-41's Javadoc
+  work, since the `ClientProtocol` Javadoc still invites third-party implementations. The alternative, if third parties
+  are to implement protocols, is to make `MessageExchange` and `HttpMessageExchange` public too. Also still open under
+  FU-39/FU-41: the nested `Factory` classes of the seven protocol classes are `@SdkPublicApi` and implement the
+  protected `ClientProtocolFactory`; narrowing them changes the visibility of types users can name today.
 - *`UnmarshallingDuration`.* `ClientProtocolHandlers` wraps its response handler and both error handler variants in
   `MetricCollectingHttpResponseHandler` with `CoreMetric.UNMARSHALLING_DURATION`, as the generated clients wrap the
   legacy handlers, so schema-serde calls report the metric again (`67339fbecca`; `CoreMetricsTest` passes on the
@@ -157,7 +164,20 @@ client is the transport. `ResponseBodyReader` and `IdempotencyTokens` moved into
   document (row 7, user decision, 2026-11-02; moving a service with this form, only bedrockagentcore
   `GetAgentCard` today, to schema serde changes its wire format); a malformed JSON success body is not
   retried (row 8 and FU-52, user decision, 2026-11-02). `XmlCodec.ANY_WRAPPER_ELEMENT`, which the awsQuery fix
-  added, is `@SdkProtectedApi` (`907bfe6c359`).
+  added, is `@SdkProtectedApi` (`907bfe6c359`), and stays so after the SPI revision: no signature of `ClientProtocol`,
+  `ProtocolSettings` or the protocol classes uses it, its only consumer is the SDK's awsQuery protocol, and protected
+  to public later is not a breaking change. The public `XmlCodec.Builder.wrapperElements(List)` Javadoc links the
+  constant, and `"*"` passed there behaves the same, so making the constant public would only add a documented name
+  for a value standalone XML users have no known need for.
+- *Enum generator limited to schema serde (user decision, 2026-11-03).* Upstream `98c2580c6dc` (size-report row 8)
+  made every generated enum build `VALUE_MAP` with `SdkEnums.valueMap` and delegate `knownValues` to
+  `SdkEnums.knownValues`, so legacy-route services such as S3 and EC2 changed too. `AbstractEnumClass` now takes that
+  form only when the service's intermediate model was built from a Smithy model (`AbstractEnumClass.usesSdkEnums`),
+  which is the schema route of `GenerationMojo` (`schemaSerde` in `customization.config`, a native Smithy model or
+  `smithy-build.json`). Legacy-route enums, including the nested `EventType` of event streams, are generated as on
+  `fc8b74e9fe2`: `diff -r` of the S3 and EC2 generated sources against it is empty again (`77a51c08afa`). Schema-route
+  enums keep `SdkEnums`, including DynamoDB Streams' own enums in the `dynamodb` module. `SdkEnums` stays in
+  `sdk-core`.
 **Mock_Plugin (D.4).** `MockPlugin` sets placeholder `SdkHttpClient`/`SdkAsyncHttpClient` instances that open no
 connection, and adds an interceptor last. At `beforeTransmission` the interceptor records the request (once per
 attempt), picks the queued result with the same matcher order, and either throws a queued `MockedResult.Error` (inside
@@ -975,7 +995,7 @@ _Requirements: 11.1–11.15, 20.1, 23.2–23.5, 23.7_
 
 #### SPI (`sdk-core`, package `software.amazon.awssdk.core.client.protocol`)
 
-*(Shared-pipeline decision record, part B: the SPI types are `@SdkProtectedApi`; they were `@SdkPublicApi`.)*
+*(Shared-pipeline decision record, part B: `MessageExchange`, `HttpMessageExchange`, `ClientProtocolFactory` and `ClientProtocolFactories` are `@SdkProtectedApi`; they were `@SdkPublicApi`. `ClientProtocol` and `ProtocolSettings` are `@SdkPublicApi`, the parameter types of the public `protocol(ClientProtocol)` builder methods.)*
 ```java
 @SdkProtectedApi
 public interface MessageExchange<RequestT, ResponseT> {}
@@ -987,7 +1007,7 @@ public final class HttpMessageExchange implements MessageExchange<SdkHttpFullReq
     public Class<SdkHttpFullResponse> responseType();
 }
 
-@SdkProtectedApi
+@SdkPublicApi
 public interface ClientProtocol<RequestT, ResponseT> {
     ShapeId id();                                                   // protocol definition trait ShapeId
     Codec payloadCodec();                                           // null for awsQuery/ec2Query
@@ -1009,7 +1029,7 @@ public interface ClientProtocolFactory<T extends Trait> {           // ServiceLo
     ClientProtocol<?, ?> createProtocol(ProtocolSettings settings, T protocolTrait);
 }
 
-@SdkProtectedApi
+@SdkPublicApi
 public final class ProtocolSettings {                               // port; builder with service, serviceVersion, serviceSchema
     public ShapeId service(); public String serviceVersion(); public Schema serviceSchema();
 }
@@ -1078,7 +1098,7 @@ Because the generated Error_Registry is service-wide, an error not listed in the
 
 **Client-side failures.** A failure inside `serializeRequest` (for example a missing label) or a body parse failure on a success response becomes `SdkClientException("Unable to (un)marshall <op>: <cause>", cause)` for a direct caller of `serializeRequest` or `deserializeResponse`. No partial request or output is returned (Requirement 11.14). SDK clients and the Dynamic_Client call the protocol through `ClientProtocolHandlers`, whose response handler leaves out that wrapper, so the request pipeline wraps a success-body parse failure once, as it wraps a failure of a generated unmarshaller: `Unable to unmarshall response (<cause>). Response Code: <n>, Response Text: <text>` (sync) or `Unable to execute HTTP request: <cause>` (async), without the operation name, after one attempt *(shared-pipeline decision record, part B; legacy JSON clients retry it, FU-52)*.
 
-**Third-party protocols.** `ClientProtocol`, `ClientProtocolFactory`, `ProtocolSettings` and `HttpMessageExchange` are `@SdkProtectedApi` with Javadoc *(shared-pipeline decision record, part B; they were `@SdkPublicApi`, so a third-party protocol now builds on a protected API)*. A third party can implement a protocol and set it on any generated client builder or the Dynamic_Client without regenerating code (Requirement 11.11). Lookup by ShapeId uses `ClientProtocolFactories.forId(ShapeId)`; if nothing is registered, it throws `SdkClientException("No ClientProtocolFactory registered for <id>")` (Requirements 11.12, 11.15).
+**Third-party protocols.** `ClientProtocol` and `ProtocolSettings` are `@SdkPublicApi`; `ClientProtocolFactory` and `HttpMessageExchange` are `@SdkProtectedApi` with Javadoc *(shared-pipeline decision record, part B, revised 2026-11-03; all four were `@SdkPublicApi`, so a third-party protocol now builds partly on a protected API: `messageExchange()` returns the protected `MessageExchange`, and FU-41 plans to state that `ClientProtocol` is implemented only by the SDK)*. A third party can implement a protocol and set it on any generated client builder or the Dynamic_Client without regenerating code (Requirement 11.11). Lookup by ShapeId uses `ClientProtocolFactories.forId(ShapeId)`; if nothing is registered, it throws `SdkClientException("No ClientProtocolFactory registered for <id>")` (Requirements 11.12, 11.15).
 
 ### A.11 Runtime protocol selection
 
@@ -2269,7 +2289,7 @@ It also records module JAR sizes for `schema`, the codecs, `http-binding` and th
 | Share prelude-targeting member constants across classes in `<Svc>SharedSerde` | Schemas | all | −0.5–1% | Open |
 | Generate paginators as a generic schema-driven paginator for `@paginated` | client classes | SQS, SNS, CloudWatch, Route 53, Secrets Manager, DynamoDB | −20–40% of paginator classes | *(Changed by size-levers-round2: applied as `SchemaPageFetcher`, which replaces the nested fetcher class; −124,410 B on the 7 services. Route 53 `ListResourceRecordSets` keeps its generated fetcher.)* |
 | Remove `sdkFieldNameToField` overrides (derived default) | Generated_Model_Class | all | small | *(Changed by size-levers-round2: applied to builders, with `sdkFields()`, −249,684 B on the 7 services; model classes keep their overrides.)* |
-| Move the `UNKNOWN_TO_SDK_VERSION`/`knownValues` boilerplate in enums into a shared base helper | Generated_Model_Class | all | −100–200 B per enum | *(Changed by size-levers-round2: `VALUE_MAP` is built by `SdkEnums.valueMap` and `knownValues` delegates to `SdkEnums`, −31,873 B on the 7 services; `fromValue` stays generated.)* |
+| Move the `UNKNOWN_TO_SDK_VERSION`/`knownValues` boilerplate in enums into a shared base helper | Generated_Model_Class | all | −100–200 B per enum | *(Changed by size-levers-round2: `VALUE_MAP` is built by `SdkEnums.valueMap` and `knownValues` delegates to `SdkEnums`, −31,873 B on the 7 services; `fromValue` stays generated. Limited to services generated with schema serde since `77a51c08afa`: legacy-route enums keep the `fc8b74e9fe2` form, see "Shared pipeline, part B".)* |ited to services generated with schema serde since `77a51c08afa`: legacy-route enums keep the `fc8b74e9fe2` form, see "Shared pipeline, part B".)* |
 
 
 ### D.6 Request pipeline rewrite
