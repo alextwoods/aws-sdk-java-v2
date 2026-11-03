@@ -79,6 +79,11 @@ public final class EventStreamAsyncResponseTransformer<ResponseT, EventT>
      */
     private final HttpResponseHandler<? extends Throwable> exceptionResponseHandler;
 
+    /**
+     * Decodes the raw messages instead of the three response handlers when set; null otherwise.
+     */
+    private final EventStreamMessageDecoder<? extends ResponseT, ? extends EventT> messageDecoder;
+
     private final Supplier<ExecutionAttributes> attributesFactory;
 
     /**
@@ -119,12 +124,14 @@ public final class EventStreamAsyncResponseTransformer<ResponseT, EventT>
         HttpResponseHandler<? extends ResponseT> initialResponseHandler,
         HttpResponseHandler<? extends EventT> eventResponseHandler,
         HttpResponseHandler<? extends Throwable> exceptionResponseHandler,
+        EventStreamMessageDecoder<? extends ResponseT, ? extends EventT> messageDecoder,
         CompletableFuture<Void> future,
         String serviceName) {
         this.eventStreamResponseHandler = eventStreamResponseHandler;
         this.initialResponseHandler = initialResponseHandler;
         this.eventResponseHandler = eventResponseHandler;
         this.exceptionResponseHandler = exceptionResponseHandler;
+        this.messageDecoder = messageDecoder;
         this.future = future;
         this.attributesFactory = () -> new ExecutionAttributes().putAttribute(SdkExecutionAttribute.SERVICE_NAME, serviceName);
     }
@@ -234,6 +241,9 @@ public final class EventStreamAsyncResponseTransformer<ResponseT, EventT>
     }
 
     private Iterable<EventT> transformEventMessage(Message message) throws Exception {
+        if (messageDecoder != null) {
+            return decodeEventMessage(message);
+        }
         SdkHttpFullResponse response = adaptMessageToResponse(message, false);
         if (message.getHeaders().get(":event-type").getString().equals("initial-response")) {
             ResponseT initialResponse = initialResponseHandler.handle(response, attributesFactory.get());
@@ -248,10 +258,43 @@ public final class EventStreamAsyncResponseTransformer<ResponseT, EventT>
     }
 
     private Throwable transformErrorMessage(Message message) throws Exception {
+        if (messageDecoder != null) {
+            return decodeErrorMessage(message);
+        }
         SdkHttpFullResponse errorResponse = adaptMessageToResponse(message, true);
         Throwable exception = exceptionResponseHandler.handle(errorResponse, attributesFactory.get());
         log.debug(() -> getLogPrefix() + "Decoded error or exception: " + exception, exception);
         return exception;
+    }
+
+    /**
+     * Like {@link #transformEventMessage}, with the {@link #messageDecoder}: the raw message is decoded, and is not
+     * adapted to an HTTP response.
+     */
+    private Iterable<EventT> decodeEventMessage(Message message) throws Exception {
+        if (message.getHeaders().get(":event-type").getString().equals("initial-response")) {
+            ResponseT initialResponse = messageDecoder.decodeInitialResponse(message, decoderContext());
+            eventStreamResponseHandler.responseReceived(initialResponse);
+            log.debug(() -> getLogPrefix() + "Decoded initial response: " + initialResponse);
+            return emptyList();
+        }
+
+        EventT event = messageDecoder.decodeEvent(message, decoderContext());
+        log.debug(() -> getLogPrefix() + "Decoded event: " + event);
+        return singleton(event);
+    }
+
+    /**
+     * Like {@link #transformErrorMessage}, with the {@link #messageDecoder}.
+     */
+    private Throwable decodeErrorMessage(Message message) throws Exception {
+        Throwable exception = messageDecoder.decodeError(message, decoderContext());
+        log.debug(() -> getLogPrefix() + "Decoded error or exception: " + exception, exception);
+        return exception;
+    }
+
+    private EventStreamMessageDecoder.Context decoderContext() {
+        return new DecoderContext(requestId, extendedRequestId, attributesFactory.get());
     }
 
     private String getLogPrefix() {
@@ -325,6 +368,33 @@ public final class EventStreamAsyncResponseTransformer<ResponseT, EventT>
         return "exception".equals(m.getHeaders().get(":message-type").getString());
     }
 
+    private static final class DecoderContext implements EventStreamMessageDecoder.Context {
+        private final String requestId;
+        private final String extendedRequestId;
+        private final ExecutionAttributes executionAttributes;
+
+        private DecoderContext(String requestId, String extendedRequestId, ExecutionAttributes executionAttributes) {
+            this.requestId = requestId;
+            this.extendedRequestId = extendedRequestId;
+            this.executionAttributes = executionAttributes;
+        }
+
+        @Override
+        public String requestId() {
+            return requestId;
+        }
+
+        @Override
+        public String extendedRequestId() {
+            return extendedRequestId;
+        }
+
+        @Override
+        public ExecutionAttributes executionAttributes() {
+            return executionAttributes;
+        }
+    }
+
     /**
      * Builder for {@link EventStreamAsyncResponseTransformer}.
      *
@@ -337,6 +407,7 @@ public final class EventStreamAsyncResponseTransformer<ResponseT, EventT>
         private HttpResponseHandler<? extends ResponseT> initialResponseHandler;
         private HttpResponseHandler<? extends EventT> eventResponseHandler;
         private HttpResponseHandler<? extends Throwable> exceptionResponseHandler;
+        private EventStreamMessageDecoder<? extends ResponseT, ? extends EventT> messageDecoder;
         private CompletableFuture<Void> future;
         private String serviceName;
 
@@ -383,6 +454,21 @@ public final class EventStreamAsyncResponseTransformer<ResponseT, EventT>
         }
 
         /**
+         * Sets a decoder that decodes the initial response, events and exceptions from the raw event stream messages,
+         * with their typed headers. When it is set, the {@link #initialResponseHandler}, {@link #eventResponseHandler}
+         * and {@link #exceptionResponseHandler} are not used, and messages are not adapted to HTTP responses. When it
+         * is not set, the response handlers decode the messages.
+         *
+         * @param messageDecoder the decoder, or null to use the response handlers
+         * @return This object for method chaining.
+         */
+        public Builder<ResponseT, EventT> messageDecoder(
+            EventStreamMessageDecoder<? extends ResponseT, ? extends EventT> messageDecoder) {
+            this.messageDecoder = messageDecoder;
+            return this;
+        }
+
+        /**
          * This is no longer being used, but is left behind because this is a protected API.
          */
         @Deprecated
@@ -413,6 +499,7 @@ public final class EventStreamAsyncResponseTransformer<ResponseT, EventT>
                                                              initialResponseHandler,
                                                              eventResponseHandler,
                                                              exceptionResponseHandler,
+                                                             messageDecoder,
                                                              future,
                                                              serviceName);
         }
