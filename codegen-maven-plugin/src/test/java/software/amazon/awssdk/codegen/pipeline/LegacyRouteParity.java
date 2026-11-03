@@ -350,6 +350,12 @@ final class LegacyRouteParity {
      * the comparison checks is that the pipeline's IntermediateModel produces the legacy route's model classes. The
      * schema serde members themselves are covered by the codegen golden files and the modules' tests.
      *
+     * <p>Every enum the pipeline generates is re-rendered the same way, with or without schema serde members: on the
+     * pipeline route enums build {@code VALUE_MAP} and {@code knownValues} through {@code SdkEnums}, and on the legacy
+     * route they do not (size-report row 8; {@code AbstractEnumClass.usesSdkEnums}). That also covers the enums of a
+     * service with no schemas, such as DynamoDB Streams, which shares DynamoDB's model package. The {@code SdkEnums}
+     * form is covered by the codegen golden files ({@code schemaserde/color.java}).
+     *
      * <p>A class is re-rendered for every service that has the shape, in generation order, as the legacy route writes
      * a class that a model sharer also generates.
      */
@@ -364,7 +370,8 @@ final class LegacyRouteParity {
                 Path file = Paths.get(modelDirectory, shape.getShapeName() + ".java");
                 boolean schemaSerde = hasSchemaSerde.computeIfAbsent(
                     file, f -> Files.exists(f) && read(f).contains(SCHEMA_SERDE_MARKER));
-                if (!schemaSerde) {
+                boolean pipelineEnum = shape.getShapeType() == ShapeType.Enum && Files.exists(file);
+                if (!schemaSerde && !pipelineEnum) {
                     continue;
                 }
                 ClassSpec spec = shape.getShapeType() == ShapeType.Enum

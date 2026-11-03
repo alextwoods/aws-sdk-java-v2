@@ -1,6 +1,7 @@
 package software.amazon.awssdk.services.jsonprotocoltests.model;
 
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -8,12 +9,12 @@ import software.amazon.awssdk.annotations.Generated;
 import software.amazon.awssdk.annotations.SdkPublicApi;
 import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.SdkPojo;
-import software.amazon.awssdk.core.util.SdkEnums;
 import software.amazon.awssdk.services.jsonprotocoltests.model.eventstream.DefaultEventOne;
 import software.amazon.awssdk.services.jsonprotocoltests.model.eventstream.DefaultEventTwo;
 import software.amazon.awssdk.services.jsonprotocoltests.model.eventstream.DefaultEventthree;
 import software.amazon.awssdk.services.jsonprotocoltests.model.eventstream.DefaultSecondEventOne;
 import software.amazon.awssdk.services.jsonprotocoltests.model.eventstream.DefaultSecondEventTwo;
+import software.amazon.awssdk.utils.internal.EnumUtils;
 
 /**
  * Base interface for all event types in EventStream.
@@ -103,7 +104,7 @@ public interface EventStream extends SdkPojo {
 
         UNKNOWN_TO_SDK_VERSION(null);
 
-        private static final Map<String, EventType> VALUE_MAP = SdkEnums.valueMap(EventType.class);
+        private static final Map<String, EventType> VALUE_MAP = EnumUtils.uniqueIndex(EventType.class, EventType::toString);
 
         private final String value;
 
@@ -137,7 +138,9 @@ public interface EventStream extends SdkPojo {
          * @return a {@link Set} of known {@link EventType}s
          */
         public static Set<EventType> knownValues() {
-            return SdkEnums.knownValues(EventType.class, UNKNOWN_TO_SDK_VERSION);
+            Set<EventType> knownValues = EnumSet.allOf(EventType.class);
+            knownValues.remove(UNKNOWN_TO_SDK_VERSION);
+            return knownValues;
         }
     }
 }

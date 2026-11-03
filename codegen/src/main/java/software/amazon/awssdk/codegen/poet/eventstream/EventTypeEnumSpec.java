@@ -27,7 +27,7 @@ public class EventTypeEnumSpec extends AbstractEnumClass {
     private final IntermediateModel intermediateModel;
 
     public EventTypeEnumSpec(String enumPackageName, IntermediateModel intermediateModel, ShapeModel eventStream) {
-        super(eventStream);
+        super(eventStream, usesSdkEnums(intermediateModel));
         this.enumPackageName = enumPackageName;
         this.intermediateModel = intermediateModel;
     }

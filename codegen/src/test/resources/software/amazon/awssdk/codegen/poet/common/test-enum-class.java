@@ -1,9 +1,10 @@
 package software.amazon.awssdk.codegen.poet.common.model;
 
+import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
 import software.amazon.awssdk.annotations.Generated;
-import software.amazon.awssdk.core.util.SdkEnums;
+import software.amazon.awssdk.utils.internal.EnumUtils;
 
 /**
  * Some comment on the class itself
@@ -16,7 +17,7 @@ public enum TestEnumClass {
 
     UNKNOWN_TO_SDK_VERSION(null);
 
-    private static final Map<String, TestEnumClass> VALUE_MAP = SdkEnums.valueMap(TestEnumClass.class);
+    private static final Map<String, TestEnumClass> VALUE_MAP = EnumUtils.uniqueIndex(TestEnumClass.class, TestEnumClass::toString);
 
     private final String value;
 
@@ -50,7 +51,9 @@ public enum TestEnumClass {
      * @return a {@link Set} of known {@link TestEnumClass}s
      */
     public static Set<TestEnumClass> knownValues() {
-        return SdkEnums.knownValues(TestEnumClass.class, UNKNOWN_TO_SDK_VERSION);
+        Set<TestEnumClass> knownValues = EnumSet.allOf(TestEnumClass.class);
+        knownValues.remove(UNKNOWN_TO_SDK_VERSION);
+        return knownValues;
     }
 }
 

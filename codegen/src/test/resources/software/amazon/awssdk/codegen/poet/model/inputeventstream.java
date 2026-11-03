@@ -1,11 +1,12 @@
 package software.amazon.awssdk.services.jsonprotocoltests.model;
 
+import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
 import software.amazon.awssdk.annotations.Generated;
 import software.amazon.awssdk.annotations.SdkPublicApi;
-import software.amazon.awssdk.core.util.SdkEnums;
 import software.amazon.awssdk.services.jsonprotocoltests.model.inputeventstream.DefaultInputEvent;
+import software.amazon.awssdk.utils.internal.EnumUtils;
 
 /**
  * Base interface for all event types in InputEventStream.
@@ -36,7 +37,7 @@ public interface InputEventStream {
 
         UNKNOWN_TO_SDK_VERSION(null);
 
-        private static final Map<String, EventType> VALUE_MAP = SdkEnums.valueMap(EventType.class);
+        private static final Map<String, EventType> VALUE_MAP = EnumUtils.uniqueIndex(EventType.class, EventType::toString);
 
         private final String value;
 
@@ -70,7 +71,9 @@ public interface InputEventStream {
          * @return a {@link Set} of known {@link EventType}s
          */
         public static Set<EventType> knownValues() {
-            return SdkEnums.knownValues(EventType.class, UNKNOWN_TO_SDK_VERSION);
+            Set<EventType> knownValues = EnumSet.allOf(EventType.class);
+            knownValues.remove(UNKNOWN_TO_SDK_VERSION);
+            return knownValues;
         }
     }
 }

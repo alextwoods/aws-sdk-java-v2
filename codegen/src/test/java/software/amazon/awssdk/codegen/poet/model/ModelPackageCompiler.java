@@ -62,7 +62,8 @@ public final class ModelPackageCompiler {
         ShapeModel shape = model.getShapes().get(shapeName);
         SchemaSerdeModel serde = codegen.serde();
         if (shape.getShapeType() == ShapeType.Enum) {
-            return new EnumClass(model.getMetadata().getFullModelPackageName(), shape, serde.enumSchemaReference(shape));
+            return new EnumClass(model.getMetadata().getFullModelPackageName(), shape, serde.enumSchemaReference(shape),
+                                 EnumClass.usesSdkEnums(model));
         }
         return new AwsServiceModel(model, shape, serde);
     }

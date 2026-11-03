@@ -30,16 +30,20 @@ public final class EnumClass extends AbstractEnumClass {
     private final String enumPackageName;
     private final CodeBlock schemaReference;
 
+    /**
+     * An enum of a service on the legacy route: no schema, and no {@code SdkEnums}.
+     */
     public EnumClass(String enumPackage, ShapeModel shape) {
-        this(enumPackage, shape, null);
+        this(enumPackage, shape, null, false);
     }
 
     /**
      * @param schemaReference the expression of the enum's schema; when not null, the enum implements
      *     {@code SmithyEnum}
+     * @param useSdkEnums whether the enum uses {@code SdkEnums} ({@link #usesSdkEnums})
      */
-    public EnumClass(String enumPackage, ShapeModel shape, CodeBlock schemaReference) {
-        super(shape);
+    public EnumClass(String enumPackage, ShapeModel shape, CodeBlock schemaReference, boolean useSdkEnums) {
+        super(shape, useSdkEnums);
         this.enumPackageName = enumPackage;
         this.schemaReference = schemaReference;
     }

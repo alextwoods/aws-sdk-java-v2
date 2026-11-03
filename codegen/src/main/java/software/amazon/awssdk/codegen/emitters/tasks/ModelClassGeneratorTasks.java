@@ -109,7 +109,8 @@ class ModelClassGeneratorTasks extends BaseGeneratorTasks {
         ClassSpec classSpec;
         if (shapeModel.getShapeType() == ShapeType.Enum) {
             classSpec = new EnumClass(metadata.getFullModelPackageName(), shapeModel,
-                                      serde == null ? null : serde.enumSchemaReference(shapeModel));
+                                      serde == null ? null : serde.enumSchemaReference(shapeModel),
+                                      EnumClass.usesSdkEnums(model));
         } else {
             classSpec = new AwsServiceModel(model, shapeModel, serde);
         }
