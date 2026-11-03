@@ -32,13 +32,13 @@ Codegen customizations disabled in the feature build (from `disabled-customizati
 
 | Service | Compressed JAR | Change | Uncompressed class bytes | Change | `.class` entries | Requirement 36.3 |
 |---|---|---|---|---|---|---|
-| SQS | 864,199 → 855,661 | -8,538 (-1.0%) | 2,750,861 → 2,711,647 | -39,214 (-1.4%) | 518 → 439 | Meets |
-| Secrets Manager | 752,302 → 708,587 | -43,715 (-5.8%) | 2,372,919 → 2,215,299 | -157,620 (-6.6%) | 422 → 345 | Meets |
-| Account | 473,889 → 463,126 | -10,763 (-2.3%) | 1,420,618 → 1,396,964 | -23,654 (-1.7%) | 287 → 249 | Meets |
-| Route 53 | 2,168,552 → 2,030,449 | -138,103 (-6.4%) | 7,031,368 → 6,759,650 | -271,718 (-3.9%) | 1,277 → 972 | Meets |
-| SNS | 1,105,536 → 1,049,458 | -56,078 (-5.1%) | 3,473,658 → 3,424,390 | -49,268 (-1.4%) | 714 → 544 | Meets |
-| CloudWatch | 1,706,662 → 1,614,800 | -91,862 (-5.4%) | 5,349,563 → 5,013,283 | -336,280 (-6.3%) | 950 → 769 | Meets |
-| DynamoDB | 2,916,473 → 2,755,713 | -160,760 (-5.5%) | 9,488,893 → 8,730,942 | -757,951 (-8.0%) | 1,533 → 1,293 | Meets |
+| SQS | 864,199 → 855,749 | -8,450 (-1.0%) | 2,750,861 → 2,712,201 | -38,660 (-1.4%) | 518 → 439 | Meets |
+| Secrets Manager | 752,302 → 708,587 | -43,715 (-5.8%) | 2,372,919 → 2,215,846 | -157,073 (-6.6%) | 422 → 345 | Meets |
+| Account | 473,889 → 463,169 | -10,720 (-2.3%) | 1,420,618 → 1,397,577 | -23,041 (-1.6%) | 287 → 249 | Meets |
+| Route 53 | 2,168,552 → 2,030,032 | -138,520 (-6.4%) | 7,031,368 → 6,759,424 | -271,944 (-3.9%) | 1,277 → 972 | Meets |
+| SNS | 1,105,536 → 1,049,296 | -56,240 (-5.1%) | 3,473,658 → 3,424,611 | -49,047 (-1.4%) | 714 → 544 | Meets |
+| CloudWatch | 1,706,662 → 1,614,652 | -92,010 (-5.4%) | 5,349,563 → 5,013,451 | -336,112 (-6.3%) | 950 → 769 | Meets |
+| DynamoDB | 2,916,473 → 2,755,639 | -160,834 (-5.5%) | 9,488,893 → 8,731,205 | -757,688 (-8.0%) | 1,533 → 1,293 | Meets |
 
 ### Change by category, all services (Requirement 36.2)
 
@@ -49,11 +49,11 @@ Change in uncompressed class-file bytes. Each service column adds up to the serv
 | Schemas | +19,499 | +24,383 | +16,756 | +56,981 | +24,572 | +52,967 | +72,263 | +267,421 |
 | Type_Registries | +6,257 | +3,483 | +2,409 | +14,255 | +8,512 | +4,639 | +7,584 | +47,139 |
 | Generated_Model_Class classes | +57,129 | -81,634 | +36,288 | -65,194 | +85,651 | -214,471 | -604,504 | -786,735 |
-| Client classes | -28,580 | -33,815 | +826 | -67,500 | -72,890 | -107,265 | -92,761 | -401,985 |
+| Client classes | -28,026 | -33,268 | +1,439 | -67,726 | -72,669 | -107,097 | -92,498 | -399,845 |
 | Removed marshallers and unmarshallers | -98,704 | -100,598 | -68,733 | -330,502 | -181,314 | -217,124 | -247,728 | -1,244,703 |
 | Removed exception-mapping code | -112,928 | -53,782 | -25,678 | -28,878 | -14,720 | -137,682 | -319,468 | -693,136 |
 | Other | +118,113 | +84,343 | +14,478 | +149,120 | +100,921 | +282,656 | +426,663 | +1,176,294 |
-| **Total** | **-39,214** | **-157,620** | **-23,654** | **-271,718** | **-49,268** | **-336,280** | **-757,951** | **-1,635,705** |
+| **Total** | **-38,660** | **-157,073** | **-23,041** | **-271,944** | **-49,047** | **-336,112** | **-757,688** | **-1,633,565** |
 
 ## SQS (`sqs`)
 
@@ -61,8 +61,8 @@ Service packages: `software.amazon.awssdk.services.sqs`.
 
 | Measure | Baseline_Build | Feature build | Change |
 |---|---|---|---|
-| Compressed main JAR | 864,199 | 855,661 | -8,538 (-1.0%) |
-| Uncompressed class-file bytes | 2,750,861 | 2,711,647 | -39,214 (-1.4%) |
+| Compressed main JAR | 864,199 | 855,749 | -8,450 (-1.0%) |
+| Uncompressed class-file bytes | 2,750,861 | 2,712,201 | -38,660 (-1.4%) |
 | `.class` entries | 518 | 439 | -79 |
 
 ### Change by category (Requirement 36.2)
@@ -72,11 +72,11 @@ Service packages: `software.amazon.awssdk.services.sqs`.
 | Schemas | 0 | 19,499 | +19,499 |
 | Type_Registries | 0 | 6,257 | +6,257 |
 | Generated_Model_Class classes | 1,767,203 | 1,824,332 | +57,129 |
-| Client classes | 313,937 | 285,357 | -28,580 |
+| Client classes | 313,937 | 285,911 | -28,026 |
 | Removed marshallers and unmarshallers | 98,704 | 0 | -98,704 |
 | Removed exception-mapping code | 112,928 | 0 | -112,928 |
 | Other | 458,089 | 576,202 | +118,113 |
-| **Total** | 2,750,861 | 2,711,647 | **-39,214** |
+| **Total** | 2,750,861 | 2,712,201 | **-38,660** |
 
 The category changes add up to the change in uncompressed class-file bytes.
 
@@ -97,8 +97,8 @@ Each row is a top-level class together with its nested classes; the 15 largest a
 | Class | Category | Baseline_Build (classes) | Feature build (classes) | Change |
 |---|---|---|---|---|
 | `model.SqsSharedSerde` | Other | 0 (0) | 118,113 (29) | +118,113 |
-| `DefaultSqsAsyncClient` | Client classes | 146,217 (1) | 64,858 (1) | -81,359 |
-| `DefaultSqsClient` | Client classes | 124,189 (1) | 45,656 (1) | -78,533 |
+| `DefaultSqsAsyncClient` | Client classes | 146,217 (1) | 65,205 (1) | -81,012 |
+| `DefaultSqsClient` | Client classes | 124,189 (1) | 45,992 (1) | -78,197 |
 | `model.SqsOperations` | Client classes | 0 (0) | 32,714 (1) | +32,714 |
 | `model.SqsSchemaIndex` | Schemas | 0 (0) | 10,646 (1) | +10,646 |
 | `model.SqsSchemas` | Schemas | 0 (0) | 7,486 (2) | +7,486 |
@@ -125,7 +125,7 @@ Top-level classes (with their nested classes) that exist in only one build and a
 
 | Package | Baseline_Build classes | Baseline_Build bytes | Feature build classes | Feature build bytes | Change |
 |---|---|---|---|---|---|
-| `software.amazon.awssdk.services.sqs` | 13 | 371,620 | 14 | 219,290 | -152,330 |
+| `software.amazon.awssdk.services.sqs` | 13 | 371,620 | 14 | 219,844 | -151,776 |
 | `software.amazon.awssdk.services.sqs.auth.scheme` | 3 | 5,270 | 3 | 5,270 | 0 |
 | `software.amazon.awssdk.services.sqs.auth.scheme.internal` | 5 | 13,974 | 5 | 13,974 | 0 |
 | `software.amazon.awssdk.services.sqs.batchmanager` | 5 | 19,039 | 5 | 19,039 | 0 |
@@ -144,7 +144,7 @@ Service packages: `software.amazon.awssdk.services.secretsmanager`.
 | Measure | Baseline_Build | Feature build | Change |
 |---|---|---|---|
 | Compressed main JAR | 752,302 | 708,587 | -43,715 (-5.8%) |
-| Uncompressed class-file bytes | 2,372,919 | 2,215,299 | -157,620 (-6.6%) |
+| Uncompressed class-file bytes | 2,372,919 | 2,215,846 | -157,073 (-6.6%) |
 | `.class` entries | 422 | 345 | -77 |
 
 ### Change by category (Requirement 36.2)
@@ -154,11 +154,11 @@ Service packages: `software.amazon.awssdk.services.secretsmanager`.
 | Schemas | 0 | 24,383 | +24,383 |
 | Type_Registries | 0 | 3,483 | +3,483 |
 | Generated_Model_Class classes | 1,645,632 | 1,563,998 | -81,634 |
-| Client classes | 314,915 | 281,100 | -33,815 |
+| Client classes | 314,915 | 281,647 | -33,268 |
 | Removed marshallers and unmarshallers | 100,598 | 0 | -100,598 |
 | Removed exception-mapping code | 53,782 | 0 | -53,782 |
 | Other | 257,992 | 342,335 | +84,343 |
-| **Total** | 2,372,919 | 2,215,299 | **-157,620** |
+| **Total** | 2,372,919 | 2,215,846 | **-157,073** |
 
 The category changes add up to the change in uncompressed class-file bytes.
 
@@ -179,8 +179,8 @@ Each row is a top-level class together with its nested classes; the 15 largest a
 | Class | Category | Baseline_Build (classes) | Feature build (classes) | Change |
 |---|---|---|---|---|
 | `model.SecretsManagerSharedSerde` | Other | 0 (0) | 84,343 (19) | +84,343 |
-| `DefaultSecretsManagerAsyncClient` | Client classes | 116,967 (1) | 66,224 (1) | -50,743 |
-| `DefaultSecretsManagerClient` | Client classes | 94,370 (1) | 45,650 (1) | -48,720 |
+| `DefaultSecretsManagerAsyncClient` | Client classes | 116,967 (1) | 66,572 (1) | -50,395 |
+| `DefaultSecretsManagerClient` | Client classes | 94,370 (1) | 45,978 (1) | -48,392 |
 | `model.SecretsManagerOperations` | Client classes | 0 (0) | 30,269 (1) | +30,269 |
 | `model.SecretsManagerSchemaIndex` | Schemas | 0 (0) | 12,059 (1) | +12,059 |
 | `model.SecretsManagerSchemas` | Schemas | 0 (0) | 11,045 (2) | +11,045 |
@@ -207,7 +207,7 @@ Top-level classes (with their nested classes) that exist in only one build and a
 
 | Package | Baseline_Build classes | Baseline_Build bytes | Feature build classes | Feature build bytes | Change |
 |---|---|---|---|---|---|
-| `software.amazon.awssdk.services.secretsmanager` | 13 | 321,151 | 14 | 229,729 | -91,422 |
+| `software.amazon.awssdk.services.secretsmanager` | 13 | 321,151 | 14 | 230,276 | -90,875 |
 | `software.amazon.awssdk.services.secretsmanager.auth.scheme` | 3 | 6,029 | 3 | 6,029 | 0 |
 | `software.amazon.awssdk.services.secretsmanager.auth.scheme.internal` | 5 | 15,250 | 5 | 15,250 | 0 |
 | `software.amazon.awssdk.services.secretsmanager.endpoints` | 5 | 12,838 | 5 | 12,838 | 0 |
@@ -223,8 +223,8 @@ Service packages: `software.amazon.awssdk.services.account`.
 
 | Measure | Baseline_Build | Feature build | Change |
 |---|---|---|---|
-| Compressed main JAR | 473,889 | 463,126 | -10,763 (-2.3%) |
-| Uncompressed class-file bytes | 1,420,618 | 1,396,964 | -23,654 (-1.7%) |
+| Compressed main JAR | 473,889 | 463,169 | -10,720 (-2.3%) |
+| Uncompressed class-file bytes | 1,420,618 | 1,397,577 | -23,041 (-1.6%) |
 | `.class` entries | 287 | 249 | -38 |
 
 ### Change by category (Requirement 36.2)
@@ -234,11 +234,11 @@ Service packages: `software.amazon.awssdk.services.account`.
 | Schemas | 0 | 16,756 | +16,756 |
 | Type_Registries | 0 | 2,409 | +2,409 |
 | Generated_Model_Class classes | 897,271 | 933,559 | +36,288 |
-| Client classes | 221,952 | 222,778 | +826 |
+| Client classes | 221,952 | 223,391 | +1,439 |
 | Removed marshallers and unmarshallers | 68,733 | 0 | -68,733 |
 | Removed exception-mapping code | 25,678 | 0 | -25,678 |
 | Other | 206,984 | 221,462 | +14,478 |
-| **Total** | 1,420,618 | 1,396,964 | **-23,654** |
+| **Total** | 1,420,618 | 1,397,577 | **-23,041** |
 
 The category changes add up to the change in uncompressed class-file bytes.
 
@@ -258,8 +258,8 @@ Each row is a top-level class together with its nested classes; the 15 largest a
 
 | Class | Category | Baseline_Build (classes) | Feature build (classes) | Change |
 |---|---|---|---|---|
-| `DefaultAccountClient` | Client classes | 65,775 (1) | 39,175 (1) | -26,600 |
-| `DefaultAccountAsyncClient` | Client classes | 81,342 (1) | 55,444 (1) | -25,898 |
+| `DefaultAccountClient` | Client classes | 65,775 (1) | 39,534 (1) | -26,241 |
+| `DefaultAccountAsyncClient` | Client classes | 81,342 (1) | 55,827 (1) | -25,515 |
 | `model.AccountOperations` | Client classes | 0 (0) | 24,249 (1) | +24,249 |
 | `model.VerifyPhoneNumberRequest` | Generated_Model_Class classes | 0 (0) | 18,388 (3) | +18,388 |
 | `model.SendPhoneNumberVerificationRequest` | Generated_Model_Class classes | 0 (0) | 18,022 (3) | +18,022 |
@@ -292,7 +292,7 @@ Top-level classes (with their nested classes) that exist in only one build and a
 
 | Package | Baseline_Build classes | Baseline_Build bytes | Feature build classes | Feature build bytes | Change |
 |---|---|---|---|---|---|
-| `software.amazon.awssdk.services.account` | 13 | 229,692 | 14 | 190,166 | -39,526 |
+| `software.amazon.awssdk.services.account` | 13 | 229,692 | 14 | 190,779 | -38,913 |
 | `software.amazon.awssdk.services.account.auth.scheme` | 3 | 5,546 | 3 | 5,546 | 0 |
 | `software.amazon.awssdk.services.account.auth.scheme.internal` | 5 | 14,438 | 5 | 14,438 | 0 |
 | `software.amazon.awssdk.services.account.endpoints` | 5 | 11,837 | 5 | 11,837 | 0 |
@@ -308,8 +308,8 @@ Service packages: `software.amazon.awssdk.services.route53`.
 
 | Measure | Baseline_Build | Feature build | Change |
 |---|---|---|---|
-| Compressed main JAR | 2,168,552 | 2,030,449 | -138,103 (-6.4%) |
-| Uncompressed class-file bytes | 7,031,368 | 6,759,650 | -271,718 (-3.9%) |
+| Compressed main JAR | 2,168,552 | 2,030,032 | -138,520 (-6.4%) |
+| Uncompressed class-file bytes | 7,031,368 | 6,759,424 | -271,944 (-3.9%) |
 | `.class` entries | 1,277 | 972 | -305 |
 
 ### Change by category (Requirement 36.2)
@@ -319,11 +319,11 @@ Service packages: `software.amazon.awssdk.services.route53`.
 | Schemas | 0 | 56,981 | +56,981 |
 | Type_Registries | 0 | 14,255 | +14,255 |
 | Generated_Model_Class classes | 5,504,921 | 5,439,727 | -65,194 |
-| Client classes | 808,529 | 741,029 | -67,500 |
+| Client classes | 808,529 | 740,803 | -67,726 |
 | Removed marshallers and unmarshallers | 330,502 | 0 | -330,502 |
 | Removed exception-mapping code | 28,878 | 0 | -28,878 |
 | Other | 358,538 | 507,658 | +149,120 |
-| **Total** | 7,031,368 | 6,759,650 | **-271,718** |
+| **Total** | 7,031,368 | 6,759,424 | **-271,944** |
 
 The category changes add up to the change in uncompressed class-file bytes.
 
@@ -345,8 +345,8 @@ Each row is a top-level class together with its nested classes; the 15 largest a
 |---|---|---|---|---|
 | `model.Route53SharedSerde` | Other | 0 (0) | 149,120 (33) | +149,120 |
 | `model.Route53Operations` | Client classes | 0 (0) | 97,188 (1) | +97,188 |
-| `DefaultRoute53AsyncClient` | Client classes | 237,541 (1) | 163,075 (1) | -74,466 |
-| `DefaultRoute53Client` | Client classes | 165,527 (1) | 102,378 (1) | -63,149 |
+| `DefaultRoute53AsyncClient` | Client classes | 237,541 (1) | 163,090 (1) | -74,451 |
+| `DefaultRoute53Client` | Client classes | 165,527 (1) | 102,266 (1) | -63,261 |
 | `model.Route53SchemaIndex` | Schemas | 0 (0) | 32,661 (1) | +32,661 |
 | `model.Route53Schemas` | Schemas | 0 (0) | 20,739 (2) | +20,739 |
 | `model.ResourceRecordSet` | Generated_Model_Class classes | 51,957 (4) | 41,158 (3) | -10,799 |
@@ -372,7 +372,7 @@ Top-level classes (with their nested classes) that exist in only one build and a
 
 | Package | Baseline_Build classes | Baseline_Build bytes | Feature build classes | Feature build bytes | Change |
 |---|---|---|---|---|---|
-| `software.amazon.awssdk.services.route53` | 13 | 651,060 | 14 | 521,456 | -129,604 |
+| `software.amazon.awssdk.services.route53` | 13 | 651,060 | 14 | 521,230 | -129,830 |
 | `software.amazon.awssdk.services.route53.auth.scheme` | 3 | 5,546 | 3 | 5,546 | 0 |
 | `software.amazon.awssdk.services.route53.auth.scheme.internal` | 5 | 14,438 | 5 | 14,438 | 0 |
 | `software.amazon.awssdk.services.route53.endpoints` | 5 | 11,837 | 5 | 11,837 | 0 |
@@ -391,8 +391,8 @@ Service packages: `software.amazon.awssdk.services.sns`.
 
 | Measure | Baseline_Build | Feature build | Change |
 |---|---|---|---|
-| Compressed main JAR | 1,105,536 | 1,049,458 | -56,078 (-5.1%) |
-| Uncompressed class-file bytes | 3,473,658 | 3,424,390 | -49,268 (-1.4%) |
+| Compressed main JAR | 1,105,536 | 1,049,296 | -56,240 (-5.1%) |
+| Uncompressed class-file bytes | 3,473,658 | 3,424,611 | -49,047 (-1.4%) |
 | `.class` entries | 714 | 544 | -170 |
 
 ### Change by category (Requirement 36.2)
@@ -402,11 +402,11 @@ Service packages: `software.amazon.awssdk.services.sns`.
 | Schemas | 0 | 24,572 | +24,572 |
 | Type_Registries | 0 | 8,512 | +8,512 |
 | Generated_Model_Class classes | 2,482,397 | 2,568,048 | +85,651 |
-| Client classes | 539,803 | 466,913 | -72,890 |
+| Client classes | 539,803 | 467,134 | -72,669 |
 | Removed marshallers and unmarshallers | 181,314 | 0 | -181,314 |
 | Removed exception-mapping code | 14,720 | 0 | -14,720 |
 | Other | 255,424 | 356,345 | +100,921 |
-| **Total** | 3,473,658 | 3,424,390 | **-49,268** |
+| **Total** | 3,473,658 | 3,424,611 | **-49,047** |
 
 The category changes add up to the change in uncompressed class-file bytes.
 
@@ -428,8 +428,8 @@ Each row is a top-level class together with its nested classes; the 15 largest a
 |---|---|---|---|---|
 | `model.SnsSharedSerde` | Other | 0 (0) | 100,921 (25) | +100,921 |
 | `model.SnsOperations` | Client classes | 0 (0) | 55,096 (1) | +55,096 |
-| `DefaultSnsAsyncClient` | Client classes | 140,717 (1) | 101,252 (1) | -39,465 |
-| `DefaultSnsClient` | Client classes | 100,790 (1) | 65,777 (1) | -35,013 |
+| `DefaultSnsAsyncClient` | Client classes | 140,717 (1) | 101,467 (1) | -39,250 |
+| `DefaultSnsClient` | Client classes | 100,790 (1) | 65,912 (1) | -34,878 |
 | `model.SnsSchemaIndex` | Schemas | 0 (0) | 14,895 (1) | +14,895 |
 | `model.SnsSchemas` | Schemas | 0 (0) | 8,286 (2) | +8,286 |
 | `paginators.ListEndpointsByPlatformApplicationPublisher` | Client classes | 10,030 (3) | 5,202 (1) | -4,828 |
@@ -455,7 +455,7 @@ Top-level classes (with their nested classes) that exist in only one build and a
 
 | Package | Baseline_Build classes | Baseline_Build bytes | Feature build classes | Feature build bytes | Change |
 |---|---|---|---|---|---|
-| `software.amazon.awssdk.services.sns` | 13 | 404,781 | 14 | 338,155 | -66,626 |
+| `software.amazon.awssdk.services.sns` | 13 | 404,781 | 14 | 338,376 | -66,405 |
 | `software.amazon.awssdk.services.sns.auth.scheme` | 3 | 5,270 | 3 | 5,270 | 0 |
 | `software.amazon.awssdk.services.sns.auth.scheme.internal` | 5 | 13,974 | 5 | 13,974 | 0 |
 | `software.amazon.awssdk.services.sns.endpoints` | 5 | 11,265 | 5 | 11,265 | 0 |
@@ -471,8 +471,8 @@ Service packages: `software.amazon.awssdk.services.cloudwatch`.
 
 | Measure | Baseline_Build | Feature build | Change |
 |---|---|---|---|
-| Compressed main JAR | 1,706,662 | 1,614,800 | -91,862 (-5.4%) |
-| Uncompressed class-file bytes | 5,349,563 | 5,013,283 | -336,280 (-6.3%) |
+| Compressed main JAR | 1,706,662 | 1,614,652 | -92,010 (-5.4%) |
+| Uncompressed class-file bytes | 5,349,563 | 5,013,451 | -336,112 (-6.3%) |
 | `.class` entries | 950 | 769 | -181 |
 
 ### Change by category (Requirement 36.2)
@@ -482,11 +482,11 @@ Service packages: `software.amazon.awssdk.services.cloudwatch`.
 | Schemas | 0 | 52,967 | +52,967 |
 | Type_Registries | 0 | 4,639 | +4,639 |
 | Generated_Model_Class classes | 3,848,527 | 3,634,056 | -214,471 |
-| Client classes | 730,572 | 623,307 | -107,265 |
+| Client classes | 730,572 | 623,475 | -107,097 |
 | Removed marshallers and unmarshallers | 217,124 | 0 | -217,124 |
 | Removed exception-mapping code | 137,682 | 0 | -137,682 |
 | Other | 415,658 | 698,314 | +282,656 |
-| **Total** | 5,349,563 | 5,013,283 | **-336,280** |
+| **Total** | 5,349,563 | 5,013,451 | **-336,112** |
 
 The category changes add up to the change in uncompressed class-file bytes.
 
@@ -507,8 +507,8 @@ Each row is a top-level class together with its nested classes; the 15 largest a
 | Class | Category | Baseline_Build (classes) | Feature build (classes) | Change |
 |---|---|---|---|---|
 | `model.CloudWatchSharedSerde` | Other | 0 (0) | 282,656 (64) | +282,656 |
-| `DefaultCloudWatchAsyncClient` | Client classes | 233,420 (1) | 120,105 (1) | -113,315 |
-| `DefaultCloudWatchClient` | Client classes | 184,958 (1) | 75,010 (1) | -109,948 |
+| `DefaultCloudWatchAsyncClient` | Client classes | 233,420 (1) | 120,267 (1) | -113,153 |
+| `DefaultCloudWatchClient` | Client classes | 184,958 (1) | 75,145 (1) | -109,813 |
 | `model.CloudWatchOperations` | Client classes | 0 (0) | 57,023 (1) | +57,023 |
 | `model.CloudWatchSchemaIndex` | Schemas | 0 (0) | 25,189 (1) | +25,189 |
 | `model.CloudWatchSchemas` | Schemas | 0 (0) | 22,017 (2) | +22,017 |
@@ -535,7 +535,7 @@ Top-level classes (with their nested classes) that exist in only one build and a
 
 | Package | Baseline_Build classes | Baseline_Build bytes | Feature build classes | Feature build bytes | Change |
 |---|---|---|---|---|---|
-| `software.amazon.awssdk.services.cloudwatch` | 13 | 609,009 | 14 | 394,230 | -214,779 |
+| `software.amazon.awssdk.services.cloudwatch` | 13 | 609,009 | 14 | 394,398 | -214,611 |
 | `software.amazon.awssdk.services.cloudwatch.auth.scheme` | 3 | 5,753 | 3 | 5,753 | 0 |
 | `software.amazon.awssdk.services.cloudwatch.auth.scheme.internal` | 5 | 14,786 | 5 | 14,786 | 0 |
 | `software.amazon.awssdk.services.cloudwatch.endpoints` | 5 | 12,266 | 5 | 12,266 | 0 |
@@ -554,8 +554,8 @@ Service packages: `software.amazon.awssdk.services.dynamodb.streams`, `software.
 
 | Measure | Baseline_Build | Feature build | Change |
 |---|---|---|---|
-| Compressed main JAR | 2,916,473 | 2,755,713 | -160,760 (-5.5%) |
-| Uncompressed class-file bytes | 9,488,893 | 8,730,942 | -757,951 (-8.0%) |
+| Compressed main JAR | 2,916,473 | 2,755,639 | -160,834 (-5.5%) |
+| Uncompressed class-file bytes | 9,488,893 | 8,731,205 | -757,688 (-8.0%) |
 | `.class` entries | 1,533 | 1,293 | -240 |
 
 ### Change by category (Requirement 36.2)
@@ -565,11 +565,11 @@ Service packages: `software.amazon.awssdk.services.dynamodb.streams`, `software.
 | Schemas | 0 | 72,263 | +72,263 |
 | Type_Registries | 0 | 7,584 | +7,584 |
 | Generated_Model_Class classes | 7,091,910 | 6,487,406 | -604,504 |
-| Client classes | 996,746 | 903,985 | -92,761 |
+| Client classes | 996,746 | 904,248 | -92,498 |
 | Removed marshallers and unmarshallers | 265,035 | 17,307 | -247,728 |
 | Removed exception-mapping code | 327,826 | 8,358 | -319,468 |
 | Other | 807,376 | 1,234,039 | +426,663 |
-| **Total** | 9,488,893 | 8,730,942 | **-757,951** |
+| **Total** | 9,488,893 | 8,731,205 | **-757,688** |
 
 The category changes add up to the change in uncompressed class-file bytes.
 
@@ -594,8 +594,8 @@ Each row is a top-level class together with its nested classes; the 15 largest a
 | Class | Category | Baseline_Build (classes) | Feature build (classes) | Change |
 |---|---|---|---|---|
 | `model.DynamoDbSharedSerde` | Other | 0 (0) | 426,663 (95) | +426,663 |
-| `DefaultDynamoDbAsyncClient` | Client classes | 434,726 (1) | 211,427 (1) | -223,299 |
-| `DefaultDynamoDbClient` | Client classes | 310,204 (1) | 103,935 (1) | -206,269 |
+| `DefaultDynamoDbAsyncClient` | Client classes | 434,726 (1) | 211,627 (1) | -223,099 |
+| `DefaultDynamoDbClient` | Client classes | 310,204 (1) | 104,127 (1) | -206,077 |
 | `model.DynamoDbOperations` | Client classes | 0 (0) | 68,523 (1) | +68,523 |
 | `model.DynamoDbSchemaIndex` | Schemas | 0 (0) | 36,378 (1) | +36,378 |
 | `model.DynamoDbSchemas` | Schemas | 0 (0) | 25,137 (2) | +25,137 |
@@ -622,7 +622,7 @@ Top-level classes (with their nested classes) that exist in only one build and a
 
 | Package | Baseline_Build classes | Baseline_Build bytes | Feature build classes | Feature build bytes | Change |
 |---|---|---|---|---|---|
-| `software.amazon.awssdk.services.dynamodb` | 16 | 968,751 | 17 | 546,930 | -421,821 |
+| `software.amazon.awssdk.services.dynamodb` | 16 | 968,751 | 17 | 547,193 | -421,558 |
 | `software.amazon.awssdk.services.dynamodb.auth.scheme` | 3 | 5,615 | 3 | 5,615 | 0 |
 | `software.amazon.awssdk.services.dynamodb.auth.scheme.internal` | 5 | 14,554 | 5 | 14,554 | 0 |
 | `software.amazon.awssdk.services.dynamodb.endpoints` | 5 | 14,937 | 5 | 14,937 | 0 |
@@ -652,38 +652,38 @@ The Runtime_Schema_Module, the codecs, `http-binding` and the client protocol mo
 
 | Module | Kind | Status | Baseline_Build | Feature build | Change |
 |---|---|---|---|---|---|
-| `aws-json-client-protocol` | Client protocol | added | 0 | 17,504 | +17,504 |
-| `aws-query-client-protocol` | Client protocol | added | 0 | 47,754 | +47,754 |
+| `aws-json-client-protocol` | Client protocol | added | 0 | 17,536 | +17,536 |
+| `aws-query-client-protocol` | Client protocol | added | 0 | 47,750 | +47,750 |
 | `cbor-codec` | Codec | added | 0 | 70,740 | +70,740 |
 | `codec-commons` | Codec | added | 0 | 80,406 | +80,406 |
-| `http-binding` | HTTP binding | added | 0 | 109,713 | +109,713 |
-| `http-client-protocol` | Client protocol | added | 0 | 90,367 | +90,367 |
+| `http-binding` | HTTP binding | added | 0 | 109,755 | +109,755 |
+| `http-client-protocol` | Client protocol | added | 0 | 103,747 | +103,747 |
 | `json-codec` | Codec | added | 0 | 96,754 | +96,754 |
-| `rest-json-client-protocol` | Client protocol | added | 0 | 11,853 | +11,853 |
+| `rest-json-client-protocol` | Client protocol | added | 0 | 11,880 | +11,880 |
 | `rest-xml-client-protocol` | Client protocol | added | 0 | 16,885 | +16,885 |
-| `rpcv2-cbor-client-protocol` | Client protocol | added | 0 | 16,150 | +16,150 |
+| `rpcv2-cbor-client-protocol` | Client protocol | added | 0 | 16,182 | +16,182 |
 | `schema` | Runtime_Schema_Module | added | 0 | 250,807 | +250,807 |
-| `xml-codec` | Codec | added | 0 | 123,251 | +123,251 |
-| **Total** | | | 0 | 932,184 | **+932,184** |
+| `xml-codec` | Codec | added | 0 | 123,409 | +123,409 |
+| **Total** | | | 0 | 945,851 | **+945,851** |
 
 ### Other runtime modules
 
 | Module | Status | Baseline_Build | Feature build | Change |
 |---|---|---|---|---|
 | `apache5-client` | changed | 81,273 | 82,386 | +1,113 |
-| `aws-core` | changed | 202,055 | 205,083 | +3,028 |
+| `aws-core` | changed | 202,055 | 204,658 | +2,603 |
 | `aws-query-protocol` | no longer a dependency | 70,003 | 0 | -70,003 |
 | `aws-xml-protocol` | no longer a dependency | 103,308 | 0 | -103,308 |
 | `http-auth-aws` | changed | 180,503 | 196,090 | +15,587 |
 | `http-client-spi` | changed | 92,779 | 93,185 | +406 |
-| `sdk-core` | changed | 1,066,732 | 1,286,266 | +219,534 |
+| `sdk-core` | changed | 1,066,732 | 1,143,179 | +76,447 |
 | `smithy-rpcv2-protocol` | no longer a dependency | 25,232 | 0 | -25,232 |
 | `third-party-jackson-dataformat-cbor` | no longer a dependency | 73,938 | 0 | -73,938 |
 | `utils` | changed | 251,172 | 251,213 | +41 |
 
 Unchanged (same content in both builds): `annotations`, `auth`, `aws-json-protocol`, `checksums`, `checksums-spi`, `endpoints-spi`, `http-auth`, `http-auth-aws-eventstream`, `http-auth-spi`, `identity-spi`, `json-utils`, `metrics-spi`, `netty-nio-client`, `profiles`, `protocol-core`, `regions`, `retries`, `retries-spi`, `third-party-jackson-core`, `utils-lite`.
 
-All runtime modules together: 4,857,218 → 5,756,630, a change of +899,412 (+18.5%).
+All runtime modules together: 4,857,218 → 5,626,785, a change of +769,567 (+15.8%).
 
 ## Libraries (Requirement 38.2)
 
@@ -715,8 +715,8 @@ Further reductions found during the prototype, measured on the feature build JAR
 | 10 | Generic schema-driven page fetcher (`SchemaPageFetcher`) for `@paginated` operations instead of a nested `*ResponseFetcher` class in every `*Iterable`/`*Publisher`. A paginator keeps the generated fetcher when a token path is nested, a token is an enum, the input and output token counts differ, or the operation has the `LastPageHasPreviousToken` customization | Client classes | Applied | Applied | Applied | Applied, except -3,860 (4 classes) | Applied | Applied | Applied |
 | 11 | Move the operations still on the legacy path to the schema path: the marshallers, unmarshallers and exception-mapping code the feature build keeps | Removed marshallers and unmarshallers | — | — | — | — | — | — | -9,247 |
 | | **All opportunities** | | **-35,511** | **-27,280** | **-7,574** | **-54,880** | **-31,730** | **-87,051** | **-144,346** |
-| | JAR change today (Summary) | | -8,538 (-1.0%) | -43,715 (-5.8%) | -10,763 (-2.3%) | -138,103 (-6.4%) | -56,078 (-5.1%) | -91,862 (-5.4%) | -160,760 (-5.5%) |
-| | **JAR change with all opportunities** | | **-44,049** | **-70,995** | **-18,337** | **-192,983** | **-87,808** | **-178,913** | **-305,106** |
+| | JAR change today (Summary) | | -8,450 (-1.0%) | -43,715 (-5.8%) | -10,720 (-2.3%) | -138,520 (-6.4%) | -56,240 (-5.1%) | -92,010 (-5.4%) | -160,834 (-5.5%) |
+| | **JAR change with all opportunities** | | **-43,961** | **-70,995** | **-18,294** | **-193,400** | **-87,970** | **-179,061** | **-305,180** |
 | | Requirement 36.3 with all opportunities | | Meets | Meets | Meets | Meets | Meets | Meets | Meets |
 
 Every row removes the selected code entirely, so its estimate is the measured compressed size. *Applied, except* gives the estimate and the number of classes of the code an applied row still selects: code its lever leaves in place. The estimates leave out the one-time cost of any shared runtime code an opportunity needs (for example a generic collection serde in `sdk-core`), which is not part of the service JARs.
