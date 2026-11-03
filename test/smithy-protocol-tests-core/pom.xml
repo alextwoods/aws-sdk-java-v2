@@ -86,6 +86,11 @@
             <artifactId>xmlunit</artifactId>
             <scope>compile</scope>
         </dependency>
+        <!-- Event stream test frames are decoded and compared with the eventstream library's Message and HeaderValue. -->
+        <dependency>
+            <groupId>software.amazon.eventstream</groupId>
+            <artifactId>eventstream</artifactId>
+        </dependency>
         <!-- ProtocolTestSummaryExtension is a JUnit Platform TestExecutionListener. -->
         <dependency>
             <groupId>org.junit.platform</groupId>

@@ -40,6 +40,15 @@ class ProtocolTestHarnessesTest {
     }
 
     @Test
+    void forAsyncClient_withoutRegisteredFactory_failsOnUseNotOnCreation() {
+        AsyncProtocolTestHarness<Object> harness =
+            ProtocolTestHarnesses.<Object, FakeBuilder>forAsyncClient("aws.protocols#restJson1", () -> null, b -> { });
+        assertThatThrownBy(() -> harness.captureRequest(c -> null, "https://example.com"))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining(ProtocolTestHarnessFactory.class.getName());
+    }
+
+    @Test
     void factory_rejectsMissingAndDuplicateRegistrations() {
         assertThatThrownBy(() -> ProtocolTestHarnesses.factory(Collections.emptyList()))
             .isInstanceOf(IllegalStateException.class)
@@ -91,6 +100,13 @@ class ProtocolTestHarnessesTest {
                     throw new UnsupportedOperationException();
                 }
             };
+        }
+
+        @Override
+        public <C, B extends SdkClientBuilder<B, C>> AsyncProtocolTestHarness<C> createAsync(String protocol,
+                                                                                            Supplier<B> clientBuilder,
+                                                                                            Consumer<? super B> config) {
+            throw new UnsupportedOperationException();
         }
     }
 }

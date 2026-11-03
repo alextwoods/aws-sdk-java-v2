@@ -18,10 +18,12 @@ package software.amazon.awssdk.protocol.smithytests;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.ServiceLoader;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import software.amazon.awssdk.core.client.builder.SdkClientBuilder;
+import software.amazon.awssdk.utils.Lazy;
 import software.amazon.awssdk.utils.Validate;
 
 /**
@@ -38,6 +40,9 @@ import software.amazon.awssdk.utils.Validate;
  * {@link ServiceLoader} on the first {@code captureRequest} or {@code respondWith} call, not when the test class is
  * loaded. When no factory is registered, every test fails with an {@link IllegalStateException} that says so, instead
  * of the test class failing to initialize.
+ *
+ * <p>Generated event stream test classes hold an {@link AsyncProtocolTestHarness} from {@link #forAsyncClient} instead,
+ * with the async client builder.
  */
 public final class ProtocolTestHarnesses {
 
@@ -58,6 +63,23 @@ public final class ProtocolTestHarnesses {
         Validate.paramNotNull(clientBuilder, "clientBuilder");
         Validate.paramNotNull(configuration, "configuration");
         return new LazyHarness<>(() -> factory().create(protocol, clientBuilder, configuration));
+    }
+
+    /**
+     * A harness for async clients of type {@code C}, created by the registered {@link ProtocolTestHarnessFactory} on first
+     * use, like {@link #forClient}. Generated event stream test classes use it.
+     *
+     * @param protocol      the protocol ShapeId of the test cases
+     * @param clientBuilder creates a new async client builder, for example {@code RestJsonProtocolAsyncClient::builder}
+     * @param configuration client settings applied to every new builder
+     */
+    public static <C, B extends SdkClientBuilder<B, C>> AsyncProtocolTestHarness<C> forAsyncClient(
+        String protocol, Supplier<B> clientBuilder, Consumer<? super B> configuration) {
+        Validate.paramNotBlank(protocol, "protocol");
+        Validate.paramNotNull(clientBuilder, "clientBuilder");
+        Validate.paramNotNull(configuration, "configuration");
+        return new LazyAsyncHarness<>(() -> Validate.notNull(factory().createAsync(protocol, clientBuilder, configuration),
+                                                             "The protocol test harness factory returned null"));
     }
 
     static ProtocolTestHarnessFactory factory() {
@@ -116,6 +138,28 @@ public final class ProtocolTestHarnesses {
         @Override
         public <T> T respondWith(StubbedResponse response, Function<? super C, ? extends T> call) {
             return delegate().respondWith(response, call);
+        }
+    }
+
+    /**
+     * Creates its delegate on first use. {@link Lazy} does not cache a failed creation, so every test reports it.
+     */
+    private static final class LazyAsyncHarness<C> implements AsyncProtocolTestHarness<C> {
+        private final Lazy<AsyncProtocolTestHarness<C>> delegate;
+
+        private LazyAsyncHarness(Supplier<AsyncProtocolTestHarness<C>> creator) {
+            this.delegate = new Lazy<>(creator);
+        }
+
+        @Override
+        public CapturedRequest captureRequest(Function<? super C, ? extends CompletableFuture<?>> call, String endpoint) {
+            return delegate.getValue().captureRequest(call, endpoint);
+        }
+
+        @Override
+        public <T> T respondWith(StubbedResponse response,
+                                 Function<? super C, ? extends CompletableFuture<? extends T>> call) {
+            return delegate.getValue().respondWith(response, call);
         }
     }
 }

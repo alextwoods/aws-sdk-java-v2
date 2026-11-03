@@ -96,6 +96,14 @@ public final class CapturingClientTransport implements ProtocolTestTransport {
     }
 
     /**
+     * A future that completes with the first request sent, so a caller can wait for either the request or another
+     * event (for example the failure of the call).
+     */
+    CompletableFuture<CapturedRequest> whenFirstRequestSent() {
+        return firstRequest.thenApply(request -> request);
+    }
+
+    /**
      * Waits for the first request, for calls whose send happens on another thread (async clients).
      *
      * @param timeout how long to wait

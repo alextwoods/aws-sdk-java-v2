@@ -17,6 +17,12 @@ package software.amazon.awssdk.protocol.smithytests;
 
 import java.net.URI;
 import java.time.Duration;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -39,6 +45,10 @@ import software.amazon.awssdk.utils.Validate;
  * ({@link FixedIdempotencyToken}). Clients must be built by an {@link SdkDefaultClientBuilder}, as every generated client
  * is.
  *
+ * <p>{@link #createAsync} builds the same harness for async clients: each call waits for the future the client method
+ * returns. Its {@code captureRequest} returns once the transport has the request with its whole body, which for an event
+ * stream means once the finite event publisher of the test has completed.
+ *
  * <p>Register it for a test class path in
  * {@code META-INF/services/software.amazon.awssdk.protocol.smithytests.ProtocolTestHarnessFactory}.
  */
@@ -50,11 +60,24 @@ public final class TransportProtocolTestHarnessFactory implements ProtocolTestHa
 
     private static final Duration ASYNC_SEND_TIMEOUT = Duration.ofSeconds(10);
 
+    /**
+     * How long the async harness waits for a call: for its request, or for its whole response (every event of an event
+     * stream).
+     */
+    private static final Duration ASYNC_COMPLETION_TIMEOUT = Duration.ofSeconds(10);
+
     @Override
     public <C, B extends SdkClientBuilder<B, C>> ProtocolTestHarness<C> create(String protocol,
                                                                               Supplier<B> clientBuilder,
                                                                               Consumer<? super B> configuration) {
         return new Harness<>(protocol, clientBuilder, configuration);
+    }
+
+    @Override
+    public <C, B extends SdkClientBuilder<B, C>> AsyncProtocolTestHarness<C> createAsync(String protocol,
+                                                                                        Supplier<B> clientBuilder,
+                                                                                        Consumer<? super B> configuration) {
+        return new AsyncHarness<>(protocol, clientBuilder, configuration);
     }
 
     private static final class Harness<C, B extends SdkClientBuilder<B, C>> implements ProtocolTestHarness<C> {
@@ -105,16 +128,112 @@ public final class TransportProtocolTestHarnessFactory implements ProtocolTestHa
         }
 
         private B configuredBuilder(String endpoint, ProtocolTestTransport transport) {
-            B builder = Validate.notNull(clientBuilder.get(), "The client builder supplier returned null");
-            configuration.accept(builder);
-            builder.endpointOverride(URI.create(endpoint));
-            SdkDefaultClientBuilder<?, ?> sdkBuilder = defaultBuilder(builder);
-            if (builder instanceof SdkAsyncClientBuilder) {
-                sdkBuilder.httpClient(TransportHttpClients.async(transport));
-            } else {
-                sdkBuilder.httpClient(TransportHttpClients.sync(transport));
+            return TransportProtocolTestHarnessFactory.configuredBuilder(clientBuilder, configuration, endpoint, transport);
+        }
+    }
+
+    private static final class AsyncHarness<C, B extends SdkClientBuilder<B, C>> implements AsyncProtocolTestHarness<C> {
+        private final String protocol;
+        private final Supplier<B> clientBuilder;
+        private final Consumer<? super B> configuration;
+
+        private AsyncHarness(String protocol, Supplier<B> clientBuilder, Consumer<? super B> configuration) {
+            this.protocol = Validate.paramNotBlank(protocol, "protocol");
+            this.clientBuilder = Validate.paramNotNull(clientBuilder, "clientBuilder");
+            this.configuration = Validate.paramNotNull(configuration, "configuration");
+        }
+
+        @Override
+        public CapturedRequest captureRequest(Function<? super C, ? extends CompletableFuture<?>> call, String endpoint) {
+            Validate.paramNotNull(call, "call");
+            Validate.paramNotBlank(endpoint, "endpoint");
+            CapturingClientTransport transport = CapturingClientTransport.create();
+            try (FixedIdempotencyToken token = FixedIdempotencyToken.install()) {
+                return withClient(asyncBuilder(endpoint, transport).build(), client -> {
+                    CompletableFuture<?> result = Validate.notNull(call.apply(client), "The call returned no future");
+                    try {
+                        await(CompletableFuture.anyOf(transport.whenFirstRequestSent(), result), "send a request");
+                    } catch (RuntimeException e) {
+                        // RequestCaptured, or the SDK exception wrapping it. A failure before the send propagates.
+                        if (!transport.firstRequest().isPresent()) {
+                            throw e;
+                        }
+                    }
+                    Optional<CapturedRequest> request = transport.firstRequest();
+                    if (request.isPresent()) {
+                        return request.get();
+                    }
+                    // The call's future completed normally without a send.
+                    throw new AssertionError("The " + protocol + " client completed the call without sending a request");
+                });
+            }
+        }
+
+        @Override
+        public <T> T respondWith(StubbedResponse response,
+                                 Function<? super C, ? extends CompletableFuture<? extends T>> call) {
+            Validate.paramNotNull(response, "response");
+            Validate.paramNotNull(call, "call");
+            FixedResponseTransport transport = FixedResponseTransport.create(response);
+            return withClient(asyncBuilder(RESPONSE_ENDPOINT, transport).build(),
+                              client -> await(Validate.notNull(call.apply(client), "The call returned no future"),
+                                              "complete the call"));
+        }
+
+        private B asyncBuilder(String endpoint, ProtocolTestTransport transport) {
+            B builder = configuredBuilder(clientBuilder, configuration, endpoint, transport);
+            if (!(builder instanceof SdkAsyncClientBuilder)) {
+                throw new IllegalArgumentException("The async protocol test harness needs an async client builder, but got "
+                                                   + builder.getClass().getName());
             }
             return builder;
+        }
+    }
+
+    private static <C, B extends SdkClientBuilder<B, C>> B configuredBuilder(Supplier<B> clientBuilder,
+                                                                            Consumer<? super B> configuration,
+                                                                            String endpoint,
+                                                                            ProtocolTestTransport transport) {
+        B builder = Validate.notNull(clientBuilder.get(), "The client builder supplier returned null");
+        configuration.accept(builder);
+        builder.endpointOverride(URI.create(endpoint));
+        SdkDefaultClientBuilder<?, ?> sdkBuilder = defaultBuilder(builder);
+        if (builder instanceof SdkAsyncClientBuilder) {
+            sdkBuilder.httpClient(TransportHttpClients.async(transport));
+        } else {
+            sdkBuilder.httpClient(TransportHttpClients.sync(transport));
+        }
+        return builder;
+    }
+
+    /**
+     * Waits for {@code future} and returns its value. A failure is rethrown as its cause, without the
+     * {@link CompletionException} and {@link ExecutionException} wrappers; a checked cause stays wrapped in a
+     * {@link CompletionException}.
+     *
+     * @throws AssertionError if the future does not complete within {@link #ASYNC_COMPLETION_TIMEOUT}
+     */
+    private static <T> T await(CompletableFuture<? extends T> future, String what) {
+        try {
+            return future.get(ASYNC_COMPLETION_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            throw new AssertionError("The client did not " + what + " within " + ASYNC_COMPLETION_TIMEOUT, e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("Interrupted while waiting for the client to " + what, e);
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            while ((cause instanceof CompletionException || cause instanceof ExecutionException)
+                   && cause.getCause() != null) {
+                cause = cause.getCause();
+            }
+            if (cause instanceof RuntimeException) {
+                throw (RuntimeException) cause;
+            }
+            if (cause instanceof Error) {
+                throw (Error) cause;
+            }
+            throw new CompletionException(cause);
         }
     }
 

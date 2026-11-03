@@ -35,16 +35,19 @@ import software.amazon.awssdk.http.HttpExecuteRequest;
 import software.amazon.awssdk.http.HttpExecuteResponse;
 import software.amazon.awssdk.http.SdkHttpClient;
 import software.amazon.awssdk.http.SdkHttpResponse;
+import software.amazon.awssdk.protocol.smithytests.AsyncProtocolTestHarness;
 import software.amazon.awssdk.protocol.smithytests.CapturedRequest;
 import software.amazon.awssdk.protocol.smithytests.ProtocolTestHarness;
 import software.amazon.awssdk.protocol.smithytests.ProtocolTestHarnessFactory;
 import software.amazon.awssdk.protocol.smithytests.StubbedResponse;
+import software.amazon.awssdk.protocol.smithytests.TransportProtocolTestHarnessFactory;
 import software.amazon.awssdk.utils.IoUtils;
 
 /**
  * A test-only {@link ProtocolTestHarnessFactory} over a fake {@link SdkHttpClient}, so the generator test can run
  * generated protocol tests against a generated client before the {@code ClientTransport}-backed harness exists.
- * Registered through {@code META-INF/services} in the codegen test resources.
+ * Registered through {@code META-INF/services} in the codegen test resources. Async harnesses, for event stream cases,
+ * are the transport-backed ones of {@link TransportProtocolTestHarnessFactory}.
  */
 public final class HttpClientHarnessFactory implements ProtocolTestHarnessFactory {
 
@@ -75,6 +78,13 @@ public final class HttpClientHarnessFactory implements ProtocolTestHarnessFactor
                 return call.apply(build(clientBuilder, configuration, "https://example.com", new FakeHttpClient(response)));
             }
         };
+    }
+
+    @Override
+    public <C, B extends SdkClientBuilder<B, C>> AsyncProtocolTestHarness<C> createAsync(String protocol,
+                                                                                        Supplier<B> clientBuilder,
+                                                                                        Consumer<? super B> configuration) {
+        return new TransportProtocolTestHarnessFactory().createAsync(protocol, clientBuilder, configuration);
     }
 
     private static <C, B extends SdkClientBuilder<B, C>> C build(Supplier<B> clientBuilder,

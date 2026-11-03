@@ -27,6 +27,7 @@ import software.amazon.awssdk.core.client.builder.SdkClientBuilder;
  * <p>An implementation builds a fresh client per call from {@code clientBuilder}, applies {@code configuration} (region,
  * credentials and retry settings chosen by the generator), then sets the endpoint and the capturing or fixed-response
  * transport itself. {@link TransportProtocolTestHarnessFactory} is the transport-backed implementation.
+ * {@link #createAsync} does the same for async clients, for event stream test cases.
  */
 public interface ProtocolTestHarnessFactory {
 
@@ -42,4 +43,18 @@ public interface ProtocolTestHarnessFactory {
     <C, B extends SdkClientBuilder<B, C>> ProtocolTestHarness<C> create(String protocol,
                                                                        Supplier<B> clientBuilder,
                                                                        Consumer<? super B> configuration);
+
+    /**
+     * Create a harness for async clients of type {@code C}, whose operations return a {@code CompletableFuture}. Event
+     * stream protocol tests use it.
+     *
+     * @param protocol      the protocol ShapeId the test cases are written for, for example {@code aws.protocols#restJson1}
+     * @param clientBuilder creates a new async client builder for each call
+     * @param configuration the generator's client settings, applied to every new builder
+     * @param <C>           the client type
+     * @param <B>           the client builder type
+     */
+    <C, B extends SdkClientBuilder<B, C>> AsyncProtocolTestHarness<C> createAsync(String protocol,
+                                                                                 Supplier<B> clientBuilder,
+                                                                                 Consumer<? super B> configuration);
 }
