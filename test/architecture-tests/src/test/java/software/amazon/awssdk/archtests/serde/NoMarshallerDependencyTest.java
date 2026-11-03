@@ -48,8 +48,10 @@ class NoMarshallerDependencyTest {
      * The classes of {@code http-client-protocol} that adapt a client protocol to the request pipeline, by internal
      * name.
      */
-    static final List<String> ADAPTER_CLASSES = Collections.unmodifiableList(Collections.singletonList(
-        "software/amazon/awssdk/protocols/client/http/ClientProtocolHandlers"));
+    static final List<String> ADAPTER_CLASSES = Collections.unmodifiableList(Arrays.asList(
+        "software/amazon/awssdk/protocols/client/http/ClientProtocolHandlers",
+        "software/amazon/awssdk/protocols/client/http/EventStreamBindings",
+        "software/amazon/awssdk/protocols/client/http/SchemaEventStreamMessageDecoder"));
 
     /**
      * The request pipeline interfaces the adapters implement, by internal name.
