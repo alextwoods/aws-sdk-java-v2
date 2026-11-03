@@ -16,7 +16,7 @@
 package software.amazon.awssdk.core.client.protocol;
 
 import java.net.URI;
-import software.amazon.awssdk.annotations.SdkProtectedApi;
+import software.amazon.awssdk.annotations.SdkPublicApi;
 import software.amazon.awssdk.codecs.commons.Codec;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.exception.SdkServiceException;
@@ -61,7 +61,7 @@ import software.amazon.awssdk.schema.serde.TypeRegistry;
  * @param <RequestT> the transport request type
  * @param <ResponseT> the transport response type
  */
-@SdkProtectedApi
+@SdkPublicApi
 public interface ClientProtocol<RequestT, ResponseT> {
     /**
      * Returns the ID of the protocol.

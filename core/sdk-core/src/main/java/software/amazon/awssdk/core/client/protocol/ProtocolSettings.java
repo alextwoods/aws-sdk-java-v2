@@ -16,7 +16,7 @@
 package software.amazon.awssdk.core.client.protocol;
 
 import java.util.function.Supplier;
-import software.amazon.awssdk.annotations.SdkProtectedApi;
+import software.amazon.awssdk.annotations.SdkPublicApi;
 import software.amazon.awssdk.core.exception.SdkServiceException;
 import software.amazon.awssdk.schema.Schema;
 import software.amazon.awssdk.schema.ShapeId;
@@ -35,7 +35,7 @@ import software.amazon.awssdk.utils.builder.ToCopyableBuilder;
  * {@link #baseExceptionBuilder()} added: protocols throw the service's base exception for errors the error registry
  * cannot resolve.
  */
-@SdkProtectedApi
+@SdkPublicApi
 public final class ProtocolSettings implements ToCopyableBuilder<ProtocolSettings.Builder, ProtocolSettings> {
     private static final Supplier<SdkServiceException.Builder> DEFAULT_BASE_EXCEPTION_BUILDER =
         SdkServiceException::builder;
