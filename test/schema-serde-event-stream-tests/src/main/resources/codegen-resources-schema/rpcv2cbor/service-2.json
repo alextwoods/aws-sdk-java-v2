@@ -1,0 +1,527 @@
+{
+  "version": "2.0",
+  "metadata": {
+    "apiVersion": "2024-11-01",
+    "endpointPrefix": "eventstreamparity",
+    "jsonVersion": "1.1",
+    "protocol": "smithy-rpc-v2-cbor",
+    "protocols": [
+      "smithy-rpc-v2-cbor"
+    ],
+    "serviceFullName": "Schema Event Stream RpcV2Cbor Parity Tests",
+    "serviceId": "SchemaEventStreamRpcV2Cbor",
+    "signatureVersion": "v4",
+    "signingName": "eventstreamparity",
+    "targetPrefix": "EventStreamParityService",
+    "uid": "schemaeventstreamrpcv2cbor-2024-11-01"
+  },
+  "operations": {
+    "InputStream": {
+      "name": "InputStream",
+      "http": {
+        "method": "POST",
+        "requestUri": "/"
+      },
+      "input": {
+        "shape": "InputStreamRequest"
+      },
+      "output": {
+        "shape": "InputStreamResponse"
+      }
+    },
+    "OutputStream": {
+      "name": "OutputStream",
+      "http": {
+        "method": "POST",
+        "requestUri": "/"
+      },
+      "input": {
+        "shape": "OutputStreamRequest"
+      },
+      "output": {
+        "shape": "OutputStreamResponse"
+      }
+    },
+    "DuplexStream": {
+      "name": "DuplexStream",
+      "http": {
+        "method": "POST",
+        "requestUri": "/"
+      },
+      "input": {
+        "shape": "DuplexStreamRequest"
+      },
+      "output": {
+        "shape": "DuplexStreamResponse"
+      }
+    },
+    "StreamOnly": {
+      "name": "StreamOnly",
+      "http": {
+        "method": "POST",
+        "requestUri": "/"
+      },
+      "input": {
+        "shape": "StreamOnlyRequest"
+      },
+      "output": {
+        "shape": "StreamOnlyResponse"
+      }
+    }
+  },
+  "shapes": {
+    "Blob": {
+      "type": "blob"
+    },
+    "BlobEvent": {
+      "type": "structure",
+      "event": true,
+      "members": {
+        "HeaderMember": {
+          "shape": "String",
+          "eventheader": true
+        },
+        "BlobPayload": {
+          "shape": "Blob",
+          "eventpayload": true
+        }
+      }
+    },
+    "BlobHeaderEvent": {
+      "type": "structure",
+      "event": true,
+      "members": {
+        "BlobHeader": {
+          "shape": "Blob",
+          "eventheader": true
+        }
+      }
+    },
+    "Boolean": {
+      "type": "boolean"
+    },
+    "DuplexStreamRequest": {
+      "type": "structure",
+      "required": [
+        "Events"
+      ],
+      "members": {
+        "InitialMember": {
+          "shape": "String"
+        },
+        "Events": {
+          "shape": "InputEvents"
+        }
+      }
+    },
+    "DuplexStreamResponse": {
+      "type": "structure",
+      "required": [
+        "Events"
+      ],
+      "members": {
+        "InitialMember": {
+          "shape": "String"
+        },
+        "Events": {
+          "shape": "OutputEvents"
+        }
+      }
+    },
+    "EmptyEvent": {
+      "type": "structure",
+      "event": true,
+      "members": {}
+    },
+    "HeadersOnlyEvent": {
+      "type": "structure",
+      "event": true,
+      "members": {
+        "HeaderMember": {
+          "shape": "String",
+          "eventheader": true
+        }
+      }
+    },
+    "ImplicitEvent": {
+      "type": "structure",
+      "event": true,
+      "members": {
+        "HeaderMember": {
+          "shape": "String",
+          "eventheader": true
+        },
+        "Foo": {
+          "shape": "String"
+        },
+        "Bar": {
+          "shape": "Integer"
+        }
+      }
+    },
+    "InputBlobEvent": {
+      "type": "structure",
+      "event": true,
+      "members": {
+        "HeaderMember": {
+          "shape": "String",
+          "eventheader": true
+        },
+        "BlobPayload": {
+          "shape": "Blob",
+          "eventpayload": true
+        }
+      }
+    },
+    "InputBlobHeaderEvent": {
+      "type": "structure",
+      "event": true,
+      "members": {
+        "BlobHeader": {
+          "shape": "Blob",
+          "eventheader": true
+        }
+      }
+    },
+    "InputEmptyEvent": {
+      "type": "structure",
+      "event": true,
+      "members": {}
+    },
+    "InputEvents": {
+      "type": "structure",
+      "eventstream": true,
+      "members": {
+        "BlobEvent": {
+          "shape": "InputBlobEvent"
+        },
+        "StringEvent": {
+          "shape": "InputStringEvent"
+        },
+        "StructEvent": {
+          "shape": "InputStructEvent"
+        },
+        "ImplicitEvent": {
+          "shape": "InputImplicitEvent"
+        },
+        "HeadersOnlyEvent": {
+          "shape": "InputHeadersOnlyEvent"
+        },
+        "EmptyEvent": {
+          "shape": "InputEmptyEvent"
+        },
+        "TypedHeadersEvent": {
+          "shape": "InputTypedHeadersEvent"
+        },
+        "TimestampHeaderEvent": {
+          "shape": "InputTimestampHeaderEvent"
+        },
+        "BlobHeaderEvent": {
+          "shape": "InputBlobHeaderEvent"
+        }
+      }
+    },
+    "InputHeadersOnlyEvent": {
+      "type": "structure",
+      "event": true,
+      "members": {
+        "HeaderMember": {
+          "shape": "String",
+          "eventheader": true
+        }
+      }
+    },
+    "InputImplicitEvent": {
+      "type": "structure",
+      "event": true,
+      "members": {
+        "HeaderMember": {
+          "shape": "String",
+          "eventheader": true
+        },
+        "Foo": {
+          "shape": "String"
+        },
+        "Bar": {
+          "shape": "Integer"
+        }
+      }
+    },
+    "InputStreamRequest": {
+      "type": "structure",
+      "required": [
+        "Events"
+      ],
+      "members": {
+        "InitialMember": {
+          "shape": "String"
+        },
+        "Events": {
+          "shape": "InputEvents"
+        }
+      }
+    },
+    "InputStreamResponse": {
+      "type": "structure",
+      "members": {
+        "Result": {
+          "shape": "String"
+        }
+      }
+    },
+    "InputStringEvent": {
+      "type": "structure",
+      "event": true,
+      "members": {
+        "HeaderMember": {
+          "shape": "String",
+          "eventheader": true
+        },
+        "StringPayload": {
+          "shape": "String",
+          "eventpayload": true
+        }
+      }
+    },
+    "InputStructEvent": {
+      "type": "structure",
+      "event": true,
+      "members": {
+        "HeaderMember": {
+          "shape": "String",
+          "eventheader": true
+        },
+        "StructPayload": {
+          "shape": "Nested",
+          "eventpayload": true
+        }
+      }
+    },
+    "InputTimestampHeaderEvent": {
+      "type": "structure",
+      "event": true,
+      "members": {
+        "TimestampHeader": {
+          "shape": "Timestamp",
+          "eventheader": true
+        }
+      }
+    },
+    "InputTypedHeadersEvent": {
+      "type": "structure",
+      "event": true,
+      "members": {
+        "StringHeader": {
+          "shape": "String",
+          "eventheader": true
+        },
+        "IntegerHeader": {
+          "shape": "Integer",
+          "eventheader": true
+        },
+        "LongHeader": {
+          "shape": "Long",
+          "eventheader": true
+        },
+        "BooleanHeader": {
+          "shape": "Boolean",
+          "eventheader": true
+        }
+      }
+    },
+    "Integer": {
+      "type": "integer"
+    },
+    "Long": {
+      "type": "long"
+    },
+    "ModeledError": {
+      "type": "structure",
+      "exception": true,
+      "members": {
+        "Message": {
+          "shape": "String"
+        },
+        "Reason": {
+          "shape": "String"
+        }
+      }
+    },
+    "Nested": {
+      "type": "structure",
+      "members": {
+        "Foo": {
+          "shape": "String"
+        },
+        "Bar": {
+          "shape": "Integer"
+        }
+      }
+    },
+    "OutputEvents": {
+      "type": "structure",
+      "eventstream": true,
+      "members": {
+        "BlobEvent": {
+          "shape": "BlobEvent"
+        },
+        "StringEvent": {
+          "shape": "StringEvent"
+        },
+        "StructEvent": {
+          "shape": "StructEvent"
+        },
+        "ImplicitEvent": {
+          "shape": "ImplicitEvent"
+        },
+        "HeadersOnlyEvent": {
+          "shape": "HeadersOnlyEvent"
+        },
+        "EmptyEvent": {
+          "shape": "EmptyEvent"
+        },
+        "TypedHeadersEvent": {
+          "shape": "TypedHeadersEvent"
+        },
+        "TimestampHeaderEvent": {
+          "shape": "TimestampHeaderEvent"
+        },
+        "BlobHeaderEvent": {
+          "shape": "BlobHeaderEvent"
+        },
+        "SecondStringEvent": {
+          "shape": "StringEvent"
+        },
+        "ModeledError": {
+          "shape": "ModeledError"
+        },
+        "Unavailable": {
+          "shape": "Unavailable"
+        }
+      }
+    },
+    "OutputStreamRequest": {
+      "type": "structure",
+      "members": {
+        "RequestMember": {
+          "shape": "String"
+        }
+      }
+    },
+    "OutputStreamResponse": {
+      "type": "structure",
+      "required": [
+        "Events"
+      ],
+      "members": {
+        "InitialMember": {
+          "shape": "String"
+        },
+        "Events": {
+          "shape": "OutputEvents"
+        }
+      }
+    },
+    "StreamOnlyRequest": {
+      "type": "structure",
+      "required": [
+        "Events"
+      ],
+      "members": {
+        "Events": {
+          "shape": "InputEvents"
+        }
+      }
+    },
+    "StreamOnlyResponse": {
+      "type": "structure",
+      "required": [
+        "Events"
+      ],
+      "members": {
+        "Events": {
+          "shape": "OutputEvents"
+        }
+      }
+    },
+    "String": {
+      "type": "string"
+    },
+    "StringEvent": {
+      "type": "structure",
+      "event": true,
+      "members": {
+        "HeaderMember": {
+          "shape": "String",
+          "eventheader": true
+        },
+        "StringPayload": {
+          "shape": "String",
+          "eventpayload": true
+        }
+      }
+    },
+    "StructEvent": {
+      "type": "structure",
+      "event": true,
+      "members": {
+        "HeaderMember": {
+          "shape": "String",
+          "eventheader": true
+        },
+        "StructPayload": {
+          "shape": "Nested",
+          "eventpayload": true
+        }
+      }
+    },
+    "Timestamp": {
+      "type": "timestamp"
+    },
+    "TimestampHeaderEvent": {
+      "type": "structure",
+      "event": true,
+      "members": {
+        "TimestampHeader": {
+          "shape": "Timestamp",
+          "eventheader": true
+        }
+      }
+    },
+    "TypedHeadersEvent": {
+      "type": "structure",
+      "event": true,
+      "members": {
+        "StringHeader": {
+          "shape": "String",
+          "eventheader": true
+        },
+        "IntegerHeader": {
+          "shape": "Integer",
+          "eventheader": true
+        },
+        "LongHeader": {
+          "shape": "Long",
+          "eventheader": true
+        },
+        "BooleanHeader": {
+          "shape": "Boolean",
+          "eventheader": true
+        }
+      }
+    },
+    "Unavailable": {
+      "type": "structure",
+      "exception": true,
+      "fault": true,
+      "error": {
+        "httpStatusCode": 503
+      },
+      "members": {
+        "Message": {
+          "shape": "String"
+        }
+      }
+    }
+  }
+}

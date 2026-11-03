@@ -104,6 +104,7 @@
         <module>test/size-report</module>
         <module>test/schema-serde-source-compat</module>
         <module>test/schema-serde-coexistence-tests</module>
+        <module>test/schema-serde-event-stream-tests</module>
     </modules>
     <scm>
         <url>${scm.github.url}</url>
