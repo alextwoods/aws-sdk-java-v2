@@ -29,7 +29,6 @@ import static software.amazon.awssdk.protocols.client.awsjson.TestShapes.utf8;
 
 import java.net.URI;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
@@ -53,20 +52,17 @@ import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.http.SdkHttpMethod;
+import software.amazon.awssdk.protocols.client.awsjson.TestShapes.EventStreamInput;
 import software.amazon.awssdk.protocols.client.awsjson.TestShapes.ExampleServiceException;
 import software.amazon.awssdk.protocols.client.awsjson.TestShapes.FooError;
 import software.amazon.awssdk.protocols.client.awsjson.TestShapes.GreetRequest;
 import software.amazon.awssdk.protocols.client.awsjson.TestShapes.GreetResponse;
-import software.amazon.awssdk.protocols.client.awsjson.TestShapes.GreetResponse.GreetResponseBuilder;
 import software.amazon.awssdk.protocols.client.awsjson.TestShapes.NoInputRequest;
 import software.amazon.awssdk.protocols.client.awsjson.TestShapes.QueueMissing;
-import software.amazon.awssdk.schema.PreludeSchemas;
 import software.amazon.awssdk.schema.Schema;
-import software.amazon.awssdk.schema.SerializableStruct;
 import software.amazon.awssdk.schema.ShapeId;
 import software.amazon.awssdk.schema.SimpleApiOperation;
 import software.amazon.awssdk.schema.serde.SerializationException;
-import software.amazon.awssdk.schema.serde.ShapeSerializer;
 import software.amazon.awssdk.schema.traits.AwsJson1_0Trait;
 import software.amazon.awssdk.schema.traits.AwsJson1_1Trait;
 import software.amazon.awssdk.schema.traits.StreamingTrait;
@@ -152,25 +148,35 @@ class AwsJsonProtocolTest {
 
     @ParameterizedTest
     @MethodSource("variants")
-    void serializeRequest_withEventStreamInput_sendsTheInitialRequestMessage(Variant variant) {
+    void serializeRequest_withEventStreamInput_sendsTheOtherMembersAsAChunkedJsonBody(Variant variant) {
         AwsJsonProtocol protocol = variant.create(SETTINGS);
-        EventStreamInput input = new EventStreamInput("hi");
 
-        SdkHttpFullRequest request = protocol.serializeRequest(EventStreamInput.OPERATION, input,
+        SdkHttpFullRequest request = protocol.serializeRequest(EventStreamInput.OPERATION, new EventStreamInput("hi"),
                                                                new ExecutionAttributes(), ENDPOINT);
 
+        // EventStreamInitialRequestInterceptor frames the body as the initial-request message and sets the event
+        // stream content type, as for earlier SDK clients.
+        assertThat(request.method()).isEqualTo(SdkHttpMethod.POST);
+        assertThat(request.getUri()).isEqualTo(URI.create("https://example.com/"));
+        assertThat(request.headers()).containsOnlyKeys("X-Amz-Target", "Content-Type", "Transfer-Encoding");
         assertThat(request.firstMatchingHeader("X-Amz-Target")).hasValue("ExampleService.Chat");
-        assertThat(request.firstMatchingHeader("Content-Type")).hasValue("application/vnd.amazon.eventstream");
+        assertThat(request.firstMatchingHeader("Content-Type")).hasValue(variant.contentType);
         assertThat(request.firstMatchingHeader("Transfer-Encoding")).hasValue("chunked");
-        assertThat(request.firstMatchingHeader("Content-Length")).isEmpty();
+        assertThat(utf8(request.contentStreamProvider().get().contentAsByteBufferOrNull()))
+            .isEqualTo("{\"greeting\":\"hi\"}");
         assertThat(protocol.sendsInitialEventMessages()).isTrue();
-        ByteBuffer expected = protocol.inputEventEncoderFactory(EventStreamInput.OPERATION).newFrameEncoder().encode(
-            protocol.inputEventEncoderFactory(EventStreamInput.OPERATION).newEventEncoder().encode(input));
-        ByteBuffer body = request.contentStreamProvider().get().contentAsByteBufferOrNull();
-        assertThat(body).isEqualTo(expected);
-        String frame = new String(body.array(), body.arrayOffset() + body.position(), body.remaining(),
-                                  StandardCharsets.ISO_8859_1);
-        assertThat(frame).contains("initial-request", variant.contentType, "{\"greeting\":\"hi\"}");
+    }
+
+    @ParameterizedTest
+    @MethodSource("variants")
+    void serializeRequest_withEventStreamInputWithoutOtherMembers_sendsAnEmptyObject(Variant variant) {
+        SdkHttpFullRequest request = variant.create(QUERY_COMPATIBLE_SETTINGS).serializeRequest(
+            EventStreamInput.OPERATION, new EventStreamInput(null), new ExecutionAttributes(), ENDPOINT);
+
+        assertThat(request.headers()).containsOnlyKeys("X-Amz-Target", "Content-Type", "Transfer-Encoding",
+                                                       "x-amzn-query-mode");
+        assertThat(request.firstMatchingHeader("x-amzn-query-mode")).hasValue("true");
+        assertThat(utf8(request.contentStreamProvider().get().contentAsByteBufferOrNull())).isEqualTo("{}");
     }
 
     @ParameterizedTest
@@ -495,57 +501,6 @@ class AwsJsonProtocolTest {
         @Override
         public String toString() {
             return name;
-        }
-    }
-    /**
-     * The input of {@code Chat}, an operation with an input and an output event stream.
-     */
-    private static final class EventStreamInput implements SerializableStruct {
-        private static final Schema EVENT = Schema.structureBuilder(ShapeId.fromParts(TestShapes.NS, "Message"))
-                                                  .putMember("text", PreludeSchemas.STRING)
-                                                  .build();
-        private static final Schema STREAM =
-            Schema.unionBuilder(ShapeId.fromParts(TestShapes.NS, "ChatStream"), StreamingTrait.INSTANCE)
-                  .putMember("message", EVENT)
-                  .build();
-        private static final Schema SCHEMA = Schema.structureBuilder(ShapeId.fromParts(TestShapes.NS, "ChatInput"))
-                                                   .putMember("greeting", PreludeSchemas.STRING)
-                                                   .putMember("stream", STREAM)
-                                                   .build();
-        private static final Schema OUTPUT = Schema.structureBuilder(ShapeId.fromParts(TestShapes.NS, "ChatOutput"))
-                                                   .putMember("greeting", PreludeSchemas.STRING)
-                                                   .putMember("stream", STREAM)
-                                                   .builderSupplier(GreetResponseBuilder::new)
-                                                   .build();
-        private static final SimpleApiOperation<EventStreamInput, GreetResponse> OPERATION =
-            SimpleApiOperation.<EventStreamInput, GreetResponse>builder()
-                              .schema(Schema.createOperation(ShapeId.fromParts(TestShapes.NS, "Chat")))
-                              .inputSchema(() -> SCHEMA)
-                              .outputSchema(() -> OUTPUT)
-                              .errorRegistry(ERRORS)
-                              .service(TestShapes.SERVICE)
-                              .build();
-
-        private final String greeting;
-
-        private EventStreamInput(String greeting) {
-            this.greeting = greeting;
-        }
-
-        @Override
-        public Schema sdkSchema() {
-            return SCHEMA;
-        }
-
-        @Override
-        public void serializeMembers(ShapeSerializer serializer) {
-            serializer.writeString(SCHEMA.member("greeting"), greeting);
-        }
-
-        @Override
-        @SuppressWarnings("unchecked")
-        public <T> T getMemberValue(Schema member) {
-            return "greeting".equals(member.memberName()) ? (T) greeting : null;
         }
     }
 }

@@ -69,10 +69,12 @@ import software.amazon.awssdk.utils.http.SdkHttpUtils;
  * {@code X-Amzn-Errortype} header, then the body's {@code __type} member, then its {@code code} member, or, for an
  * awsQueryCompatible service, first the code in the {@code x-amzn-query-error} header.
  *
- * <p>An event stream input is sent as {@code Content-Type: application/vnd.amazon.eventstream} and
- * {@code Transfer-Encoding: chunked}, without {@code Content-Length}, whose body is an {@code initial-request} message
- * holding the other input members, followed by the events the request pipeline encodes with
- * {@link #inputEventEncoderFactory}. An event stream output's members are read from the {@code initial-response}
+ * <p>An event stream input is serialized as earlier SDK clients serialize it: its other members form the JSON body,
+ * with {@code Content-Type: application/x-amz-json-1.0|1.1} and {@code Transfer-Encoding: chunked}, without
+ * {@code Content-Length}. The request pipeline's {@code EventStreamInitialRequestInterceptor} then sends that body as
+ * the {@code initial-request} message, whose {@code :content-type} is the JSON content type, followed by the events
+ * encoded with {@link #inputEventEncoderFactory}, and sets {@code Content-Type: application/vnd.amazon.eventstream}.
+ * An event stream output's members are read from the {@code initial-response}
  * message, the response body's first frame, by {@link #outputEventDecoderFactory}'s decoders; the body is not read
  * here. A streaming blob input or output fails with an {@code SdkClientException}.
  *
@@ -88,6 +90,8 @@ abstract class AwsJsonProtocol extends HttpClientProtocol {
     private static final String TARGET_HEADER = "X-Amz-Target";
     private static final String CONTENT_TYPE_HEADER = "Content-Type";
     private static final String CONTENT_LENGTH_HEADER = "Content-Length";
+    private static final String TRANSFER_ENCODING_HEADER = "Transfer-Encoding";
+    private static final String CHUNKED = "chunked";
     private static final String QUERY_MODE_HEADER = "x-amzn-query-mode";
     private static final String REQUEST_PATH = "/";
 
@@ -160,21 +164,21 @@ abstract class AwsJsonProtocol extends HttpClientProtocol {
         if (awsQueryCompatible) {
             request.putHeader(QUERY_MODE_HEADER, "true");
         }
-        if (isEventStream(operation.inputStreamMember())) {
-            // The input's other members are the initial-request message, the body's first frame; the request pipeline
-            // sends the encoded events after it.
-            return putEventStreamHeaders(request).contentStreamProvider(initialRequestContent(operation, input)).build();
-        }
-
-        // Every input is a structure, so the body is at least "{}", including for smithy.api#Unit inputs.
+        // Every input is a structure, so the body is at least "{}", including for smithy.api#Unit inputs and for an
+        // input whose only member is its event stream, which the input does not hold.
         ByteBufferOutputStream body = newRequestBodyBuffer(operation);
         try (ShapeSerializer serializer = codec.createSerializer(body)) {
             input.serialize(serializer);
         }
-        return request.putHeader(CONTENT_TYPE_HEADER, contentType)
-                      .putHeader(CONTENT_LENGTH_HEADER, Integer.toString(body.size()))
-                      .contentStreamProvider(finishRequestBody(operation, body))
-                      .build();
+        request.putHeader(CONTENT_TYPE_HEADER, contentType);
+        if (isEventStream(operation.inputStreamMember())) {
+            // As earlier SDK clients: EventStreamInitialRequestInterceptor sends this body as the initial-request
+            // message, the body's first frame, followed by the encoded events, and sets the event stream content type.
+            request.putHeader(TRANSFER_ENCODING_HEADER, CHUNKED);
+        } else {
+            request.putHeader(CONTENT_LENGTH_HEADER, Integer.toString(body.size()));
+        }
+        return request.contentStreamProvider(finishRequestBody(operation, body)).build();
     }
 
     @Override

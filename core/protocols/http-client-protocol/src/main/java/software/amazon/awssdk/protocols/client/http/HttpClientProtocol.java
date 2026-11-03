@@ -336,7 +336,12 @@ public abstract class HttpClientProtocol implements ClientProtocol<SdkHttpFullRe
 
     /**
      * Encodes the input's members other than the event stream as an {@code initial-request} message with
-     * {@link #inputEventEncoderFactory}, for the request content of a protocol that {@link #sendsInitialEventMessages()}.
+     * {@link #inputEventEncoderFactory}, for the request content of a protocol that {@link #sendsInitialEventMessages()}
+     * and frames the message itself.
+     *
+     * <p>The SDK's RPC protocols do not use it: as earlier SDK clients, they send the other members as the serialized
+     * request body, in the protocol's content type, and the request pipeline's
+     * {@code EventStreamInitialRequestInterceptor} frames that body as the {@code initial-request} message.
      *
      * @param operation the operation, which has an input event stream
      * @param input the operation input

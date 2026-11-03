@@ -47,6 +47,7 @@ import software.amazon.awssdk.schema.traits.HttpHeaderTrait;
 import software.amazon.awssdk.schema.traits.HttpLabelTrait;
 import software.amazon.awssdk.schema.traits.HttpQueryTrait;
 import software.amazon.awssdk.schema.traits.JsonNameTrait;
+import software.amazon.awssdk.schema.traits.StreamingTrait;
 import software.amazon.awssdk.schema.traits.UnitTypeTrait;
 
 /**
@@ -462,6 +463,63 @@ final class TestShapes {
             public Schema sdkSchema() {
                 return SCHEMA;
             }
+        }
+    }
+
+    /**
+     * The input of {@code Chat}, an operation with an input and an output event stream. Like a generated request class,
+     * it does not hold its event stream member.
+     */
+    static final class EventStreamInput implements SerializableStruct {
+        static final Schema EVENT = Schema.structureBuilder(ShapeId.fromParts(NS, "Message"))
+                                          .putMember("text", PreludeSchemas.STRING)
+                                          .build();
+        static final Schema STREAM = Schema.unionBuilder(ShapeId.fromParts(NS, "ChatStream"), StreamingTrait.INSTANCE)
+                                           .putMember("message", EVENT)
+                                           .build();
+        static final Schema SCHEMA = Schema.structureBuilder(ShapeId.fromParts(NS, "ChatInput"))
+                                           .putMember("greeting", PreludeSchemas.STRING)
+                                           .putMember("stream", STREAM)
+                                           .build();
+        static final Schema OUTPUT = Schema.structureBuilder(ShapeId.fromParts(NS, "ChatOutput"))
+                                           .putMember("greeting", PreludeSchemas.STRING)
+                                           .putMember("stream", STREAM)
+                                           .builderSupplier(GreetResponse.GreetResponseBuilder::new)
+                                           .build();
+        static final SimpleApiOperation<EventStreamInput, GreetResponse> OPERATION =
+            SimpleApiOperation.<EventStreamInput, GreetResponse>builder()
+                              .schema(Schema.createOperation(ShapeId.fromParts(NS, "Chat")))
+                              .inputSchema(() -> SCHEMA)
+                              .outputSchema(() -> OUTPUT)
+                              .errorRegistry(ERRORS)
+                              .service(SERVICE)
+                              .build();
+
+        private final String greeting;
+
+        /**
+         * @param greeting the greeting, or null for an input with no members set
+         */
+        EventStreamInput(String greeting) {
+            this.greeting = greeting;
+        }
+
+        @Override
+        public Schema sdkSchema() {
+            return SCHEMA;
+        }
+
+        @Override
+        public void serializeMembers(ShapeSerializer serializer) {
+            if (greeting != null) {
+                serializer.writeString(SCHEMA.member("greeting"), greeting);
+            }
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public <T> T getMemberValue(Schema member) {
+            return "greeting".equals(member.memberName()) ? (T) greeting : null;
         }
     }
 }
