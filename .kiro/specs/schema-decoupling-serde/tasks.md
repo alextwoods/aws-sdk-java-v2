@@ -874,33 +874,33 @@ Phase 1 generates Schemas only; generated model classes are otherwise unchanged.
   - [x] 17.1 Add the `ClientProtocolHandlers` adapters to `http-client-protocol`
     - `create(ClientProtocol, SdkClientConfiguration)` fails naming the protocol when it is null or not an HTTP-exchange protocol; `executionParams(op)` sets the operation name, marshaller, response and error handlers and `API_OPERATION`/`CLIENT_PROTOCOL`/`ERROR_REGISTRY`; the marshaller fills idempotency tokens and logs the protocol at DEBUG; the response handler closes a non-streaming body; any `ClientProtocol` works, an `HttpClientProtocol` through `createError`
     - `IdempotencyTokens` and `ResponseBodyReader` move here as internal classes
-    - Commits `2646c823ef4`, `de47d628d08`
+    - Commits `ab9bf999165`, `fb452144040`
     - _Requirements: 11.11, 30.3, 37.2, 40.4, 40.5_
   - [x] 17.2 Generate schema-serde clients on the shared pipeline
     - Generated methods start from `clientProtocol.executionParams(<Svc>Operations.op())`; streaming input wraps `clientProtocol.marshaller(op)` in the legacy streaming marshallers; event-stream operations keep generated marshallers
     - The builder fills `CLIENT_PROTOCOL` from `protocol(p)`, else `serviceProtocol(C)`, else a lazy default naming `<Factory>.INSTANCE`; `CLIENT_PROTOCOL_FACTORY` and `stagedClientProtocols` are removed; golden files regenerated, legacy golden files unchanged
-    - Commit `304778ebf6c`
+    - Commit `4de3595bbec`
     - _Requirements: 12.1, 12.3, 12.8, 23.6_
   - [x] 17.3 Gate schema serde per module with `schemaSerde` and restore the full services reactor
     - `GenerationMojo`: all model roots set `schemaSerde` → Codegen_Pipeline; none → Baseline_Build route; some → `MojoExecutionException`
     - The seven prototype services and the `test/sdk-standard-benchmarks` models set it (smithy-build and native Smithy model modules are always schema serde); `fleet-services` is removed and `test/protocol-tests` is back in the reactor; `s3` and `ec2` generate byte-identical sources to the Baseline_Build; `test/sdk-benchmarks` measures the generated DynamoDB `PutItem` marshaller through a copy, since DynamoDB no longer generates it
-    - Commits `3051d721286`, `ddbc836a20d`, `ca08cbd9d07`, `3bfd53f1c46`, `2c5a722cb70`; `03e970a87c7` makes the convention tests that run again with the full reactor pass
+    - Commits `e6211af9150`, `e020237cb97`, `4aae56c87a1`, `11fc1ff9a17`, `9fda194f46b`; `54e6a37ce96` makes the convention tests that run again with the full reactor pass
     - _Requirements: 33 (as amended), 32.9 (as amended)_
   - [x] 17.4 Remove the duplicate pipeline and the client transport SPI, and keep the marshalled body buffer visible on the shared pipeline
     - Delete the duplicate pipeline, its stages and caches, the transports, `ResponseBodyAggregator` and `OwnedResponseBody`; revert the client handlers, `ClientExecutionParams` and `MetricUtils` to the Baseline_Build; reduce `ClientProtocolSupport.validateMessageExchange` to the HTTP-exchange check
     - `BaseClientHandler.getBody` uses `LengthAwareContentStreamProvider`; `MakeHttpRequestStage` forwards a buffer of exactly `Content-Length` bytes to the sync HTTP client and records its bytes written
-    - Commits `2064db84019`, `90fc3b6eca4`
+    - Commits `f64360369d5`, `7572459d907`
     - _Requirements: 12.5 (as amended), 13.6_
   - [x] 17.5 Verify the schema-serde services on the shared pipeline
     - `<Svc>NewPathTest` → `<Svc>SchemaSerdeTest` for the seven services; `DynamoDbRequestBodyZeroCopyTest` passes on the shared pipeline
-    - Commit `12423abf160`
+    - Commit `b7cb2b58b4e`
   - [x] 17.6 Port Mock_Plugin and the protocol test harness, and add the coexistence test
     - `MockPlugin` with an interceptor and no-network placeholder HTTP clients; the generated protocol tests through test HTTP clients; `test/schema-serde-coexistence-tests` runs SQS (schema serde) and ACM (generated marshallers) in one JVM
-    - Commits `c3974133d5c`, `5c9c9097493`, `07322bea448`
+    - Commits `5fa44fd941f`, `32a681bbca0`, `14410ae66a4`
     - _Requirements: 32.3, 32.5, 35.4–35.10_
   - [x] 17.7 Run dynamic calls through the client protocol adapters
     - `DynamicClient` builds `ClientProtocolHandlers` per call configuration; streaming input through the legacy streaming marshallers; DC-1…DC-30 pass
-    - Commit `0d1a7155f5d`
+    - Commit `b31e354235c`
     - _Requirements: 27 (as amended), 30.2, 30.3, 31_
   - [x] 17.8 Record the decision
     - design.md decision record and superseded notes, requirements amendments (12.5, 13, 27, 30.2, 32.9, 33, 37), these tasks, followups, `docs/design/schema-serde/deferred-optimizations.md`, regenerated `size-report.md`
@@ -911,15 +911,15 @@ Phase 1 generates Schemas only; generated model classes are otherwise unchanged.
   - Exit criteria: every suite passes apart from documented flakes that pass on rerun; the protocol tests skip exactly the 16 listed cases; the full reactor builds every service
 - [x] 19. Shared request pipeline, part B (design.md decision record, "Shared pipeline, part B")
   - [x] 19.1 Append late query parameters to an existing form body in `QueryParametersToBodyStage`
-    - Commit `65f834db95f`; `QueryParametersToBodyStageTest` (7 new cases); the `MoveQueryParamsToBodyTest` interceptor and override cases pass
+    - Commit `f0b1d6017d6`; `QueryParametersToBodyStageTest` (7 new cases); the `MoveQueryParamsToBodyTest` interceptor and override cases pass
   - [x] 19.2 Report `UnmarshallingDuration` from the client protocol adapters
-    - Commit `f973a53ca8e`; `ClientProtocolHandlersTest.handlers_reportTheUnmarshallingDurationOfTheAttempt`; `CoreMetricsTest` on the schema route
+    - Commit `67339fbecca`; `ClientProtocolHandlersTest.handlers_reportTheUnmarshallingDurationOfTheAttempt`; `CoreMetricsTest` on the schema route
   - [x] 19.3 Run `codegen-generated-classes-test` on schema serde and resolve the serde parity cases
-    - Commits `9d857891a93`, `c177b38d592`, `d8c5f13478c`, `91ac0ee962f`, `e4ba5433334`, `6283196b171`; only the 32 FU-32 tests fail; deviations in `porting-deviations.md` Phase 5 policy rows 4, 7 and 8 and FU-49 (user decisions; rows 7 and 8 on 2026-11-02)
-    - Part B convergence: a retry match for FU-49 (`41c25a37267`) was reverted (`61ce1a67cb3`) after the user approved the deviation; `XmlCodec.ANY_WRAPPER_ELEMENT` is `@SdkProtectedApi` (`5d822aeac3c`); spec references removed from `http-binding`, `xml-codec` and `AwsEventShapeEncoder` (`f7915d6ee8d`) and the SQS pom comment (`3aee515e8b8`); FU-50 records the legacy-route coverage gap
+    - Commits `1745eccadf9`, `daf89650614`, `e2855c6b5fe`, `4efd39f13d9`, `db2ae42bb6f`, `61af3f6860f`; only the 32 FU-32 tests fail; deviations in `porting-deviations.md` Phase 5 policy rows 4, 7 and 8 and FU-52 (user decisions; rows 7 and 8 on 2026-11-02)
+    - Part B convergence: a retry match for FU-52 (`8e52b558d41`) was reverted (`743d75f1dde`) after the user approved the deviation; `XmlCodec.ANY_WRAPPER_ELEMENT` is `@SdkProtectedApi` (`907bfe6c359`); spec references removed from `http-binding`, `xml-codec` and `AwsEventShapeEncoder` (`831d917e497`) and the SQS pom comment (`d0ce9d2262a`); FU-53 records the legacy-route coverage gap
   - [x] 19.4 Mark the client protocol SPI `@SdkProtectedApi` and remove spec references from production Javadoc
     - `ClientProtocol`, `ClientProtocolFactory`, `ClientProtocolFactories`, `ProtocolSettings`, `MessageExchange`, `HttpMessageExchange`; every member kept; `protocol(ClientProtocol)` stays a public builder method (flagged in the decision record)
-    - Commits `b7cb98d4953`, `2eaefa74911`; the SQS japicmp `transform.*` exclude is still needed (`6b8a7cb9666`)
+    - Commits `fb1a04ba08c`, `e9684a9d6d4`; the SQS japicmp `transform.*` exclude is still needed (`b26b7c00619`)
 - [x] 20. Checkpoint: shared request pipeline, part B
   - The task 18 commands, with `:codegen-generated-classes-test` on the schema route (only the FU-32 tests may fail)
   - Exit criteria: as task 18

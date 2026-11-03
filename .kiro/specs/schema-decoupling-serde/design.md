@@ -126,13 +126,13 @@ client is the transport. `ResponseBodyReader` and `IdempotencyTokens` moved into
   `Content-Type` starts with `application/x-www-form-urlencoded` (case-insensitive), it appends `&` (only to a
   non-empty body) and the encoded query parameters to that body, clears the query parameters and updates
   `Content-Length`. Parameters an interceptor or request override adds to a schema-serde query request therefore reach
-  the body, as they do on the legacy path. A JSON body, a `GET` and other protocols are untouched (`65f834db95f`).
+  the body, as they do on the legacy path. A JSON body, a `GET` and other protocols are untouched (`f0b1d6017d6`).
   The branch does not check for schema serde, so it also applies to legacy query clients: query parameters that an
   interceptor adds next to a form body it sets used to stay in the URL, and are now sent in the body. No test covers
   a legacy client on this branch.
 - *SPI visibility (user decision).* `ClientProtocol`, `ClientProtocolFactory`, `ClientProtocolFactories`,
   `ProtocolSettings`, `MessageExchange` and `HttpMessageExchange` are `@SdkProtectedApi`, not `@SdkPublicApi`; every
-  member is kept (`b7cb98d4953`). **Flagged:** `protocol(ClientProtocol)` on generated client builders and
+  member is kept (`fb1a04ba08c`). **Flagged:** `protocol(ClientProtocol)` on generated client builders and
   `DynamicClient.Builder.protocol(ClientProtocol)` stay public methods whose parameter type is now a protected API, so
   a user who passes a custom protocol depends on a type without the public compatibility promise. The same holds for
   the `@SdkPublicApi` protocol classes, which were not narrowed: `HttpClientProtocol`, `HttpBindingClientProtocol`,
@@ -142,22 +142,22 @@ client is the transport. `ResponseBodyReader` and `IdempotencyTokens` moved into
   `serviceProtocol(...)` stay `@SdkPublicApi`; the enum exposes only `ShapeId protocolId()`.
 - *`UnmarshallingDuration`.* `ClientProtocolHandlers` wraps its response handler and both error handler variants in
   `MetricCollectingHttpResponseHandler` with `CoreMetric.UNMARSHALLING_DURATION`, as the generated clients wrap the
-  legacy handlers, so schema-serde calls report the metric again (`f973a53ca8e`; `CoreMetricsTest` passes on the
+  legacy handlers, so schema-serde calls report the metric again (`67339fbecca`; `CoreMetricsTest` passes on the
   schema route).
-- *Serde parity in `codegen-generated-classes-test`.* Every test model sets `schemaSerde` (`9d857891a93`). Of the 74
+- *Serde parity in `codegen-generated-classes-test`.* Every test model sets `schemaSerde` (`1745eccadf9`). Of the 74
   failing tests, 32 are FU-32's C2J-only forms; the other 42 were resolved as follows. Matched to legacy: the awsQuery
-  result is the first child of `<OpResponse>`, whatever its name (`c177b38d592`); an empty response body reads as `""`
-  for a string `@httpPayload` (`d8c5f13478c`); a JSON-family error with no message gets the legacy message
+  result is the first child of `<OpResponse>`, whatever its name (`daf89650614`); an empty response body reads as `""`
+  for a string `@httpPayload` (`e2855c6b5fe`); a JSON-family error with no message gets the legacy message
   `Service returned error code <code>` or `Service returned HTTP status code <n>` on awsJson, restJson1 and rpcv2Cbor,
-  while restXml and awsQuery keep `null` as the legacy XML clients do (`91ac0ee962f`); an unmarshalling failure is
-  wrapped once by the request pipeline, with the legacy JSON clients' message (`e4ba5433334`). Accepted
-  deviations (`porting-deviations.md` Phase 5 policy rows 4, 7 and 8; tests updated in `6283196b171`):
+  while restXml and awsQuery keep `null` as the legacy XML clients do (`4efd39f13d9`); an unmarshalling failure is
+  wrapped once by the request pipeline, with the legacy JSON clients' message (`db2ae42bb6f`). Accepted
+  deviations (`porting-deviations.md` Phase 5 policy rows 4, 7 and 8; tests updated in `61af3f6860f`):
   a missing blob payload stays `null` (row 4, an earlier user decision); an explicit document
   `@httpPayload` is the body itself, a null document sends no body, and the whole body is read as the
   document (row 7, user decision, 2026-11-02; moving a service with this form, only bedrockagentcore
   `GetAgentCard` today, to schema serde changes its wire format); a malformed JSON success body is not
-  retried (row 8 and FU-49, user decision, 2026-11-02). `XmlCodec.ANY_WRAPPER_ELEMENT`, which the awsQuery fix
-  added, is `@SdkProtectedApi` (`5d822aeac3c`).
+  retried (row 8 and FU-52, user decision, 2026-11-02). `XmlCodec.ANY_WRAPPER_ELEMENT`, which the awsQuery fix
+  added, is `@SdkProtectedApi` (`907bfe6c359`).
 **Mock_Plugin (D.4).** `MockPlugin` sets placeholder `SdkHttpClient`/`SdkAsyncHttpClient` instances that open no
 connection, and adds an interceptor last. At `beforeTransmission` the interceptor records the request (once per
 attempt), picks the queued result with the same matcher order, and either throws a queued `MockedResult.Error` (inside
@@ -1076,7 +1076,7 @@ The resolved ShapeId is then looked up in the Error_Registry passed by the pipel
 
 Because the generated Error_Registry is service-wide, an error not listed in the operation's `errors` still resolves to its modeled type (Requirement 23.7).
 
-**Client-side failures.** A failure inside `serializeRequest` (for example a missing label) or a body parse failure on a success response becomes `SdkClientException("Unable to (un)marshall <op>: <cause>", cause)` for a direct caller of `serializeRequest` or `deserializeResponse`. No partial request or output is returned (Requirement 11.14). SDK clients and the Dynamic_Client call the protocol through `ClientProtocolHandlers`, whose response handler leaves out that wrapper, so the request pipeline wraps a success-body parse failure once, as it wraps a failure of a generated unmarshaller: `Unable to unmarshall response (<cause>). Response Code: <n>, Response Text: <text>` (sync) or `Unable to execute HTTP request: <cause>` (async), without the operation name, after one attempt *(shared-pipeline decision record, part B; legacy JSON clients retry it, FU-49)*.
+**Client-side failures.** A failure inside `serializeRequest` (for example a missing label) or a body parse failure on a success response becomes `SdkClientException("Unable to (un)marshall <op>: <cause>", cause)` for a direct caller of `serializeRequest` or `deserializeResponse`. No partial request or output is returned (Requirement 11.14). SDK clients and the Dynamic_Client call the protocol through `ClientProtocolHandlers`, whose response handler leaves out that wrapper, so the request pipeline wraps a success-body parse failure once, as it wraps a failure of a generated unmarshaller: `Unable to unmarshall response (<cause>). Response Code: <n>, Response Text: <text>` (sync) or `Unable to execute HTTP request: <cause>` (async), without the operation name, after one attempt *(shared-pipeline decision record, part B; legacy JSON clients retry it, FU-52)*.
 
 **Third-party protocols.** `ClientProtocol`, `ClientProtocolFactory`, `ProtocolSettings` and `HttpMessageExchange` are `@SdkProtectedApi` with Javadoc *(shared-pipeline decision record, part B; they were `@SdkPublicApi`, so a third-party protocol now builds on a protected API)*. A third party can implement a protocol and set it on any generated client builder or the Dynamic_Client without regenerating code (Requirement 11.11). Lookup by ShapeId uses `ClientProtocolFactories.forId(ShapeId)`; if nothing is registered, it throws `SdkClientException("No ClientProtocolFactory registered for <id>")` (Requirements 11.12, 11.15).
 
