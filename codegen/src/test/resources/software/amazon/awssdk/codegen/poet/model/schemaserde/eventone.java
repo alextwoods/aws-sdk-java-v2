@@ -5,6 +5,7 @@ import java.nio.ByteBuffer;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import software.amazon.awssdk.annotations.Generated;
@@ -13,7 +14,6 @@ import software.amazon.awssdk.annotations.NotThreadSafe;
 import software.amazon.awssdk.core.SdkBytes;
 import software.amazon.awssdk.core.SdkField;
 import software.amazon.awssdk.core.SdkPojo;
-import software.amazon.awssdk.core.schema.SchemaEquality;
 import software.amazon.awssdk.core.schema.SchemaSerdeSupport;
 import software.amazon.awssdk.core.schema.SdkFieldsFromSchema;
 import software.amazon.awssdk.schema.PreludeSchemas;
@@ -130,7 +130,12 @@ public class EventOne implements SdkPojo, Serializable, ToCopyableBuilder<EventO
 
   @Override
   public final int hashCode() {
-    return SchemaEquality.hashCode(this);
+    int hashCode = 1;
+    hashCode = 31 * hashCode + Objects.hashCode(kind());
+    hashCode = 31 * hashCode + Objects.hashCode(count());
+    hashCode = 31 * hashCode + Objects.hashCode(when());
+    hashCode = 31 * hashCode + Objects.hashCode(data());
+    return hashCode;
   }
 
   @Override
@@ -140,7 +145,18 @@ public class EventOne implements SdkPojo, Serializable, ToCopyableBuilder<EventO
 
   @Override
   public final boolean equalsBySdkFields(Object obj) {
-    return SchemaEquality.equals(this, obj);
+    if (this == obj) {
+      return true;
+    }
+    if (obj == null) {
+      return false;
+    }
+    if (!(obj instanceof EventOne)) {
+      return false;
+    }
+    EventOne other = (EventOne) obj;
+    return Objects.equals(kind(), other.kind()) && Objects.equals(count(), other.count())
+        && Objects.equals(when(), other.when()) && Objects.equals(data(), other.data());
   }
 
   /**

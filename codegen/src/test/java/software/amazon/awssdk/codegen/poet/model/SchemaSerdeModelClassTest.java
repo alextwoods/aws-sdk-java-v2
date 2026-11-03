@@ -375,6 +375,18 @@ class SchemaSerdeModelClassTest {
             assertThat(decodedEvent).isEqualTo(eventOne);
             assertThat(decodedEvent.hashCode()).isEqualTo(eventOne.hashCode());
 
+            // A Default* event equals an event with the same members built through the event class's own builder, in
+            // both directions, as in the legacy event classes.
+            Object publicBuilder = eventOneClass.getMethod("builder").invoke(null);
+            invoke(builderType, publicBuilder, "kind", String.class, "k");
+            invoke(builderType, publicBuilder, "count", Integer.class, 3);
+            invoke(builderType, publicBuilder, "data", SdkBytes.class, data);
+            Object builtEvent = ((SdkBuilder<?, ?>) publicBuilder).build();
+            assertThat(builtEvent.getClass()).isSameAs(eventOneClass);
+            assertThat(eventOne).isEqualTo(builtEvent);
+            assertThat(builtEvent).isEqualTo(eventOne);
+            assertThat(builtEvent.hashCode()).isEqualTo(eventOne.hashCode());
+
             // The schema's own builder builds the event class itself.
             assertThat(eventOneSchema.shapeBuilder().build().getClass()).isSameAs(eventOneClass);
 

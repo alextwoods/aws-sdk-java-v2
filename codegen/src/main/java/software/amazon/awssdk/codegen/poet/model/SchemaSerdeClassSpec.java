@@ -334,11 +334,14 @@ final class SchemaSerdeClassSpec {
     /**
      * Whether {@code hashCode} and {@code equalsBySdkFields} delegate to {@code SchemaEquality}: unless the
      * {@code generatedEqualsAndHashCode} customization is set, for a class other than an exception (which has no
-     * generated {@code equals}) whose schema members are exactly its non-streaming members in the same order, so that
-     * the schema walk compares and folds the same values in the same order as the generated methods.
+     * generated {@code equals}) or an event, whose schema members are exactly its non-streaming members in the same
+     * order, so that the schema walk compares and folds the same values in the same order as the generated methods.
+     * Events keep the generated {@code instanceof} check: they are the only non-final model classes, and their
+     * {@code Default*} subclasses must stay equal to an event built with the event class's own builder, which
+     * {@code SchemaEquality}'s exact-class check would reject.
      */
     boolean usesGenericEquality() {
-        if (!genericEquality || shape.getShapeType() == ShapeType.Exception) {
+        if (!genericEquality || shape.getShapeType() == ShapeType.Exception || shape.isEvent()) {
             return false;
         }
         List<MemberModel> members = shape.getNonStreamingMembers();
