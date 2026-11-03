@@ -12,9 +12,10 @@ reference. To move a C2J service module:
 
 1. Set `"schemaSerde": true` in every `customization.config` under the module's `codegen-resources`. A module with
    several model roots (DynamoDB has `dynamodb` and `dynamodbstreams`) sets it in each one; setting it in only some of
-   them fails generation.
+   them fails generation. Remove a `customServiceMetadata.protocol` entry that names a protocol the converter does
+   not map (Kinesis had `cbor`, which gives no protocol trait); Kinesis then sends awsJson1_1 (FU-55).
 2. Replace the dependencies on the legacy protocol module (`aws-json-protocol`, `aws-xml-protocol`,
-   `aws-query-protocol` or `smithy-rpcv2-protocol`) and `protocol-core` with:
+   `aws-query-protocol`, `smithy-rpcv2-protocol` or, for Kinesis, `aws-cbor-protocol`) and `protocol-core` with:
    - `schema`, for the generated schema classes;
    - `http-client-protocol`, for `ClientProtocolHandlers`, which the generated clients call
      (`dependency:analyze-only` fails the build without it);
@@ -23,8 +24,11 @@ reference. To move a C2J service module:
      `rpcv2-cbor-client-protocol`. Add the module of each other protocol a test or a `serviceProtocol(...)` value
      uses (CloudWatch also has `aws-json-client-protocol` and `aws-query-client-protocol`).
 
-   Keep the legacy protocol module and `protocol-core` while the module still generates any marshaller: event-stream
-   operations keep their generated marshallers, and so does a model root that gets no schemas (DynamoDB Streams).
+   Keep the legacy protocol module and `protocol-core` while the module still generates any marshaller: a model root
+   that gets no schemas (DynamoDB Streams), or an event-stream operation that stays on the legacy path because its
+   default protocol is awsQuery or ec2Query or an event class has no schema serde members. Other event-stream
+   operations run on the schema path and need no legacy module; keep `eventstream`, `http-auth-aws-eventstream` and
+   `aws-crt-client` dependencies as they are.
 3. Configure japicmp as `services/sqs/pom.xml` does: exclude `software.amazon.awssdk.services.<svc>.transform.*`,
    the `@SdkInternalApi` marshallers that are no longer generated; add the module to `includeModules` if the root
    `pom.xml` does not list it; and keep the `interfaces` execution and the compatibility-change overrides, with the
@@ -32,7 +36,12 @@ reference. To move a C2J service module:
 4. Set `<schema-serde.ban-smithy.skip>false</schema-serde.ban-smithy.skip>` in the module's properties, so the
    enforcer rule in `services/pom.xml` keeps Smithy out of the compile and runtime scopes.
 5. Move hand-written code and tests that use the generated `transform` marshallers off them.
-6. Build the module with its tests and japicmp (`mvn install -pl :<svc>`), and add it to the list above.
+6. For a service with event-stream operations, check the event-stream differences from the legacy SDK
+   (`docs/design/schema-serde/porting-deviations.md`, "Event stream encoders and decoders") before the move ships:
+   with event-stream input, run a real-endpoint integration test that sends events through the schema client
+   (no per-event `Content-Length`, FU-56); with non-string `eventheader` members, check that the service accepts typed
+   headers (FU-54); on restXml, check the event-stream error mapping (FU-59).
+7. Build the module with its tests and japicmp (`mvn install -pl :<svc>`), and add it to the list above.
 
 Moving a service back reverses these steps: remove the flag and restore the legacy dependencies and japicmp
 configuration of the Baseline_Build.

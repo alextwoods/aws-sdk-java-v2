@@ -80,9 +80,9 @@ with the duplicate pipeline):
   protocol (Requirement 11.11) must not depend on them. Passing them would need a change to the pipeline interfaces
   or stages, which is outside the shared pipeline's minimal footprint.
 - Streaming input wraps `clientProtocol.marshaller(op)` in the legacy `StreamingRequestMarshaller` or
-  `AsyncStreamingRequestMarshaller`. Event-stream operations keep their generated marshallers
-  (`SchemaOperationRouting.legacyReason`); `ClientProtocolHandlers` does not reject them, so a later schema event-stream
-  handler can be added behind `executionParams`.
+  `AsyncStreamingRequestMarshaller`. Event-stream operations route too: they call the event-stream methods of
+  `ClientProtocolHandlers` (decision record "Event streams on schema serde" below). *(Was: event-stream operations
+  keep their generated marshallers.)*
 - The adapters have no dependency on generated marshaller or unmarshaller types (`NoMarshallerDependencyTest` scans
   `ClientProtocolHandlers`; the pipeline interfaces it implements are allowed).
 
@@ -194,6 +194,41 @@ clients (`TransportHttpClients` over the test-local `CapturingClientTransport` a
 run through the shared pipeline. The legacy `test/protocol-tests` suite runs again while legacy marshallers exist
 (Requirement 32.9 amended).
 
+### Decision record: event streams on schema serde (2026-10-29)
+_Requirements: 14.4–14.8_
+**Decisions (user, `.agents/tasks/schema-event-streams/decisions.md`).** (1) Typed inbound event headers reach the
+schema decoder through an optional, additive hook on `EventStreamAsyncResponseTransformer.Builder` in aws-core (B2),
+its own commit; legacy behavior is unchanged when the hook is unset. (2) Kinesis is accepted on awsJson1_1 for all its
+operations, where the legacy client sends CBOR, until the service moves to rpcv2Cbor. (3) The Smithy
+`@eventStreamTests` runner is in scope, and the typed-header output cases pass. Branch:
+`feature/pov/schema-event-streams`.
+**How a schema-serde event-stream call runs.**
+- The generated async method calls `ClientProtocolHandlers`: `eventStreamExecutionParams(op)` for an output stream
+  (REST: the header-bound output handler; RPC: a `VoidSdkResponse` handler; the connection stays open), the events
+  encoded by `encodeEvents(op, bindings, publisher)` as the async request body (`withFullDuplex(true)` for a
+  bidirectional stream), and `eventStreamResponseTransformer(op, bindings, handler, future, serviceName)` as the
+  transformer. An input-only stream uses `executionParams(op)` with `withInitialRequestEvent(sendsInitialRequestEvent(op))`.
+  A generated `private static EventStreamBindings<Union> <union>Bindings()` per union names each event's member,
+  class and builder, the unknown event and the service's base exception builder.
+- `eventStreamResponseTransformer` builds the existing `EventStreamAsyncResponseTransformer` with
+  `messageDecoder(...)` set to the schema decoder (`EventStreamMessageDecoder`, `@SdkProtectedApi`, aws-core). The
+  transformer keeps its message classification, callback order and request-ID capture, and passes each raw `Message`
+  to the decoder instead of adapting it to an HTTP response for generated handlers. REST protocols wrap it in
+  `RestEventStreamAsyncResponseTransformer`, as legacy does.
+- RPC protocols serialize an event-stream input's other members as an ordinary JSON/CBOR body with
+  `Transfer-Encoding: chunked`, as the legacy marshaller does, and `EventStreamInitialRequestInterceptor` frames it as
+  the `initial-request` message. The request is byte-identical to legacy.
+- Exception and error messages map to the modeled exception or the base `<Svc>Exception` with legacy's
+  `AwsErrorDetails`, status code and request-ID rules. `error` messages always give the base exception (legacy maps an
+  `:error-code` that names an error member to that member; FU-58). restXml event errors are mapped like the JSON
+  protocols (accepted deviation D4).
+- `SchemaOperationRouting` keeps an event-stream operation on the legacy path only when the default protocol is
+  awsQuery or ec2Query, or an event class has no schema serde members. Legacy services generate byte-identical code.
+**Accepted differences from legacy** (`porting-deviations.md`, "Event stream encoders and decoders"): typed outbound
+event headers and typed inbound headers (Smithy-required; FU-54); D1–D4 from the wire-parity tests (user decision
+2026-11-03; FU-56, FU-59); `error` messages (FU-58); Kinesis on awsJson1_1 (decision 2; FU-55).
+**Services.** Bedrock Runtime, Transcribe Streaming, CloudWatch Logs and Kinesis are generated with schema serde, with
+japicmp against 2.49.6 (additions only, `transform.*` excluded).
 ### Scope
 
 In scope: the runtime modules and Codegen changes below, the Prototype_Service_Set (Requirement 33), generated protocol tests, benchmarks, and the size report. Out of scope: server frameworks, `ServerProtocol`, Sparrowhawk, and generating the whole fleet (phase 6 of the implementation order is listed but is not delivered by the prototype).
@@ -1207,8 +1242,8 @@ _Requirements: 14.1–14.8, 31.1–31.6_
 - Not ported: `AwsFrameEncoder`/`AwsFrameDecoder`. The SDK's existing `software.amazon.eventstream:eventstream` `Message`/`MessageDecoder` stays the wire codec, so framing and signing are byte-identical to today (`EventStreamV4PayloadSigner` is unchanged).
 - **Outbound (Requirement 14.4).** `AwsEventEncoderFactory` writes `eventHeader` members as message headers and the `eventPayload` member, or the remaining members through the protocol codec, as the body. It sets `:event-type` to the union member name.
 - **Inbound (Requirement 14.5).** The decoder picks the union member by `:event-type` and builds it through that member's `ShapeBuilder`. Unknown event types go to the generated visitor's default path (Requirement 14.8). `:message-type: exception` events resolve through the operation's error schemas, are signaled once, and terminate the stream (Requirement 14.6).
-- **Initial messages (Requirement 14.7).** For RPC protocols that send initial messages (`awsJson`, `rpcv2Cbor`), `RpcEventStreamsUtil` serializes the input's non-stream members as `initial-request` and reads `initial-response` before the first event.
-- **Public API (Requirement 14.8).** The public event stream API is unchanged: `EventStreamAsyncResponseTransformer`, generated response handlers and visitors, and `Publisher` inputs. The generated per-event marshallers and `EventStreamTaggedUnionPojoSupplier` are replaced by schema-driven encoders and decoders, which `EventStreamAsyncResponseTransformer` receives as `HttpResponseHandler` adapters.
+- **Initial messages (Requirement 14.7).** For RPC protocols that send initial messages (`awsJson`, `rpcv2Cbor`), `RpcEventStreamsUtil` serializes the input's non-stream members as `initial-request` and reads `initial-response` before the first event. *(As built: the protocol serializes the input's other members as an ordinary body, which `EventStreamInitialRequestInterceptor` frames as `initial-request`, as for legacy clients; the decoder reads `initial-response` with `decodeInitialEvent`. `RpcEventStreamsUtil` is not ported.)*
+- **Public API (Requirement 14.8).** The public event stream API is unchanged: `EventStreamAsyncResponseTransformer`, generated response handlers and visitors, and `Publisher` inputs. The generated per-event marshallers and `EventStreamTaggedUnionPojoSupplier` are replaced by schema-driven encoders and decoders. *(As built: the decoders reach `EventStreamAsyncResponseTransformer` through its optional `messageDecoder` hook (B2, decision record "Event streams on schema serde"), not as `HttpResponseHandler` adapters, which read every header as a string and so cannot carry typed headers.)*
 - **Dynamic client (Requirements 31.1–31.6).**
   - Streaming blobs are `DataStream` Documents, created with `Document.of(schema, DataStream)` from a `RequestBody`/`AsyncRequestBody`.
   - Event streams are `Publisher<Document>`; each Document's Discriminator picks the union member.
