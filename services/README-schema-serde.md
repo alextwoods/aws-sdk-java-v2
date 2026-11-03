@@ -2,8 +2,8 @@
 
 A C2J service module is generated with schema-based serialization when every `customization.config` under its
 `codegen-resources` sets `"schemaSerde": true` (sqs, route53, sns, cloudwatch, dynamodb, bedrockruntime,
-transcribestreaming; secretsmanager and account are generated from native Smithy models in `<module>/model/`); every
-other service keeps its generated marshallers.
+transcribestreaming, cloudwatchlogs; secretsmanager and account are generated from native Smithy models in
+`<module>/model/`); every other service keeps its generated marshallers.
 
 ## Moving a service to schema serde
 
