@@ -41,9 +41,9 @@ import software.amazon.smithy.model.Model;
  * client's {@code ClientProtocolHandlers}, and generate no marshaller, response handler or exception metadata mapping.
  * The fixture
  * service, {@code schema-routing.smithy}, defaults to rpcv2Cbor like CloudWatch and has routed operations (with a host
- * prefix, request compression, a required checksum, pagination) and two that stay on the legacy path (an event
- * stream, and an input class without schema serde members). The golden files of services generated from C2J (the
- * other client class tests) do not change.
+ * prefix, request compression, a required checksum, pagination, and output, input and bidirectional event streams) and
+ * one that stays on the legacy path (an input class without schema serde members). The golden files of services
+ * generated from C2J (the other client class tests) do not change.
  */
 class SchemaClientClassTest {
     /**
@@ -125,12 +125,76 @@ class SchemaClientClassTest {
             .isEqualTo("software.amazon.awssdk.services.demo.model.DemoOperations.listThings()");
         assertThat(routing.renamesOperation(model.getOperation("GetThing"))).isFalse();
 
-        assertThat(routing.legacyReason(model.getOperation("WatchThings"))).contains("event streams");
+        // Event streams are routed: output only, input only and bidirectional.
+        assertThat(routing.routes(model.getOperation("WatchThings"))).isTrue();
+        assertThat(routing.routes(model.getOperation("SendThings"))).isTrue();
+        assertThat(routing.routes(model.getOperation("ChatThings"))).isTrue();
+
         assertThat(routing.legacyReason(model.getOperation("CountThings"))).contains("no schema serde members");
         assertThat(routing.hasLegacyOperations(model.getOperations().values())).isTrue();
-        assertThatThrownBy(() -> routing.operationReference(model.getOperation("WatchThings")))
+        assertThatThrownBy(() -> routing.operationReference(model.getOperation("CountThings")))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("WatchThings is not routed through DemoOperations");
+            .hasMessageContaining("CountThings is not routed through DemoOperations");
+    }
+
+    @Test
+    void routing_withAQueryDefaultProtocol_keepsEventStreamOperationsOnTheLegacyPath() {
+        IntermediateModel model = model(resource().replace("@rpcv2Cbor\n@awsJson1_0\n@awsQuery\n", "@awsQuery\n"));
+        SchemaOperationRouting routing = routing(model);
+
+        for (String operation : new String[] {"WatchThings", "SendThings", "ChatThings"}) {
+            assertThat(routing.legacyReason(model.getOperation(operation))).as(operation)
+                .isEqualTo("the aws.protocols#awsQuery client protocol has no event streams");
+        }
+        assertThat(routing.routes(model.getOperation("GetThing"))).isTrue();
+    }
+
+    @Test
+    void routing_whenAnEventClassHasNoSchemaSerdeMembers_keepsTheOperationsOfItsEventStreamOnTheLegacyPath() {
+        IntermediateModel model = model(resource().replace("structure ThingChanged {",
+                                                           "structure ThingChanged {\n    Total: BigInteger"));
+        SchemaOperationRouting routing = routing(model);
+
+        for (String operation : new String[] {"WatchThings", "ChatThings"}) {
+            assertThat(routing.legacyReason(model.getOperation(operation))).as(operation)
+                .isEqualTo("the event classes of ThingEvents (ThingChanged) have no schema serde members");
+        }
+        assertThat(routing.routes(model.getOperation("SendThings"))).isTrue();
+    }
+
+    @Test
+    void routing_whenAnEventStreamErrorClassHasNoSchemaSerdeMembers_keepsTheOperationsOfItsEventStreamOnTheLegacyPath() {
+        IntermediateModel model = model(resource().replace("structure ThingFailed {",
+                                                           "structure ThingFailed {\n    Total: BigInteger"));
+        SchemaOperationRouting routing = routing(model);
+
+        assertThat(routing.legacyReason(model.getOperation("WatchThings")))
+            .isEqualTo("the event classes of ThingEvents (ThingFailedException) have no schema serde members");
+        // The error is also one of the service's errors, which keeps every other operation on the legacy path.
+        assertThat(routing.legacyReason(model.getOperation("SendThings")))
+            .isEqualTo("the error classes of [demo#ThingFailed] have no schema serde members");
+    }
+
+    @Test
+    void asyncClientClass_withRoutedEventStreams_generatesNoLegacyEventStreamCode() {
+        String async = PoetUtils.buildJavaFile(new AsyncClientClass(params(model()))).toString();
+
+        assertThat(async).contains("clientProtocol.eventStreamExecutionParams(DemoOperations.watchThings())",
+                                   "clientProtocol.eventStreamExecutionParams(DemoOperations.chatThings())",
+                                   "clientProtocol.executionParams(DemoOperations.sendThings())",
+                                   ".withInitialRequestEvent(clientProtocol.sendsInitialRequestEvent("
+                                   + "DemoOperations.sendThings()))",
+                                   "clientProtocol.encodeEvents(DemoOperations.chatThings(), thingInputsBindings(), "
+                                   + "requestStream)",
+                                   ".withFullDuplex(true)",
+                                   "private static EventStreamBindings<ThingEvents> thingEventsBindings()",
+                                   ".unknownEvent(ThingEvents.UNKNOWN)",
+                                   ".baseException(DemoException::builder)")
+                          .doesNotContain("EventStreamTaggedUnionJsonMarshaller", "EventStreamAsyncResponseTransformer",
+                                          "Executor executor", "WatchThingsRequestMarshaller",
+                                          "ThingAddedMarshaller", "EventStreamTaggedUnionPojoSupplier");
+        // An input-only event stream has no UNKNOWN event.
+        assertThat(async.substring(async.indexOf("thingInputsBindings() {"))).doesNotContain("UNKNOWN");
     }
 
     @Test
@@ -150,7 +214,6 @@ class SchemaClientClassTest {
     @Test
     void clientClasses_whenEveryOperationIsRouted_haveNoProtocolFactoryOrErrorResponseHandler() {
         IntermediateModel model = model();
-        model.getOperations().remove("WatchThings");
         model.getOperations().remove("CountThings");
 
         String sync = PoetUtils.buildJavaFile(new SyncClientClass(params(model))).toString();
@@ -169,7 +232,9 @@ class SchemaClientClassTest {
 
     @Test
     void syncClientClass_withoutEventStreamMethods_doesNotCountTheEventStreamOperationAsLegacy() {
-        IntermediateModel model = model();
+        // WatchThings and ChatThings stay on the legacy path: their event class has no schema serde members.
+        IntermediateModel model = model(resource().replace("structure ThingChanged {",
+                                                           "structure ThingChanged {\n    Total: BigInteger"));
         model.getOperations().remove("CountThings");
 
         String sync = PoetUtils.buildJavaFile(new SyncClientClass(params(model))).toString();
@@ -181,7 +246,7 @@ class SchemaClientClassTest {
 
     @Test
     void routing_withAStreamingBlobAndAnRpcDefaultProtocol_keepsTheOperationOnTheLegacyPath() {
-        String src = resource().replace(", CountThings]", ", CountThings, UploadThing]")
+        String src = resource().replace(", ChatThings]", ", ChatThings, UploadThing]")
                      + "\noperation UploadThing {\n    input: UploadThingRequest\n    output: UploadThingResponse\n}\n"
                      + "structure UploadThingRequest {\n    @httpPayload\n    Body: ThingBody = \"\"\n}\n"
                      + "structure UploadThingResponse {}\n"
@@ -242,10 +307,10 @@ class SchemaClientClassTest {
     }
 
     /**
-     * The fixture without the two operations that stay on the legacy path: a schema-based service (task 5.1).
+     * The fixture without the operation that stays on the legacy path: a schema-based service (task 5.1).
      */
     private static IntermediateModel schemaBasedModel() {
-        IntermediateModel model = model(resource().replace(", WatchThings, CountThings]", "]"));
+        IntermediateModel model = model(resource().replace(", CountThings,", ","));
         assertThat(SchemaOperationRouting.routesEveryOperation(model, params(model).getSchemaCodegen())).isTrue();
         return model;
     }

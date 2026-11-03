@@ -16,7 +16,7 @@ use smithy.protocols#rpcv2Cbor
 @awsQuery
 service DemoService {
     version: "2024-01-01"
-    operations: [GetThing, PutThing, ListThings, WatchThings, CountThings]
+    operations: [GetThing, PutThing, ListThings, WatchThings, CountThings, SendThings, ChatThings]
     errors: [InternalFault]
 }
 
@@ -43,10 +43,22 @@ operation ListThings {
     output: ListThingsResponse
 }
 
-/// An event-stream operation, which stays on the legacy path.
+/// An operation with an output event stream.
 operation WatchThings {
     input: WatchThingsRequest
     output: WatchThingsResponse
+}
+
+/// An operation with an input event stream only.
+operation SendThings {
+    input: SendThingsRequest
+    output: SendThingsResponse
+}
+
+/// A bidirectional event-stream operation whose input also has a member of the initial request.
+operation ChatThings {
+    input: ChatThingsRequest
+    output: ChatThingsResponse
 }
 
 /// An operation whose input class has no schema serde members (a BigInteger member), which stays on the legacy path.
@@ -99,9 +111,41 @@ structure WatchThingsResponse {
 @streaming
 union ThingEvents {
     Changed: ThingChanged
+    Failed: ThingFailed
 }
 
 structure ThingChanged {
+    Name: String
+}
+
+@error("client")
+structure ThingFailed {
+    message: String
+}
+
+structure SendThingsRequest {
+    Events: ThingInputs
+}
+
+structure SendThingsResponse {
+    Count: Integer
+}
+
+structure ChatThingsRequest {
+    Name: String
+    Events: ThingInputs
+}
+
+structure ChatThingsResponse {
+    Events: ThingEvents
+}
+
+@streaming
+union ThingInputs {
+    Added: ThingAdded
+}
+
+structure ThingAdded {
     Name: String
 }
 

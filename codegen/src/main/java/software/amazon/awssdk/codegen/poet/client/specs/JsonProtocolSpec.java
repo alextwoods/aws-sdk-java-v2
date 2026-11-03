@@ -414,29 +414,6 @@ public class JsonProtocolSpec implements ProtocolSpec {
         }
     }
 
-    /**
-     * For event streaming our future notification is a bit complicated. We create a different future that is not tied
-     * to the lifecycle of the wire request. Successful completion of the future is signalled in
-     * {@link EventStreamAsyncResponseTransformer}. Failure is notified via the normal future (the one returned by the client
-     * handler).
-     *
-     *
-     * @param responseHandlerName Variable name of response handler customer passed in.
-     * @return whenComplete to append to future.
-     */
-    private String eventStreamOutputWhenComplete(String responseHandlerName) {
-        return String.format(".whenComplete((r, e) -> {%n"
-                             + "     if (e != null) {%n"
-                             + "         try {"
-                             + "             %s.exceptionOccurred(e);%n"
-                             + "         } finally {"
-                             + "             future.completeExceptionally(e);"
-                             + "         }"
-                             + "     }"
-                             + "%s"
-                             + "})", responseHandlerName, publishMetrics());
-    }
-
 
     @Override
     public Optional<MethodSpec> createErrorResponseHandler() {

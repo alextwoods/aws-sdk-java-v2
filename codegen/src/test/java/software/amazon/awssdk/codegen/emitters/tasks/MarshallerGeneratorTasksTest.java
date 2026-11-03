@@ -34,12 +34,14 @@ import software.amazon.smithy.model.Model;
 /**
  * A schema-based service, whose operations all run on the schema-based pipeline path, generates no {@code transform}
  * marshallers; every other service keeps them (task 5.1, Requirement 17.12). The fixture is the client tests'
- * {@code schema-routing.smithy}: rpcv2Cbor like CloudWatch, with an event-stream operation and one whose input class
- * has no schema serde members, which stay on the legacy path.
+ * {@code schema-routing.smithy}: rpcv2Cbor like CloudWatch, with routed event-stream operations and one operation whose
+ * input class has no schema serde members, which stays on the legacy path.
  */
 class MarshallerGeneratorTasksTest {
-    private static final String ALL_OPERATIONS = "operations: [GetThing, PutThing, ListThings, WatchThings, CountThings]";
-    private static final String ROUTED_OPERATIONS = "operations: [GetThing, PutThing, ListThings]";
+    private static final String ALL_OPERATIONS =
+        "operations: [GetThing, PutThing, ListThings, WatchThings, CountThings, SendThings, ChatThings]";
+    private static final String ROUTED_OPERATIONS =
+        "operations: [GetThing, PutThing, ListThings, WatchThings, SendThings, ChatThings]";
 
     @Test
     void createTasks_whenEveryOperationIsRouted_generatesNoMarshallers() {
@@ -52,9 +54,9 @@ class MarshallerGeneratorTasksTest {
 
     @Test
     void createTasks_whenAnOperationStaysOnTheLegacyPath_generatesEveryRequestMarshaller() throws Exception {
-        // The event-stream operation (methods only in the async client) keeps the whole service on marshallers.
+        // The operation whose input class has no schema serde members keeps the whole service on marshallers.
         IntermediateModel model = model(resource().replace(ALL_OPERATIONS,
-                                                           "operations: [GetThing, PutThing, ListThings, WatchThings]"));
+                                                           "operations: [GetThing, PutThing, ListThings, CountThings]"));
         GeneratorTaskParams params = params(model);
 
         assertThat(SchemaOperationRouting.routesEveryOperation(model, params.getSchemaCodegen())).isFalse();

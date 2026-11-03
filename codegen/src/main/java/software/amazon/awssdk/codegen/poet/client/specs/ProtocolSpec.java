@@ -205,6 +205,40 @@ public interface ProtocolSpec {
 
 
     /**
+     * Whether the async client generates the legacy event-stream code of the operation: the
+     * {@code EventStreamTaggedUnionJsonMarshaller} of its input events, and the {@code executor} field that legacy
+     * event-stream output transformers take. True unless the operation uses schema-based serialization
+     * ({@link SchemaOperationsProtocolSpec}).
+     *
+     * @param opModel an operation of the client
+     */
+    default boolean generatesLegacyEventStreamCode(OperationModel opModel) {
+        return true;
+    }
+
+    /**
+     * For event streaming our future notification is a bit complicated. We create a different future that is not tied
+     * to the lifecycle of the wire request. Successful completion of the future is signalled in
+     * {@code EventStreamAsyncResponseTransformer}. Failure is notified via the normal future (the one returned by the
+     * client handler).
+     *
+     * @param responseHandlerName Variable name of response handler customer passed in.
+     * @return whenComplete to append to future.
+     */
+    default String eventStreamOutputWhenComplete(String responseHandlerName) {
+        return String.format(".whenComplete((r, e) -> {%n"
+                             + "     if (e != null) {%n"
+                             + "         try {"
+                             + "             %s.exceptionOccurred(e);%n"
+                             + "         } finally {"
+                             + "             future.completeExceptionally(e);"
+                             + "         }"
+                             + "     }"
+                             + "%s"
+                             + "})", responseHandlerName, publishMetrics());
+    }
+
+    /**
      * Need to notify the response handler/response transformer if the future is completed exceptionally.
      *
      * @param responseHandlerName Variable name of response handler customer passed in.

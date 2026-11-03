@@ -65,6 +65,7 @@ import software.amazon.awssdk.services.demo.model.ListThingsRequest;
 import software.amazon.awssdk.services.demo.model.ListThingsResponse;
 import software.amazon.awssdk.services.demo.model.PutThingRequest;
 import software.amazon.awssdk.services.demo.model.PutThingResponse;
+import software.amazon.awssdk.services.demo.model.ThingFailedException;
 import software.amazon.awssdk.services.demo.model.ThingNotFoundException;
 import software.amazon.awssdk.services.demo.transform.CountThingsRequestMarshaller;
 import software.amazon.awssdk.utils.Logger;
@@ -136,6 +137,9 @@ final class DefaultDemoClient implements DemoClient {
             case "InternalFault":
                 return Optional.of(ExceptionMetadata.builder().errorCode("InternalFault")
                         .exceptionBuilderSupplier(InternalException::builder).build());
+            case "ThingFailed":
+                return Optional.of(ExceptionMetadata.builder().errorCode("ThingFailed")
+                        .exceptionBuilderSupplier(ThingFailedException::builder).build());
             default:
                 return Optional.empty();
             }

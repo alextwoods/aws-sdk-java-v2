@@ -156,7 +156,7 @@ public final class AsyncClientClass extends AsyncClientInterface {
             .addFields(protocolSpec.additionalFields());
 
         // Kinesis doesn't support CBOR for STS yet so need another protocol factory for JSON
-        if (model.getMetadata().isCborProtocol()) {
+        if (usesCborJsonProtocolFactory()) {
             type.addField(AwsJsonProtocolFactory.class, "jsonProtocolFactory", PRIVATE, FINAL);
         }
 
@@ -249,10 +249,10 @@ public final class AsyncClientClass extends AsyncClientInterface {
             }
         }
         builder.addCode(protocolSpec.additionalConstructorStatements());
-        if (model.getMetadata().isCborProtocol()) {
+        if (usesCborJsonProtocolFactory()) {
             builder.addStatement("this.jsonProtocolFactory = init($T.builder()).build()", AwsJsonProtocolFactory.class);
         }
-        if (hasOperationWithEventStreamOutput()) {
+        if (hasLegacyOperationWithEventStreamOutput()) {
             classBuilder.addField(FieldSpec.builder(ClassName.get(Executor.class), "executor", PRIVATE, FINAL)
                                            .build());
             builder.addStatement("this.executor = clientConfiguration.option($T.FUTURE_COMPLETION_EXECUTOR)",
@@ -291,8 +291,21 @@ public final class AsyncClientClass extends AsyncClientInterface {
         return model.hasWaiters() || model.getCustomizationConfig().getBatchManagerSupported();
     }
 
-    private boolean hasOperationWithEventStreamOutput() {
-        return model.getOperations().values().stream().anyMatch(OperationModel::hasEventStreamOutput);
+    /**
+     * Whether an operation with an output event stream generates the legacy event-stream code, whose transformer takes
+     * the {@code executor} field.
+     */
+    private boolean hasLegacyOperationWithEventStreamOutput() {
+        return model.getOperations().values().stream()
+                    .anyMatch(o -> o.hasEventStreamOutput() && protocolSpec.generatesLegacyEventStreamCode(o));
+    }
+
+    /**
+     * Whether a CBOR client needs the JSON protocol factory of Kinesis's event-stream operations: only alongside the
+     * CBOR protocol factory.
+     */
+    private boolean usesCborJsonProtocolFactory() {
+        return model.getMetadata().isCborProtocol() && protocolSpec.usesProtocolFactory();
     }
 
     private MethodSpec nameMethod() {
@@ -472,7 +485,7 @@ public final class AsyncClientClass extends AsyncClientInterface {
     }
 
     private CodeBlock eventToByteBufferPublisher(OperationModel opModel) {
-        if (!opModel.hasEventStreamInput()) {
+        if (!opModel.hasEventStreamInput() || !protocolSpec.generatesLegacyEventStreamCode(opModel)) {
             return CodeBlock.builder().build();
         }
 

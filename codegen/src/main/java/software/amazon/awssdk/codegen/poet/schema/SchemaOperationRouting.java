@@ -27,8 +27,10 @@ import java.util.Set;
 import java.util.TreeSet;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.codegen.model.intermediate.IntermediateModel;
+import software.amazon.awssdk.codegen.model.intermediate.MemberModel;
 import software.amazon.awssdk.codegen.model.intermediate.OperationModel;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeModel;
+import software.amazon.awssdk.codegen.poet.eventstream.EventStreamUtils;
 import software.amazon.smithy.model.shapes.ShapeId;
 
 /**
@@ -48,6 +50,12 @@ public final class SchemaOperationRouting {
      */
     private static final Set<ShapeId> HTTP_BINDING_PROTOCOLS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
         ShapeId.from("aws.protocols#restJson1"), ShapeId.from("aws.protocols#restXml"))));
+
+    /**
+     * The protocols whose client protocol has no event stream encoder or decoders.
+     */
+    private static final Set<ShapeId> NO_EVENT_STREAM_PROTOCOLS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+        ShapeId.from("aws.protocols#awsQuery"), ShapeId.from("aws.protocols#ec2Query"))));
 
     private final OperationsClassSpec operations;
     private final ClassName operationsClass;
@@ -124,7 +132,9 @@ public final class SchemaOperationRouting {
      * Why an operation stays on the legacy path, or null if it is routed.
      *
      * <ul>
-     *     <li>Event-stream input or output: the client protocols reject event streams.</li>
+     *     <li>Event-stream input or output when the default protocol has no event streams (awsQuery, ec2Query), or when
+     *     an event or error member of the event stream has no class with schema serde members
+     *     ({@link SchemaSerdeModel}), which the client protocol's event encoder and decoders build and read.</li>
      *     <li>A streaming blob input or output when the default protocol has no HTTP bindings (awsJson1_0, awsJson1_1,
      *     rpcv2Cbor, awsQuery, ec2Query): Smithy binds a streaming blob only through {@code @httpPayload}, so those client
      *     protocols reject it; no AWS service models one. The restJson1 and restXml protocols bind it.</li>
@@ -139,7 +149,10 @@ public final class SchemaOperationRouting {
      */
     public String legacyReason(OperationModel operation) {
         if (operation.hasEventStreamInput() || operation.hasEventStreamOutput()) {
-            return "event streams are not supported by the client protocols yet";
+            String reason = eventStreamReason(operation);
+            if (reason != null) {
+                return reason;
+            }
         }
         if (hasStreamingBlob(operation) && !HTTP_BINDING_PROTOCOLS.contains(defaultProtocol)) {
             return "streaming blob members are bound only by HTTP binding protocols, not " + defaultProtocol;
@@ -154,6 +167,42 @@ public final class SchemaOperationRouting {
             return "the error classes of " + errorsWithoutSerde + " have no schema serde members";
         }
         return null;
+    }
+
+    /**
+     * Why an operation with an event stream stays on the legacy path for its event streams, or null: the default
+     * protocol has no event streams, or an event or error member of the input or output event stream has no class
+     * with schema serde members, which the client protocol's event encoder and decoders need.
+     */
+    private String eventStreamReason(OperationModel operation) {
+        if (NO_EVENT_STREAM_PROTOCOLS.contains(defaultProtocol)) {
+            return "the " + defaultProtocol + " client protocol has no event streams";
+        }
+        if (operation.hasEventStreamInput()) {
+            String reason = eventClassesReason(EventStreamUtils.getEventStreamInRequest(operation.getInputShape()));
+            if (reason != null) {
+                return reason;
+            }
+        }
+        if (operation.hasEventStreamOutput()) {
+            return eventClassesReason(EventStreamUtils.getEventStreamInResponse(operation.getOutputShape()));
+        }
+        return null;
+    }
+
+    private String eventClassesReason(ShapeModel eventStream) {
+        Set<String> missing = new TreeSet<>();
+        for (MemberModel member : eventStream.getMembers()) {
+            ShapeModel memberShape = member.getShape();
+            if (memberShape != null && serde.entry(memberShape.getShapeName()) == null) {
+                missing.add(memberShape.getShapeName());
+            }
+        }
+        if (missing.isEmpty()) {
+            return null;
+        }
+        return "the event classes of " + eventStream.getShapeName() + " (" + String.join(", ", missing)
+               + ") have no schema serde members";
     }
 
     /**

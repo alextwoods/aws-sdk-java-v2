@@ -7,9 +7,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import org.reactivestreams.Publisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.annotations.Generated;
@@ -19,24 +19,21 @@ import software.amazon.awssdk.awscore.client.handler.AwsAsyncClientHandler;
 import software.amazon.awssdk.awscore.endpoints.AwsEndpointAttribute;
 import software.amazon.awssdk.awscore.endpoints.AwsEndpointProviderUtils;
 import software.amazon.awssdk.awscore.endpoints.authscheme.EndpointAuthScheme;
-import software.amazon.awssdk.awscore.eventstream.EventStreamAsyncResponseTransformer;
-import software.amazon.awssdk.awscore.eventstream.EventStreamTaggedUnionPojoSupplier;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import software.amazon.awssdk.awscore.internal.AwsProtocolMetadata;
 import software.amazon.awssdk.awscore.internal.AwsServiceProtocol;
 import software.amazon.awssdk.awscore.retry.AwsRetryStrategy;
 import software.amazon.awssdk.core.RequestOverrideConfiguration;
 import software.amazon.awssdk.core.SdkPlugin;
-import software.amazon.awssdk.core.SdkPojoBuilder;
 import software.amazon.awssdk.core.SdkRequest;
 import software.amazon.awssdk.core.SdkResponse;
 import software.amazon.awssdk.core.SelectedAuthScheme;
+import software.amazon.awssdk.core.async.AsyncRequestBody;
+import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
-import software.amazon.awssdk.core.client.config.SdkAdvancedAsyncClientOption;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
 import software.amazon.awssdk.core.client.handler.AsyncClientHandler;
-import software.amazon.awssdk.core.client.handler.AttachHttpMetadataResponseHandler;
 import software.amazon.awssdk.core.client.handler.ClientExecutionParams;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.http.HttpResponseHandler;
@@ -46,7 +43,6 @@ import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.trait.HttpChecksumRequired;
 import software.amazon.awssdk.core.internal.interceptor.trait.RequestCompression;
 import software.amazon.awssdk.core.metrics.CoreMetric;
-import software.amazon.awssdk.core.protocol.VoidSdkResponse;
 import software.amazon.awssdk.core.retry.RetryMode;
 import software.amazon.awssdk.endpoints.Endpoint;
 import software.amazon.awssdk.http.auth.spi.scheme.AuthSchemeOption;
@@ -54,6 +50,7 @@ import software.amazon.awssdk.metrics.MetricCollector;
 import software.amazon.awssdk.metrics.MetricPublisher;
 import software.amazon.awssdk.metrics.NoOpMetricCollector;
 import software.amazon.awssdk.protocols.client.http.ClientProtocolHandlers;
+import software.amazon.awssdk.protocols.client.http.EventStreamBindings;
 import software.amazon.awssdk.protocols.core.ExceptionMetadata;
 import software.amazon.awssdk.protocols.json.AwsJsonProtocol;
 import software.amazon.awssdk.protocols.json.BaseAwsJsonProtocolFactory;
@@ -67,6 +64,8 @@ import software.amazon.awssdk.services.demo.endpoints.DemoEndpointProvider;
 import software.amazon.awssdk.services.demo.endpoints.internal.DemoEndpointResolverUtils;
 import software.amazon.awssdk.services.demo.internal.DemoServiceClientConfigurationBuilder;
 import software.amazon.awssdk.services.demo.internal.ServiceVersionInfo;
+import software.amazon.awssdk.services.demo.model.ChatThingsRequest;
+import software.amazon.awssdk.services.demo.model.ChatThingsResponseHandler;
 import software.amazon.awssdk.services.demo.model.CountThingsRequest;
 import software.amazon.awssdk.services.demo.model.CountThingsResponse;
 import software.amazon.awssdk.services.demo.model.DemoException;
@@ -78,13 +77,17 @@ import software.amazon.awssdk.services.demo.model.ListThingsRequest;
 import software.amazon.awssdk.services.demo.model.ListThingsResponse;
 import software.amazon.awssdk.services.demo.model.PutThingRequest;
 import software.amazon.awssdk.services.demo.model.PutThingResponse;
+import software.amazon.awssdk.services.demo.model.SendThingsRequest;
+import software.amazon.awssdk.services.demo.model.SendThingsResponse;
 import software.amazon.awssdk.services.demo.model.ThingEvents;
+import software.amazon.awssdk.services.demo.model.ThingFailedException;
+import software.amazon.awssdk.services.demo.model.ThingInputs;
 import software.amazon.awssdk.services.demo.model.ThingNotFoundException;
 import software.amazon.awssdk.services.demo.model.WatchThingsRequest;
-import software.amazon.awssdk.services.demo.model.WatchThingsResponse;
 import software.amazon.awssdk.services.demo.model.WatchThingsResponseHandler;
+import software.amazon.awssdk.services.demo.model.thingevents.DefaultChanged;
+import software.amazon.awssdk.services.demo.model.thinginputs.DefaultAdded;
 import software.amazon.awssdk.services.demo.transform.CountThingsRequestMarshaller;
-import software.amazon.awssdk.services.demo.transform.WatchThingsRequestMarshaller;
 import software.amazon.awssdk.utils.CompletableFutureUtils;
 import software.amazon.awssdk.utils.Validate;
 
@@ -109,8 +112,6 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
 
     private final ClientProtocolHandlers clientProtocol;
 
-    private final Executor executor;
-
     protected DefaultDemoAsyncClient(SdkClientConfiguration clientConfiguration) {
         this.clientHandler = new AwsAsyncClientHandler(clientConfiguration);
         this.clientConfiguration = clientConfiguration.toBuilder().option(SdkClientOption.SDK_CLIENT, this)
@@ -118,7 +119,75 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
         this.protocolFactory = init(SmithyRpcV2CborProtocolFactory.builder()).build();
         this.clientProtocol = ClientProtocolHandlers.create(this.clientConfiguration.option(SdkClientOption.CLIENT_PROTOCOL),
                 this.clientConfiguration);
-        this.executor = clientConfiguration.option(SdkAdvancedAsyncClientOption.FUTURE_COMPLETION_EXECUTOR);
+    }
+
+    /**
+     * A bidirectional event-stream operation whose input also has a member of the initial request.
+     *
+     * @param chatThingsRequest
+     * @return A Java Future containing the result of the ChatThings operation returned by the service.<br/>
+     *         The CompletableFuture returned by this method can be completed exceptionally with the following
+     *         exceptions. The exception returned is wrapped with CompletionException, so you need to invoke
+     *         {@link Throwable#getCause} to retrieve the underlying exception.
+     *         <ul>
+     *         <li>InternalException</li>
+     *         <li>SdkException Base class for all exceptions that can be thrown by the SDK (both service and client).
+     *         Can be used for catch all scenarios.</li>
+     *         <li>SdkClientException If any client side error occurs such as an IO related failure, failure to get
+     *         credentials, etc.</li>
+     *         <li>DemoException Base class for all service exceptions. Unknown exceptions will be thrown as an instance
+     *         of this type.</li>
+     *         </ul>
+     * @sample DemoAsyncClient.ChatThings
+     * @see <a href="https://docs.aws.amazon.com/goto/WebAPI/demo-2024-01-01/ChatThings" target="_top">AWS API
+     *      Documentation</a>
+     */
+    @Override
+    public CompletableFuture<Void> chatThings(ChatThingsRequest chatThingsRequest, Publisher<ThingInputs> requestStream,
+            ChatThingsResponseHandler asyncResponseHandler) {
+        SdkClientConfiguration clientConfiguration = updateSdkClientConfiguration(chatThingsRequest, this.clientConfiguration);
+        List<MetricPublisher> metricPublishers = resolveMetricPublishers(clientConfiguration, chatThingsRequest
+                .overrideConfiguration().orElse(null));
+        MetricCollector apiCallMetricCollector = metricPublishers.isEmpty() ? NoOpMetricCollector.create() : MetricCollector
+                .create("ApiCall");
+        try {
+            apiCallMetricCollector.reportMetric(CoreMetric.SERVICE_ID, "Demo");
+            apiCallMetricCollector.reportMetric(CoreMetric.OPERATION_NAME, "ChatThings");
+            CompletableFuture<Void> future = new CompletableFuture<>();
+            AsyncResponseTransformer<SdkResponse, Void> asyncResponseTransformer = clientProtocol.eventStreamResponseTransformer(
+                    DemoOperations.chatThings(), thingEventsBindings(), asyncResponseHandler, future, serviceName());
+
+            CompletableFuture<Void> executeFuture = clientHandler.execute(
+                    clientProtocol
+                            .eventStreamExecutionParams(DemoOperations.chatThings())
+                            .withProtocolMetadata(protocolMetadata)
+                            .withRequestConfiguration(clientConfiguration)
+                            .withInput(chatThingsRequest)
+                            .withMetricCollector(apiCallMetricCollector)
+                            .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
+                            .withEndpointResolver(this::resolveEndpoint)
+                            .withAsyncRequestBody(
+                                    AsyncRequestBody.fromPublisher(clientProtocol.encodeEvents(DemoOperations.chatThings(),
+                                            thingInputsBindings(), requestStream))).withFullDuplex(true),
+                    asyncResponseTransformer);
+            CompletableFuture<Void> whenCompleted = executeFuture.whenComplete((r, e) -> {
+                if (e != null) {
+                    try {
+                        asyncResponseHandler.exceptionOccurred(e);
+                    } finally {
+                        future.completeExceptionally(e);
+                    }
+                }
+                metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
+            });
+            executeFuture = CompletableFutureUtils.forwardExceptionTo(whenCompleted, executeFuture);
+            return CompletableFutureUtils.forwardExceptionTo(future, executeFuture);
+        } catch (Throwable t) {
+            runAndLogError(log, "Exception thrown in exceptionOccurred callback, ignoring",
+                    () -> asyncResponseHandler.exceptionOccurred(t));
+            metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
+            return CompletableFutureUtils.failedFuture(t);
+        }
     }
 
     /**
@@ -168,6 +237,9 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
                 case "InternalFault":
                     return Optional.of(ExceptionMetadata.builder().errorCode("InternalFault")
                             .exceptionBuilderSupplier(InternalException::builder).build());
+                case "ThingFailed":
+                    return Optional.of(ExceptionMetadata.builder().errorCode("ThingFailed")
+                            .exceptionBuilderSupplier(ThingFailedException::builder).build());
                 default:
                     return Optional.empty();
                 }
@@ -348,7 +420,63 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
     }
 
     /**
-     * An event-stream operation, which stays on the legacy path.
+     * An operation with an input event stream only.
+     *
+     * @param sendThingsRequest
+     * @return A Java Future containing the result of the SendThings operation returned by the service.<br/>
+     *         The CompletableFuture returned by this method can be completed exceptionally with the following
+     *         exceptions. The exception returned is wrapped with CompletionException, so you need to invoke
+     *         {@link Throwable#getCause} to retrieve the underlying exception.
+     *         <ul>
+     *         <li>InternalException</li>
+     *         <li>SdkException Base class for all exceptions that can be thrown by the SDK (both service and client).
+     *         Can be used for catch all scenarios.</li>
+     *         <li>SdkClientException If any client side error occurs such as an IO related failure, failure to get
+     *         credentials, etc.</li>
+     *         <li>DemoException Base class for all service exceptions. Unknown exceptions will be thrown as an instance
+     *         of this type.</li>
+     *         </ul>
+     * @sample DemoAsyncClient.SendThings
+     * @see <a href="https://docs.aws.amazon.com/goto/WebAPI/demo-2024-01-01/SendThings" target="_top">AWS API
+     *      Documentation</a>
+     */
+    @Override
+    public CompletableFuture<SendThingsResponse> sendThings(SendThingsRequest sendThingsRequest,
+            Publisher<ThingInputs> requestStream) {
+        SdkClientConfiguration clientConfiguration = updateSdkClientConfiguration(sendThingsRequest, this.clientConfiguration);
+        List<MetricPublisher> metricPublishers = resolveMetricPublishers(clientConfiguration, sendThingsRequest
+                .overrideConfiguration().orElse(null));
+        MetricCollector apiCallMetricCollector = metricPublishers.isEmpty() ? NoOpMetricCollector.create() : MetricCollector
+                .create("ApiCall");
+        try {
+            apiCallMetricCollector.reportMetric(CoreMetric.SERVICE_ID, "Demo");
+            apiCallMetricCollector.reportMetric(CoreMetric.OPERATION_NAME, "SendThings");
+
+            CompletableFuture<SendThingsResponse> executeFuture = clientHandler.execute(clientProtocol
+                    .executionParams(DemoOperations.sendThings())
+                    .withProtocolMetadata(protocolMetadata)
+                    .withRequestConfiguration(clientConfiguration)
+                    .withInput(sendThingsRequest)
+                    .withMetricCollector(apiCallMetricCollector)
+                    .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
+                    .withEndpointResolver(this::resolveEndpoint)
+                    .withAsyncRequestBody(
+                            AsyncRequestBody.fromPublisher(clientProtocol.encodeEvents(DemoOperations.sendThings(),
+                                    thingInputsBindings(), requestStream)))
+                    .withInitialRequestEvent(clientProtocol.sendsInitialRequestEvent(DemoOperations.sendThings())));
+            CompletableFuture<SendThingsResponse> whenCompleted = executeFuture.whenComplete((r, e) -> {
+                metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
+            });
+            executeFuture = CompletableFutureUtils.forwardExceptionTo(whenCompleted, executeFuture);
+            return executeFuture;
+        } catch (Throwable t) {
+            metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
+            return CompletableFutureUtils.failedFuture(t);
+        }
+    }
+
+    /**
+     * An operation with an output event stream.
      *
      * @param watchThingsRequest
      * @return A Java Future containing the result of the WatchThings operation returned by the service.<br/>
@@ -379,62 +507,16 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
         try {
             apiCallMetricCollector.reportMetric(CoreMetric.SERVICE_ID, "Demo");
             apiCallMetricCollector.reportMetric(CoreMetric.OPERATION_NAME, "WatchThings");
-            JsonOperationMetadata operationMetadata = JsonOperationMetadata.builder().hasStreamingSuccessResponse(false)
-                    .isPayloadJson(true).build();
-
-            HttpResponseHandler<WatchThingsResponse> responseHandler = new AttachHttpMetadataResponseHandler(
-                    protocolFactory.createResponseHandler(operationMetadata, WatchThingsResponse::builder));
-
-            HttpResponseHandler<SdkResponse> voidResponseHandler = protocolFactory.createResponseHandler(JsonOperationMetadata
-                    .builder().isPayloadJson(false).hasStreamingSuccessResponse(true).build(), VoidSdkResponse::builder);
-
-            HttpResponseHandler<? extends ThingEvents> eventResponseHandler = protocolFactory.createResponseHandler(
-                    JsonOperationMetadata.builder().isPayloadJson(true).hasStreamingSuccessResponse(false).build(),
-                    EventStreamTaggedUnionPojoSupplier.builder().putSdkPojoSupplier("Changed", ThingEvents::changedBuilder)
-                            .defaultSdkPojoSupplier(() -> new SdkPojoBuilder(ThingEvents.UNKNOWN)).build());
-
-            Function<String, Optional<ExceptionMetadata>> eventstreamExceptionMetadataMapper = errorCode -> {
-                switch (errorCode) {
-                default:
-                    return Optional.empty();
-                }
-            };
-
-            HttpResponseHandler<AwsServiceException> errorEventResponseHandler = createErrorResponseHandler(protocolFactory,
-                    operationMetadata, eventstreamExceptionMetadataMapper);
-
-            Function<String, Optional<ExceptionMetadata>> exceptionMetadataMapper = errorCode -> {
-                if (errorCode == null) {
-                    return Optional.empty();
-                }
-                switch (errorCode) {
-                case "ThingNotFound":
-                    return Optional.of(ExceptionMetadata.builder().errorCode("ThingNotFound").httpStatusCode(404)
-                            .exceptionBuilderSupplier(ThingNotFoundException::builder).build());
-                case "InternalFault":
-                    return Optional.of(ExceptionMetadata.builder().errorCode("InternalFault")
-                            .exceptionBuilderSupplier(InternalException::builder).build());
-                default:
-                    return Optional.empty();
-                }
-            };
-            HttpResponseHandler<AwsServiceException> errorResponseHandler = createErrorResponseHandler(protocolFactory,
-                    operationMetadata, exceptionMetadataMapper);
             CompletableFuture<Void> future = new CompletableFuture<>();
-            EventStreamAsyncResponseTransformer<WatchThingsResponse, ThingEvents> asyncResponseTransformer = EventStreamAsyncResponseTransformer
-                    .<WatchThingsResponse, ThingEvents> builder().eventStreamResponseHandler(asyncResponseHandler)
-                    .eventResponseHandler(eventResponseHandler).initialResponseHandler(responseHandler)
-                    .exceptionResponseHandler(errorEventResponseHandler).future(future).executor(executor)
-                    .serviceName(serviceName()).build();
+            AsyncResponseTransformer<SdkResponse, Void> asyncResponseTransformer = clientProtocol.eventStreamResponseTransformer(
+                    DemoOperations.watchThings(), thingEventsBindings(), asyncResponseHandler, future, serviceName());
 
             CompletableFuture<Void> executeFuture = clientHandler.execute(
-                    new ClientExecutionParams<WatchThingsRequest, SdkResponse>().withOperationName("WatchThings")
-                            .withProtocolMetadata(protocolMetadata)
-                            .withMarshaller(new WatchThingsRequestMarshaller(protocolFactory))
-                            .withResponseHandler(voidResponseHandler).withErrorResponseHandler(errorResponseHandler)
-                            .withRequestConfiguration(clientConfiguration).withMetricCollector(apiCallMetricCollector)
+                    clientProtocol.eventStreamExecutionParams(DemoOperations.watchThings())
+                            .withProtocolMetadata(protocolMetadata).withRequestConfiguration(clientConfiguration)
+                            .withInput(watchThingsRequest).withMetricCollector(apiCallMetricCollector)
                             .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
-                            .withEndpointResolver(this::resolveEndpoint).withInput(watchThingsRequest), asyncResponseTransformer);
+                            .withEndpointResolver(this::resolveEndpoint), asyncResponseTransformer);
             CompletableFuture<Void> whenCompleted = executeFuture.whenComplete((r, e) -> {
                 if (e != null) {
                     try {
@@ -463,6 +545,16 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
     @Override
     public final String serviceName() {
         return SERVICE_NAME;
+    }
+
+    private static EventStreamBindings<ThingEvents> thingEventsBindings() {
+        return EventStreamBindings.<ThingEvents> builder().event("Changed", DefaultChanged.class, ThingEvents::changedBuilder)
+                .unknownEvent(ThingEvents.UNKNOWN).baseException(DemoException::builder).build();
+    }
+
+    private static EventStreamBindings<ThingInputs> thingInputsBindings() {
+        return EventStreamBindings.<ThingInputs> builder().event("Added", DefaultAdded.class, ThingInputs::addedBuilder)
+                .baseException(DemoException::builder).build();
     }
 
     private <T extends BaseAwsJsonProtocolFactory.Builder<T>> T init(T builder) {
