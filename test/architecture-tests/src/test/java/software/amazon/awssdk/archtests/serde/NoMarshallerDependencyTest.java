@@ -38,11 +38,13 @@ import software.amazon.awssdk.archtests.ClassFiles;
 class NoMarshallerDependencyTest {
 
     /**
-     * The services whose clients are fully routed through the client protocol adapters (the
-     * {@code SCHEMA_BASED_MODULES} of {@code NoTransformPackageTest}), by artifactId.
+     * The services whose clients are fully routed through the client protocol adapters, by artifactId: the
+     * {@code SCHEMA_BASED_MODULES} of {@code NoTransformPackageTest}, and the services with event-stream operations
+     * that moved to schema serde.
      */
     static final List<String> SCHEMA_BASED_SERVICES =
-        Collections.unmodifiableList(Arrays.asList("cloudwatch", "sqs", "secretsmanager", "account", "sns", "route53"));
+        Collections.unmodifiableList(Arrays.asList("cloudwatch", "sqs", "secretsmanager", "account", "sns", "route53",
+                                                   "bedrockruntime"));
 
     /**
      * The classes of {@code http-client-protocol} that adapt a client protocol to the request pipeline, by internal
