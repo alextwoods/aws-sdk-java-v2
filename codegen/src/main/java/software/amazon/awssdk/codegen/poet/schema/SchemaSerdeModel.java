@@ -56,14 +56,19 @@ import software.amazon.smithy.model.shapes.ShapeId;
  * <p>A class gets schema serde members when the class, every member's type and every structure it reaches support it.
  * Others keep the generated code of the previous generator, and their schema has no builder:
  * <ul>
- *     <li>event streams, events and shapes with streaming or {@code BigInteger} members (later tasks);</li>
+ *     <li>event stream unions, which are interfaces, and shapes with {@code BigInteger} members;</li>
  *     <li>a Smithy shape that several classes represent, unless at most one of them is not a request or response
  *     class, or a class whose members do not match its shape's members;</li>
  *     <li>members with the {@code ignoreDataTypeConversionFailures}, {@code attachPayloadTraitToMember} or
  *     {@code modelMarshallerDefaultValueSupplier} customizations, whose {@code SdkField} traits the schema cannot
  *     carry.</li>
  * </ul>
- * Request and response classes the IntermediateModel synthesizes for a {@code smithy.api#Unit} input or output get a
+ * Event classes get schema serde members like other structures. A request or response member that targets an event
+ * stream is bound like a streaming blob ({@link MemberBinding#isStreaming()}): it is in the schema, and the class does
+ * not hold it, because the client method takes the input events as a publisher and hands the output events to the
+ * response handler.
+ *
+ * <p>Request and response classes the IntermediateModel synthesizes for a {@code smithy.api#Unit} input or output get a
  * schema of their own ({@link Entry#isSynthetic()}). So does the {@code Unit} class it synthesizes for union members
  * that target {@code smithy.api#Unit} ({@link Entry#isUnit()}): the prelude shape has no partition field, and
  * {@code PreludeSchemas.UNIT} has no builder, so the class's schema is {@code smithy.api#Unit} with its builder, and
@@ -243,7 +248,7 @@ public final class SchemaSerdeModel {
         if (!smithyShape.isStructureShape() && !smithyShape.isUnionShape()) {
             return null;
         }
-        if (shape.isEvent() || shape.isEventStream() || shape.isDocument()
+        if (shape.isEventStream() || shape.isDocument()
             || customization.getAttachPayloadTraitToMember().containsKey(shape.getC2jName())) {
             return null;
         }
@@ -262,8 +267,9 @@ public final class SchemaSerdeModel {
                 if (!isException || !"message".equalsIgnoreCase(name)) {
                     return null;
                 }
-            } else if (member.getHttp().getIsStreaming()) {
-                // A streaming blob: in the schema, but not held by the class; the client method takes or returns it.
+            } else if (member.getHttp().getIsStreaming() || isEventStream(member)) {
+                // A streaming blob or an event stream: in the schema, but not held by the class; the client method
+                // takes or returns it.
                 members.add(new MemberBinding(name, index, member, unique(constantName(index), constants), true));
                 index++;
                 continue;
@@ -278,6 +284,10 @@ public final class SchemaSerdeModel {
         }
         return new Entry(shape, smithyShape.getId(), ClassName.get(modelPackage, shape.getShapeName()), members,
                          shared);
+    }
+
+    private static boolean isEventStream(MemberModel member) {
+        return member.getShape() != null && member.getShape().isEventStream();
     }
 
     private static boolean isSupportedMember(MemberModel member, CustomizationConfig customization) {
@@ -735,9 +745,10 @@ public final class SchemaSerdeModel {
         }
 
         /**
-         * @return whether the member is a streaming blob: it is in the schema, but the class does not hold
-         *     it, because the client method takes it as a {@code RequestBody}/{@code AsyncRequestBody} or hands it to a
-         *     response transformer. The class neither writes nor reads it, and {@code getMemberValue} returns null
+         * @return whether the member is a streaming blob or an event stream: it is in the schema, but the class does not
+         *     hold it, because the client method takes it as a {@code RequestBody}/{@code AsyncRequestBody} or an event
+         *     publisher, or hands it to a response transformer or an event stream response handler. The class neither
+         *     writes nor reads it, and {@code getMemberValue} returns null
          */
         public boolean isStreaming() {
             return streaming;

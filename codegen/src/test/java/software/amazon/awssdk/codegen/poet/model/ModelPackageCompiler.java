@@ -25,12 +25,18 @@ import java.util.Map;
 import org.reactivestreams.Publisher;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.awscore.AwsRequest;
+import software.amazon.awssdk.codegen.emitters.GeneratorTaskParams;
 import software.amazon.awssdk.codegen.model.intermediate.IntermediateModel;
+import software.amazon.awssdk.codegen.model.intermediate.MemberModel;
+import software.amazon.awssdk.codegen.model.intermediate.OperationModel;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeModel;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeType;
 import software.amazon.awssdk.codegen.poet.ClassSpec;
 import software.amazon.awssdk.codegen.poet.PoetUtils;
 import software.amazon.awssdk.codegen.poet.common.EnumClass;
+import software.amazon.awssdk.codegen.poet.eventstream.EventStreamResponseHandlerBuilderImplSpec;
+import software.amazon.awssdk.codegen.poet.eventstream.EventStreamResponseHandlerSpec;
+import software.amazon.awssdk.codegen.poet.eventstream.EventStreamVisitorBuilderImplSpec;
 import software.amazon.awssdk.codegen.poet.schema.SchemaCodegen;
 import software.amazon.awssdk.codegen.poet.schema.SchemaSerdeModel;
 import software.amazon.awssdk.codegen.schema.RuntimeCompiler;
@@ -46,7 +52,8 @@ import software.amazon.awssdk.utils.builder.SdkBuilder;
 
 /**
  * Generates the model package of a schema-enabled IntermediateModel (model classes, enums, base request, response and
- * exception classes, copiers, the schema classes and the {@code package-info}) and compiles it with {@code --release 8}.
+ * exception classes, copiers, event stream classes, the schema classes and the {@code package-info}) and compiles it
+ * with {@code --release 8}.
  */
 public final class ModelPackageCompiler {
     private ModelPackageCompiler() {
@@ -78,6 +85,9 @@ public final class ModelPackageCompiler {
                 files.add(PoetUtils.buildJavaFile(modelClass(model, codegen, shape.getShapeName())));
             }
         }
+        for (ClassSpec spec : eventStreamSpecs(model)) {
+            files.add(PoetUtils.buildJavaFile(spec));
+        }
         files.add(PoetUtils.buildJavaFile(new AwsServiceBaseRequestSpec(model)));
         files.add(PoetUtils.buildJavaFile(new AwsServiceBaseResponseSpec(model)));
         files.add(PoetUtils.buildJavaFile(new ResponseMetadataSpec(model)));
@@ -100,5 +110,37 @@ public final class ModelPackageCompiler {
             SdkField.class, AwsRequest.class, SdkHttpResponse.class, MetricPublisher.class, IdentityProvider.class,
             AwsCredentialsProvider.class, Region.class, EndpointProvider.class, AuthScheme.class,
             SdkBuilder.class, Publisher.class, ShapeSerializer.class));
+    }
+
+    /**
+     * The model package classes of the model's event streams, as {@code ModelClassGeneratorTasks} and
+     * {@code EventStreamGeneratorTasks} generate them: the {@code Default*} event subclasses (in the event stream's
+     * subpackage) and, for each operation with an output event stream, its response handler and visitor classes.
+     */
+    public static List<ClassSpec> eventStreamSpecs(IntermediateModel model) {
+        List<ClassSpec> specs = new ArrayList<>();
+        for (ShapeModel eventStream : model.getShapes().values()) {
+            if (!eventStream.isEventStream()) {
+                continue;
+            }
+            EventStreamSpecHelper helper = new EventStreamSpecHelper(eventStream, model);
+            for (MemberModel event : eventStream.getMembers()) {
+                if (event.getShape().isEvent() && !helper.useLegacyGenerationScheme(event)) {
+                    specs.add(new EventModelSpec(event, eventStream, model));
+                }
+            }
+        }
+        GeneratorTaskParams params = null;
+        for (OperationModel operation : model.getOperations().values()) {
+            if (operation.hasEventStreamOutput()) {
+                if (params == null) {
+                    params = GeneratorTaskParams.create(model, "sources/", "tests/", "resources/");
+                }
+                specs.add(new EventStreamResponseHandlerSpec(params, operation));
+                specs.add(new EventStreamResponseHandlerBuilderImplSpec(params, operation));
+                specs.add(new EventStreamVisitorBuilderImplSpec(params, operation));
+            }
+        }
+        return specs;
     }
 }

@@ -45,6 +45,7 @@ import software.amazon.awssdk.codegen.model.intermediate.ShapeModel;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeType;
 import software.amazon.awssdk.codegen.poet.ClassSpec;
 import software.amazon.awssdk.codegen.poet.schema.SchemaCodegen;
+import software.amazon.awssdk.codegen.poet.schema.SchemaSerdeModel;
 import software.amazon.awssdk.codegen.schema.RuntimeCompiler;
 import software.amazon.awssdk.codegen.schema.TraitInitializers;
 import software.amazon.awssdk.codegen.smithy.SmithyIntermediateModelBuilder;
@@ -64,6 +65,7 @@ import software.amazon.awssdk.schema.serde.ShapeSerializer;
 import software.amazon.awssdk.schema.serde.SpecificShapeSerializer;
 import software.amazon.awssdk.utils.builder.SdkBuilder;
 import software.amazon.smithy.model.Model;
+import software.amazon.smithy.model.shapes.ShapeId;
 
 /**
  * Model classes of a schema-enabled service (task 3.7): golden files for each kind of class, and the generated model
@@ -111,10 +113,47 @@ class SchemaSerdeModelClassTest {
         + "union Choice { Text: String, Number: Integer, Nothing: Unit }\n"
         + "@error(\"client\") @httpError(404) structure ThingNotFound { message: String, Reason: String }\n";
 
+    /**
+     * A restJson1 service whose request and response hold one event stream, with an event of header and payload
+     * members, an event of implicit payload members and an error member.
+     */
+    private static final String EVENT_MODEL =
+        "$version: \"2.0\"\nnamespace demo\n\n"
+        + "use aws.api#service\n"
+        + "use aws.auth#sigv4\n"
+        + "use aws.protocols#restJson1\n"
+        + "@service(sdkId: \"Demo\")\n"
+        + "@sigv4(name: \"demo\")\n"
+        + "@restJson1\n"
+        + "service DemoService { version: \"2024-01-01\", operations: [StreamThings] }\n"
+        + "@http(method: \"POST\", uri: \"/things/stream\")\n"
+        + "operation StreamThings { input: StreamThingsRequest, output: StreamThingsResponse }\n"
+        + "structure StreamThingsRequest {\n"
+        + "  @httpHeader(\"x-name\") Name: String\n"
+        + "  @httpPayload Events: ThingStream\n"
+        + "}\n"
+        + "structure StreamThingsResponse {\n"
+        + "  @httpHeader(\"x-id\") Id: String\n"
+        + "  @httpPayload Events: ThingStream\n"
+        + "}\n"
+        + "@streaming union ThingStream { EventOne: EventOne, EventTwo: EventTwo, Failed: ThingFailed }\n"
+        + "structure EventOne {\n"
+        + "  @eventHeader Kind: String\n"
+        + "  @eventHeader Count: Integer\n"
+        + "  @eventHeader When: Timestamp\n"
+        + "  @eventPayload Data: Blob\n"
+        + "}\n"
+        + "structure EventTwo { Name: String, Size: Long }\n"
+        + "@error(\"client\") structure ThingFailed { message: String }\n";
+
     private static IntermediateModel model;
     private static SchemaCodegen codegen;
     private static IntermediateModel generatedEqualsModel;
     private static SchemaCodegen generatedEqualsCodegen;
+    private static IntermediateModel eventModel;
+    private static SchemaCodegen eventCodegen;
+    private static IntermediateModel legacyEventSchemeModel;
+    private static SchemaCodegen legacyEventSchemeCodegen;
 
     @TempDir
     Path dir;
@@ -134,6 +173,23 @@ class SchemaSerdeModelClassTest {
         generatedEqualsModel = intermediateModel(smithy, generatedEquals);
         generatedEqualsCodegen = SchemaCodegen.create(generatedEqualsModel,
                                                       TraitInitializers.load(SchemaSerdeModelClassTest.class.getClassLoader()));
+
+        Model eventSmithy = Model.assembler()
+                                 .discoverModels(Model.class.getClassLoader())
+                                 .addUnparsedModel("demo-events.smithy", EVENT_MODEL)
+                                 .assemble()
+                                 .unwrap();
+        eventModel = intermediateModel(eventSmithy, CustomizationConfig.create());
+        eventCodegen = SchemaCodegen.create(eventModel,
+                                            TraitInitializers.load(SchemaSerdeModelClassTest.class.getClassLoader()));
+
+        // The legacy event generation scheme: the event classes themselves are the union members' classes.
+        CustomizationConfig legacyEventScheme = CustomizationConfig.create();
+        legacyEventScheme.setUseLegacyEventGenerationScheme(
+            Collections.singletonMap("ThingStream", Arrays.asList("EventOne", "EventTwo")));
+        legacyEventSchemeModel = intermediateModel(eventSmithy, legacyEventScheme);
+        legacyEventSchemeCodegen = SchemaCodegen.create(
+            legacyEventSchemeModel, TraitInitializers.load(SchemaSerdeModelClassTest.class.getClassLoader()));
     }
 
     private static IntermediateModel intermediateModel(Model smithy, CustomizationConfig customizationConfig) {
@@ -225,6 +281,165 @@ class SchemaSerdeModelClassTest {
     @Test
     void operations_useTheModelClasses() {
         MatcherAssert.assertThat(schemaClass("DemoOperations"), generatesTo("schemaserde/demooperations.java"));
+    }
+
+    @Test
+    void eventStream_eventsAndTheClassesHoldingTheStreamHaveSchemaSerdeMembers() {
+        assertThat(eventCodegen.serde().entries().keySet())
+            .containsExactlyInAnyOrder("StreamThingsRequest", "StreamThingsResponse", "EventOne", "EventTwo",
+                                       "ThingFailedException");
+        for (String holder : new String[] {"StreamThingsRequest", "StreamThingsResponse"}) {
+            SchemaSerdeModel.MemberBinding events =
+                eventCodegen.serde().entry(holder).members().stream()
+                            .filter(m -> m.memberName().equals("Events"))
+                            .findFirst()
+                            .orElseThrow(AssertionError::new);
+            assertThat(events.isStreaming()).as(holder).isTrue();
+            assertThat(events.member()).as(holder).isNull();
+        }
+        assertThat(eventCodegen.serde().operation(ShapeId.from("demo#StreamThings"))).isNotNull();
+        assertThat(legacyEventSchemeCodegen.serde().entries().keySet())
+            .isEqualTo(eventCodegen.serde().entries().keySet());
+    }
+
+    @Test
+    void event_matchesGoldenFile() {
+        MatcherAssert.assertThat(ModelPackageCompiler.modelClass(eventModel, eventCodegen, "EventOne"),
+                                 generatesTo("schemaserde/eventone.java"));
+    }
+
+    @Test
+    void defaultEventSubclass_matchesGoldenFile() {
+        MatcherAssert.assertThat(eventSpec(eventModel, "DefaultEventOne"), generatesTo("schemaserde/defaulteventone.java"));
+    }
+
+    @Test
+    void eventStreamRequest_matchesGoldenFile() {
+        MatcherAssert.assertThat(ModelPackageCompiler.modelClass(eventModel, eventCodegen, "StreamThingsRequest"),
+                                 generatesTo("schemaserde/streamthingsrequest.java"));
+    }
+
+    /**
+     * The {@code Default*} subclasses of schema serde events compile against the event classes and their protected
+     * builders, build through the union's builder methods (the builders the event stream decoders fill), and inherit
+     * the schema serde members, including {@code sdkFields()} with event header locations, although their package has no
+     * {@code SdkFieldsSettings}.
+     */
+    @Test
+    void eventModelPackage_compilesAndTheDefaultEventSubclassesUseSchemaSerde() throws Exception {
+        try (URLClassLoader loader = RuntimeCompiler.classLoader(ModelPackageCompiler.compile(eventModel, eventCodegen,
+                                                                                              dir))) {
+            Class<?> eventOneClass = loader.loadClass(PACKAGE + ".EventOne");
+            Schema eventOneSchema = (Schema) eventOneClass.getField("SCHEMA").get(null);
+            Class<?> defaultEventOneClass = loader.loadClass(PACKAGE + ".thingstream.DefaultEventOne");
+
+            SdkBytes data = SdkBytes.fromUtf8String("hi");
+            Object eventOneBuilder = unionEventBuilder(loader, "eventOneBuilder");
+            assertThat(eventOneBuilder).isInstanceOf(ShapeBuilder.class);
+            Class<?> builderType = loader.loadClass(PACKAGE + ".EventOne$Builder");
+            invoke(builderType, eventOneBuilder, "kind", String.class, "k");
+            invoke(builderType, eventOneBuilder, "count", Integer.class, 3);
+            invoke(builderType, eventOneBuilder, "data", SdkBytes.class, data);
+            SerializableStruct eventOne = (SerializableStruct) ((SdkBuilder<?, ?>) eventOneBuilder).build();
+            assertThat(eventOne.getClass()).isSameAs(defaultEventOneClass);
+            assertThat(eventOne.sdkSchema()).isSameAs(eventOneSchema);
+            assertThat((String) eventOne.getMemberValue(eventOneSchema.member("Kind"))).isEqualTo("k");
+            assertThat(eventOne.toString()).isEqualTo("EventOne(Kind=k, Count=3, Data=SdkBytes(bytes=0x6869))");
+
+            List<String> written = new ArrayList<>();
+            eventOne.serializeMembers(new SpecificShapeSerializer() {
+                @Override
+                public void writeString(Schema schema, String value) {
+                    written.add(schema.memberName() + "=" + value);
+                }
+
+                @Override
+                public void writeInteger(Schema schema, int value) {
+                    written.add(schema.memberName() + "=" + value);
+                }
+
+                @Override
+                public void writeBlob(Schema schema, byte[] value) {
+                    written.add(schema.memberName() + "=" + value.length);
+                }
+            });
+            assertThat(written).containsExactly("Kind=k", "Count=3", "Data=2");
+
+            // The decoders fill the union's builders through setMemberValue; the subclass's builder inherits it.
+            ShapeBuilder<?> decoded = (ShapeBuilder<?>) unionEventBuilder(loader, "eventOneBuilder");
+            decoded.setMemberValue(eventOneSchema.member("Kind"), "k");
+            decoded.setMemberValue(eventOneSchema.member("Count"), 3);
+            decoded.setMemberValue(eventOneSchema.member("Data"), data);
+            Object decodedEvent = decoded.build();
+            assertThat(decodedEvent.getClass()).isSameAs(defaultEventOneClass);
+            assertThat(decodedEvent).isEqualTo(eventOne);
+            assertThat(decodedEvent.hashCode()).isEqualTo(eventOne.hashCode());
+
+            // The schema's own builder builds the event class itself.
+            assertThat(eventOneSchema.shapeBuilder().build().getClass()).isSameAs(eventOneClass);
+
+            List<String> expectedLocations = Arrays.asList("Kind=HEADER", "Count=HEADER", "When=HEADER", "Data=PAYLOAD");
+            assertThat(locations(((SdkPojo) eventOne).sdkFields())).isEqualTo(expectedLocations);
+            assertThat(((SdkPojo) eventOne).sdkFieldNameToField()).containsOnlyKeys("Kind", "Count", "When", "Data");
+            Object copyBuilder = eventOneClass.getMethod("toBuilder").invoke(eventOne);
+            assertThat(locations(((SdkPojo) copyBuilder).sdkFields())).isEqualTo(expectedLocations);
+            assertThat(((SdkPojo) copyBuilder).sdkFieldNameToField()).containsOnlyKeys("Kind", "Count", "When", "Data");
+
+            Object eventTwo = ((SdkBuilder<?, ?>) unionEventBuilder(loader, "eventTwoBuilder")).build();
+            assertThat(eventTwo.getClass().getName()).isEqualTo(PACKAGE + ".thingstream.DefaultEventTwo");
+            assertThat(locations(((SdkPojo) eventTwo).sdkFields())).containsExactly("Name=PAYLOAD", "Size=PAYLOAD");
+
+            assertStreamHoldersLeaveTheStreamOut(loader);
+        }
+    }
+
+    @Test
+    void legacyEventScheme_eventModelPackage_compilesAndTheEventClassesUseSchemaSerde() throws Exception {
+        try (URLClassLoader loader = RuntimeCompiler.classLoader(
+            ModelPackageCompiler.compile(legacyEventSchemeModel, legacyEventSchemeCodegen, dir))) {
+            Class<?> eventOneClass = loader.loadClass(PACKAGE + ".EventOne");
+            Schema eventOneSchema = (Schema) eventOneClass.getField("SCHEMA").get(null);
+
+            ShapeBuilder<?> builder = (ShapeBuilder<?>) unionEventBuilder(loader, "eventOneBuilder");
+            builder.setMemberValue(eventOneSchema.member("Kind"), "k");
+            SerializableStruct eventOne = (SerializableStruct) builder.build();
+            assertThat(eventOne.getClass()).isSameAs(eventOneClass);
+            assertThat((String) eventOne.getMemberValue(eventOneSchema.member("Kind"))).isEqualTo("k");
+            assertThat(locations(((SdkPojo) eventOne).sdkFields()))
+                .containsExactly("Kind=HEADER", "Count=HEADER", "When=HEADER", "Data=PAYLOAD");
+
+            assertStreamHoldersLeaveTheStreamOut(loader);
+        }
+    }
+
+    /**
+     * The request and response classes keep the event stream member in their schemas, where the client protocols find
+     * it, but neither hold it nor derive an {@code SdkField} for it.
+     */
+    private static void assertStreamHoldersLeaveTheStreamOut(URLClassLoader loader) throws Exception {
+        for (String holder : new String[] {"StreamThingsRequest", "StreamThingsResponse"}) {
+            Class<?> type = loader.loadClass(PACKAGE + "." + holder);
+            Schema schema = (Schema) type.getField("SCHEMA").get(null);
+            assertThat(schema.members().stream().map(Schema::memberName).collect(Collectors.toList())).as(holder)
+                .containsExactly(holder.endsWith("Request") ? "Name" : "Id", "Events");
+            Object instance = ((SdkBuilder<?, ?>) type.getMethod("builder").invoke(null)).build();
+            assertThat((Object) ((SerializableStruct) instance).getMemberValue(schema.member("Events"))).as(holder)
+                .isNull();
+            assertThat(((SdkPojo) instance).sdkFields().stream().map(SdkField::memberName).collect(Collectors.toList()))
+                .as(holder)
+                .containsExactly(holder.endsWith("Request") ? "Name" : "Id");
+        }
+    }
+
+    private static Object unionEventBuilder(URLClassLoader loader, String builderMethod) throws Exception {
+        return loader.loadClass(PACKAGE + ".ThingStream").getMethod(builderMethod).invoke(null);
+    }
+
+    private static ClassSpec eventSpec(IntermediateModel model, String simpleName) {
+        return ModelPackageCompiler.eventStreamSpecs(model).stream()
+                                   .filter(s -> s.className().simpleName().equals(simpleName))
+                                   .findFirst()
+                                   .orElseThrow(() -> new AssertionError(simpleName));
     }
 
     @Test

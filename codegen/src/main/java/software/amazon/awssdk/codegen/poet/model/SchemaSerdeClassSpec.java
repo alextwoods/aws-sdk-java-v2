@@ -55,14 +55,16 @@ import software.amazon.smithy.model.shapes.Shape;
  * {@code newShapeBuilder()} and {@code toString()}, and on the builder {@code sdkSchema()}, {@code deserialize},
  * {@code deserializeMember}, {@code setMemberValue} and {@code StructMemberConsumer.accept}. {@code sdkFields()} and
  * {@code sdkFieldNameToField()} of the builder are inherited from {@code SdkPojo}, except on a request with greedy URI
- * labels ({@link #builderOverridesSdkFields()}). The model class always keeps its {@code public final} overrides,
+ * labels and on an event ({@link #builderOverridesSdkFields()}). The model class always keeps its {@code public final}
+ * overrides,
  * because they are public API: removing them is binary compatible, but japicmp reports each one as
  * {@code METHOD_REMOVED}.
  *
  * <p>Members are handled in member index order with {@code switch} statements on {@code Schema.memberIndex()}. The
  * builder is its own {@code StructMemberConsumer}: {@code deserialize} calls {@code readStruct(SCHEMA, this, this)}, so
  * no class per structure is generated for it. That {@code accept} method is not public API: every schema serde builder
- * is the package-private {@code BuilderImpl} (events, whose builders are protected, never get schema serde members).
+ * is the package-private {@code BuilderImpl}, except an event's, which is protected so that the event's
+ * {@code Default*} subclasses (in the event stream's subpackage) extend it, as they extend the event class.
  * Builder fields are package-private so that the class constructor reads them without synthetic accessors;
  * {@code accept} assigns deserialized values, including the unmodifiable collections of {@code <Svc>SharedSerde},
  * directly to the fields, except for unions, whose fluent setters track the set member, and for the message of an
@@ -276,18 +278,21 @@ final class SchemaSerdeClassSpec {
     }
 
     /**
-     * Whether the builder overrides {@code sdkFields()} and {@code sdkFieldNameToField()}. Only the builder of a
-     * request with greedy URI labels does, because its settings differ from the package's. Every other builder (the
-     * package-private {@code BuilderImpl}, not public API) inherits {@code SdkPojo}'s defaults, which derive the fields
-     * with the settings of the model package's {@code SdkFieldsSettings} and the class's role.
+     * Whether the builder overrides {@code sdkFields()} and {@code sdkFieldNameToField()}. The builder of a request with
+     * greedy URI labels does, because its settings differ from the package's, and so does the builder of an event,
+     * because the builders of the event's {@code Default*} subclasses extend it from a subpackage without
+     * {@code SdkFieldsSettings}. Every other builder (the package-private {@code BuilderImpl}, not public API) inherits
+     * {@code SdkPojo}'s defaults, which derive the fields with the settings of the model package's
+     * {@code SdkFieldsSettings} and the class's role.
      */
     boolean builderOverridesSdkFields() {
-        return !greedyLabels().isEmpty();
+        return !greedyLabels().isEmpty() || shape.isEvent();
     }
 
     /**
      * {@code sdkFields()} of the class or its builder, derived from the schema: with {@code GREEDY_SDK_FIELDS} for a
-     * request with greedy URI labels, else as {@code SdkPojo}'s default derives it.
+     * request with greedy URI labels, with the settings of the event class for an event (whose {@code Default*}
+     * subclasses inherit the method from another package), else as {@code SdkPojo}'s default derives it.
      */
     MethodSpec sdkFieldsMethod() {
         ParameterizedTypeName sdkField = ParameterizedTypeName.get(ClassName.get(SdkField.class),
@@ -315,9 +320,13 @@ final class SchemaSerdeClassSpec {
                          .build();
     }
 
-    private CodeBlock sdkFieldsBody(String greedyMethod, String inheritedMethod) {
-        if (builderOverridesSdkFields()) {
-            return CodeBlock.of("return $N.$N($N);\n", GREEDY_SDK_FIELDS, greedyMethod, SCHEMA_FIELD);
+    private CodeBlock sdkFieldsBody(String settingsMethod, String inheritedMethod) {
+        if (!greedyLabels().isEmpty()) {
+            return CodeBlock.of("return $N.$N($N);\n", GREEDY_SDK_FIELDS, settingsMethod, SCHEMA_FIELD);
+        }
+        if (shape.isEvent()) {
+            return CodeBlock.of("return $T.settingsFor($T.class).$N($N);\n", SchemaRuntimeType.SDK_FIELDS_FROM_SCHEMA,
+                                className, settingsMethod, SCHEMA_FIELD);
         }
         return CodeBlock.of("return $T.$N(this);\n", SchemaRuntimeType.SDK_FIELDS_FROM_SCHEMA, inheritedMethod);
     }
