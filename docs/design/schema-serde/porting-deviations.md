@@ -1281,6 +1281,37 @@ Ports smithy-java `core` `serde.event` (the abstractions) and `aws/aws-event-str
 
 **Tests (stage b).** `http-client-protocol`: `HttpClientProtocolTest.eventStreamFactories_byDefault_areUnsupported`; `HttpBindingClientProtocolTest` (`POST /chat` with an `X-Tag` header and an event stream `@httpPayload`: headers bound, event stream headers, no content, no initial messages; output header read and body left unread). `aws-json-client-protocol` `AwsJsonProtocolTest` (both variants) and `rpcv2-cbor-client-protocol` `RpcV2CborProtocolTest`: the request content equals the encoder's `initial-request` frame and holds the media type and the member; event stream headers; an event stream output with a non-JSON/CBOR body is not read. The streaming-blob rejection tests are unchanged.
 
+**Wire parity with the legacy SDK.** `test/schema-serde-event-stream-tests` generates a legacy and a schema copy of
+the same restJson1, restXml, awsJson1_1 and rpcv2Cbor event-stream models and compares the two clients on the wire
+(`EventStreamRequestParityTest`, 66 cases; `EventStreamResponseParityTest`, 77 cases; `c7271e0c5d8`). The seed
+request (line, headers, signature) is identical for every protocol, and so are the events, initial responses and
+failures that the response handlers see for restJson1, awsJson1_1 and rpcv2Cbor. The schema clients send and read the
+event messages that the Smithy event stream specification and smithy-java define. The differences below are accepted
+(**user decision 2026-11-03, aligns with Smithy and other AWS SDKs**), and the parity tests assert each one exactly,
+in both directions:
+
+| # | Legacy SDK | Schema serde | Protocols |
+|---|---|---|---|
+| D1 | Every input event with a payload has a string header `Content-Length: <payload length>`, copied from the marshalled event's HTTP request | No `Content-Length` event header. Risk: a service could depend on it; FU-56 | restJson1, awsJson1_1, rpcv2Cbor (restXml has no legacy event-stream input) |
+| D2 | Every input event also carries the request's `Accept: application/cbor` and `smithy-protocol: rpc-v2-cbor` headers | Neither header in event messages (the HTTP request keeps both) | rpcv2Cbor |
+| D3 | An input event without payload members has the empty-structure payload (`{}`, empty CBOR map) and no `:content-type` | Same payload, `:content-type` = the protocol media type | awsJson1_1, rpcv2Cbor (restJson1 sends an empty payload and no `:content-type` in both) |
+| D4 | restXml reads no event-stream error headers: every `exception` and `error` message is the base `<Svc>Exception` with `errorCode` and `errorMessage` null and status code 0 | The modeled exception of `:exception-type` (Smithy), error code from `:exception-type`/`:error-code`, message from `:error-message` or the modeled member, status 500 or the `@httpError` code, as both clients do for JSON and CBOR. Request IDs, raw payload, `sdkHttpResponse` and callback order are equal | restXml |
+
+Because envelope signatures chain, D1–D3 change every signed envelope after the first event that differs; the RPC
+`initial-request` envelope is byte-identical.
+
+Also recorded by the parity tests. These are not deviations of the schema clients:
+- Smithy-required, as above: typed outbound headers, and typed inbound headers accepted (legacy fails the call).
+- Legacy failures where schema serde works: no legacy client can send or read a blob `@eventHeader` member (no
+  header marshaller or unmarshaller for blobs: `NullPointerException`, reported as `SdkClientException`); the legacy
+  awsJson1_1 and rpcv2Cbor clients cannot send an event with a structure `@eventPayload` (the JSON generator starts
+  the payload object inside the open one); the legacy rpcv2Cbor client cannot read a timestamp header member (its
+  unmarshaller registry has no timestamp header unmarshaller).
+- Both clients report a stream failure to `exceptionOccurred` twice: from `EventStreamAsyncResponseTransformer`, and
+  from the generated method when the call's future fails (with `(SDK Attempt Count: 1)` appended).
+- An event of an unregistered class fails both with `IllegalArgumentException("Event type should be one of the
+  following types: [...]")`; legacy lists the class names in `HashMap` order, the schema client in model order.
+
 **Remaining (stages c–e).**
 - RPC `initial-request` header order (checked, not changed yet): legacy `EventStreamInitialRequestInterceptor` builds the frame headers in a `HashMap`, which encodes them as `:event-type`, `:content-type`, `:message-type` (buckets 11, 11, 13 of 16); `HeadersBuilder` encodes `:content-type`, `:event-type`, `:message-type`. Payload and values are equal; only the header order, and so the bytes and the payload signature input, differ. The Smithy `@eventStreamTests` cover restJson1 only, so matching legacy is allowed: encode the `initial-request` frame's headers in legacy order (a `LinkedHashMap` in that order) in `AwsEventShapeEncoder` and add a byte-identity test against the interceptor's `modifyAsyncHttpContent`.
 - (c) Pipeline: async event-stream output through the task 7.19 hand-off (`StreamingOutput`/`StreamingAttempt`), driving the generated `EventStreamResponseHandler` as `EventStreamAsyncResponseTransformer` does (`responseReceived` before events, `onEventStream`, `exceptionOccurred` once, `complete`, request IDs) with the decoder in place of `HttpResponseHandler` adapters (the legacy adapter reads every header with `getString()`, which typed headers do not support); error frames mapped to the service exception with `AwsErrorDetails`; event-stream input as an `AsyncRequestBody` built from the encoded `Publisher`, signed by the existing event stream signing, with hook-order tests against legacy.
