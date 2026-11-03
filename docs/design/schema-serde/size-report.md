@@ -652,26 +652,26 @@ The Runtime_Schema_Module, the codecs, `http-binding` and the client protocol mo
 
 | Module | Kind | Status | Baseline_Build | Feature build | Change |
 |---|---|---|---|---|---|
-| `aws-json-client-protocol` | Client protocol | added | 0 | 17,536 | +17,536 |
+| `aws-json-client-protocol` | Client protocol | added | 0 | 17,630 | +17,630 |
 | `aws-query-client-protocol` | Client protocol | added | 0 | 47,750 | +47,750 |
 | `cbor-codec` | Codec | added | 0 | 70,740 | +70,740 |
 | `codec-commons` | Codec | added | 0 | 80,406 | +80,406 |
 | `http-binding` | HTTP binding | added | 0 | 109,755 | +109,755 |
-| `http-client-protocol` | Client protocol | added | 0 | 103,747 | +103,747 |
+| `http-client-protocol` | Client protocol | added | 0 | 122,681 | +122,681 |
 | `json-codec` | Codec | added | 0 | 96,754 | +96,754 |
 | `rest-json-client-protocol` | Client protocol | added | 0 | 11,880 | +11,880 |
 | `rest-xml-client-protocol` | Client protocol | added | 0 | 16,885 | +16,885 |
-| `rpcv2-cbor-client-protocol` | Client protocol | added | 0 | 16,182 | +16,182 |
+| `rpcv2-cbor-client-protocol` | Client protocol | added | 0 | 16,323 | +16,323 |
 | `schema` | Runtime_Schema_Module | added | 0 | 250,807 | +250,807 |
 | `xml-codec` | Codec | added | 0 | 123,409 | +123,409 |
-| **Total** | | | 0 | 945,851 | **+945,851** |
+| **Total** | | | 0 | 965,020 | **+965,020** |
 
 ### Other runtime modules
 
 | Module | Status | Baseline_Build | Feature build | Change |
 |---|---|---|---|---|
 | `apache5-client` | changed | 81,273 | 82,386 | +1,113 |
-| `aws-core` | changed | 202,055 | 204,658 | +2,603 |
+| `aws-core` | changed | 202,055 | 207,379 | +5,324 |
 | `aws-query-protocol` | no longer a dependency | 70,003 | 0 | -70,003 |
 | `aws-xml-protocol` | no longer a dependency | 103,308 | 0 | -103,308 |
 | `http-auth-aws` | changed | 180,503 | 196,090 | +15,587 |
@@ -683,7 +683,7 @@ The Runtime_Schema_Module, the codecs, `http-binding` and the client protocol mo
 
 Unchanged (same content in both builds): `annotations`, `auth`, `aws-json-protocol`, `checksums`, `checksums-spi`, `endpoints-spi`, `http-auth`, `http-auth-aws-eventstream`, `http-auth-spi`, `identity-spi`, `json-utils`, `metrics-spi`, `netty-nio-client`, `profiles`, `protocol-core`, `regions`, `retries`, `retries-spi`, `third-party-jackson-core`, `utils-lite`.
 
-All runtime modules together: 4,857,218 → 5,626,785, a change of +769,567 (+15.8%).
+All runtime modules together: 4,857,218 → 5,648,675, a change of +791,457 (+16.3%).
 
 ## Libraries (Requirement 38.2)
 
