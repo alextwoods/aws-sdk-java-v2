@@ -18,6 +18,7 @@ package software.amazon.awssdk.schemaserde.eventstream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -79,12 +80,20 @@ final class EventFrames {
 
     /**
      * A readable form of a message for assertion messages: each header as {@code type:value}, and the payload as
-     * UTF-8 text.
+     * UTF-8 text, or as {@code base64:...} when it is not valid UTF-8 (CBOR), so that no payload byte is lost.
      */
     static String describe(Message message) {
         Map<String, String> headers = new TreeMap<>();
         message.getHeaders().forEach((name, value) -> headers.put(name, headerType(value) + ":" + headerValue(value)));
-        return headers + " " + new String(message.getPayload(), StandardCharsets.UTF_8);
+        return headers + " " + payloadText(message.getPayload());
+    }
+
+    private static String payloadText(byte[] payload) {
+        String text = new String(payload, StandardCharsets.UTF_8);
+        if (Arrays.equals(text.getBytes(StandardCharsets.UTF_8), payload)) {
+            return text;
+        }
+        return "base64:" + Base64.getEncoder().encodeToString(payload);
     }
 
     static List<String> describe(List<Message> messages) {

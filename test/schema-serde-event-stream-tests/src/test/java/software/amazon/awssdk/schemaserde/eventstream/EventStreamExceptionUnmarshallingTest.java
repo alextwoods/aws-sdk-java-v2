@@ -44,6 +44,7 @@ import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
 import io.netty.handler.ssl.util.SelfSignedCertificate;
 import io.reactivex.Flowable;
+import java.net.InetAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -176,7 +177,7 @@ class EventStreamExceptionUnmarshallingTest {
                 .group(group)
                 .childHandler(this);
 
-            serverSock = (ServerSocketChannel) bootstrap.bind(0).sync().channel();
+            serverSock = (ServerSocketChannel) bootstrap.bind(InetAddress.getLoopbackAddress(), 0).sync().channel();
         }
 
         @Override

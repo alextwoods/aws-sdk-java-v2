@@ -130,8 +130,11 @@ class EventStreamRequestParityTest {
         List<Message> schemaMessages = EventFrames.unwrapSigned(schema.body());
         // The RPC protocols send the non-stream input members, or {}, in an initial-request message first.
         assertThat(schemaMessages).hasSize(events(protocol, clients.schema()).size() + (protocol.isRest() ? 0 : 1));
-        assertThat(EventFrames.describe(schemaMessages))
-            .isEqualTo(EventFrames.describe(legacyMessagesAsSchemaSendsThem(protocol, legacyMessages)));
+        List<Message> expectedMessages = legacyMessagesAsSchemaSendsThem(protocol, legacyMessages);
+        assertThat(EventFrames.describe(schemaMessages)).isEqualTo(EventFrames.describe(expectedMessages));
+        // Message.equals compares the header maps and the payload bytes, so CBOR payloads are compared byte for byte.
+        assertThat(schemaMessages).as(String.join("\n", EventFrames.describe(schemaMessages)))
+                                  .isEqualTo(expectedMessages);
         assertSameEnvelopeDates(legacy, schema);
         if (!protocol.isRest()) {
             // The initial-request message has none of the deviations, so the first signed envelope is identical.

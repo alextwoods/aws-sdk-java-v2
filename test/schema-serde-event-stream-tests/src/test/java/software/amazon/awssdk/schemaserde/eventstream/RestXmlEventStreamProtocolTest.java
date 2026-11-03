@@ -18,12 +18,11 @@ package software.amazon.awssdk.schemaserde.eventstream;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
-import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
-import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -36,6 +35,7 @@ import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -55,8 +55,11 @@ import software.amazon.eventstream.Message;
  * The legacy {@code test/protocol-tests} {@code RestXmlEventStreamProtocolTest}, against the schema-serde restXml
  * client, plus the root element of a structure {@code eventPayload} member, compared with the legacy client.
  */
-@WireMockTest
 class RestXmlEventStreamProtocolTest {
+    @RegisterExtension
+    static WireMockExtension wireMock =
+        WireMockExtension.newInstance().options(wireMockConfig().dynamicPort().bindAddress("127.0.0.1")).build();
+
     private static final Region REGION = Region.US_WEST_2;
     private static final AwsCredentialsProvider CREDENTIALS = StaticCredentialsProvider.create(
         AwsBasicCredentials.create("akid", "skid"));
@@ -65,8 +68,8 @@ class RestXmlEventStreamProtocolTest {
     private URI endpoint;
 
     @BeforeEach
-    void setup(WireMockRuntimeInfo info) {
-        endpoint = URI.create("http://localhost:" + info.getHttpPort());
+    void setup() {
+        endpoint = URI.create("http://127.0.0.1:" + wireMock.getPort());
         client = SchemaEventStreamRestXmlAsyncClient.builder()
                                                     .endpointOverride(endpoint)
                                                     .region(REGION)
@@ -82,9 +85,10 @@ class RestXmlEventStreamProtocolTest {
     @Test
     void eventStreamOperation_unmarshallsHeaderMembersIntoResponse() {
         String expectedValue = "HelloEventStreams";
-        stubFor(any(anyUrl()).willReturn(aResponse().withStatus(200)
-                                                    .withHeader("X-Response-Header", expectedValue)
-                                                    .withBody(encode(event("SomeUnknownEvent", new byte[0])))));
+        wireMock.stubFor(any(anyUrl()).willReturn(
+            aResponse().withStatus(200)
+                       .withHeader("X-Response-Header", expectedValue)
+                       .withBody(encode(event("SomeUnknownEvent", new byte[0])))));
 
         TestHandler testHandler = new TestHandler();
         client.outputStream(r -> {
@@ -188,7 +192,7 @@ class RestXmlEventStreamProtocolTest {
 
     @Test
     void errorResponse_unmarshalledCorrectly() {
-        stubFor(any(anyUrl()).willReturn(aResponse().withStatus(500)));
+        wireMock.stubFor(any(anyUrl()).willReturn(aResponse().withStatus(500)));
 
         TestHandler testHandler = new TestHandler();
         CompletableFuture<Void> responseFuture = client.outputStream(r -> {
@@ -215,7 +219,7 @@ class RestXmlEventStreamProtocolTest {
     }
 
     private static void stub(Message event) {
-        stubFor(any(anyUrl()).willReturn(aResponse().withStatus(200).withBody(encode(event))));
+        wireMock.stubFor(any(anyUrl()).willReturn(aResponse().withStatus(200).withBody(encode(event))));
     }
 
     private static byte[] encode(Message message) {

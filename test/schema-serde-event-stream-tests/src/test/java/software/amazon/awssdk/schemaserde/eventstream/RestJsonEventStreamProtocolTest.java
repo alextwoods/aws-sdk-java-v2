@@ -20,12 +20,10 @@ import static com.github.tomakehurst.wiremock.client.WireMock.any;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
-import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
-import static com.github.tomakehurst.wiremock.client.WireMock.verify;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
-import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import io.reactivex.Flowable;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -33,6 +31,7 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.SdkBytes;
@@ -48,8 +47,11 @@ import software.amazon.eventstream.Message;
  * client. The legacy test calls the generated {@code transform} event marshallers, which schema-serde clients do not
  * have, so this one sends each event through the client and reads the message inside the signed envelope.
  */
-@WireMockTest
 class RestJsonEventStreamProtocolTest {
+    @RegisterExtension
+    static WireMockExtension wireMock =
+        WireMockExtension.newInstance().options(wireMockConfig().dynamicPort().bindAddress("127.0.0.1")).build();
+
     private static final String EVENT_CONTENT_TYPE_HEADER = ":content-type";
 
     private final CapturingAsyncHttpClient http = new CapturingAsyncHttpClient();
@@ -102,17 +104,17 @@ class RestJsonEventStreamProtocolTest {
     }
 
     @Test
-    void containsEmptyEvent_shouldEncodeSuccessfully(WireMockRuntimeInfo info) {
-        stubFor(any(anyUrl()).willReturn(aResponse().withStatus(200)));
+    void containsEmptyEvent_shouldEncodeSuccessfully() {
+        wireMock.stubFor(any(anyUrl()).willReturn(aResponse().withStatus(200)));
         try (SchemaEventStreamRestJsonAsyncClient wireMockClient =
-                 clientBuilder().endpointOverride(URI.create("http://localhost:" + info.getHttpPort())).build()) {
+                 clientBuilder().endpointOverride(URI.create("http://127.0.0.1:" + wireMock.getPort())).build()) {
             wireMockClient.inputStream(b -> {
             }, Flowable.fromArray(InputEvents.stringEventBuilder().stringPayload("test").build(),
                                   InputEvents.emptyEventBuilder().build())).join();
         }
 
-        verify(postRequestedFor(anyUrl())
-                   .withHeader("Content-Type", equalTo("application/vnd.amazon.eventstream")));
+        wireMock.verify(postRequestedFor(anyUrl())
+                            .withHeader("Content-Type", equalTo("application/vnd.amazon.eventstream")));
     }
 
     @Test
