@@ -30,6 +30,10 @@
     </description>
     <url>https://aws.amazon.com/sdkforjava</url>
 
+    <properties>
+        <!-- Prototype_Service_Set: ban Smithy from compile and runtime scopes (services/pom.xml, task 9.8) -->
+        <schema-serde.ban-smithy.skip>false</schema-serde.ban-smithy.skip>
+    </properties>
     <build>
         <plugins>
             <plugin>
@@ -55,20 +59,117 @@
                     </ignoredUnusedDeclaredDependencies>
                 </configuration>
             </plugin>
+            <!--
+              API compatibility with the Baseline_Build, as services/cloudwatch/pom.xml configures it. The root pom's
+              japicmp execution compares this module's jar with the released
+              ${project.artifactId}:${awsjavasdk.previous.version} (2.49.6, the merge base of this branch).
+              transcribestreaming is added to its includeModules and the baseline must resolve. Removed or changed public
+              signatures fail the build and are named in its output; an accepted one must be listed, by fully
+              qualified signature and with a reason, in docs/design/schema-serde/porting-deviations.md (section
+              "API compatibility of the prototype services") and excluded here by signature.
+              Of the root pom's overrides, METHOD_ADDED_TO_INTERFACE is dropped, so an abstract method declared on a
+              public client or builder interface fails the build.
+              METHOD_ABSTRACT_ADDED_IN_IMPLEMENTED_INTERFACE is accepted here: japicmp 0.15.6 reports it for every
+              final model class that now implements SerializableStruct, because it does not count
+              SerializableStruct's default serialize() as implementing SerializableShape.serialize(). The
+              "interfaces" execution below checks the public interfaces without accepting it.
+            -->
+            <plugin>
+                <groupId>com.github.siom79.japicmp</groupId>
+                <artifactId>japicmp-maven-plugin</artifactId>
+                <configuration>
+                    <parameter>
+                        <includeModules combine.children="append">
+                            <includeModule>transcribestreaming</includeModule>
+                        </includeModules>
+                        <!-- The @SdkInternalApi request and event marshallers, no longer generated; listed in
+                             porting-deviations.md, section "API compatibility of the prototype services". -->
+                        <excludes combine.children="append">
+                            <exclude>software.amazon.awssdk.services.transcribestreaming.transform.*</exclude>
+                        </excludes>
+                        <ignoreMissingOldVersion>false</ignoreMissingOldVersion>
+                        <breakBuildOnBinaryIncompatibleModifications>true</breakBuildOnBinaryIncompatibleModifications>
+                        <breakBuildOnSourceIncompatibleModifications>true</breakBuildOnSourceIncompatibleModifications>
+                        <overrideCompatibilityChangeParameters combine.self="override">
+                            <overrideCompatibilityChangeParameter>
+                                <compatibilityChange>METHOD_NEW_DEFAULT</compatibilityChange>
+                                <binaryCompatible>true</binaryCompatible>
+                                <sourceCompatible>true</sourceCompatible>
+                            </overrideCompatibilityChangeParameter>
+                            <overrideCompatibilityChangeParameter>
+                                <compatibilityChange>METHOD_ABSTRACT_NOW_DEFAULT</compatibilityChange>
+                                <binaryCompatible>true</binaryCompatible>
+                                <sourceCompatible>true</sourceCompatible>
+                            </overrideCompatibilityChangeParameter>
+                            <overrideCompatibilityChangeParameter>
+                                <compatibilityChange>METHOD_ABSTRACT_ADDED_IN_IMPLEMENTED_INTERFACE</compatibilityChange>
+                                <binaryCompatible>true</binaryCompatible>
+                                <sourceCompatible>true</sourceCompatible>
+                            </overrideCompatibilityChangeParameter>
+                        </overrideCompatibilityChangeParameters>
+                    </parameter>
+                </configuration>
+                <executions>
+                    <!--
+                      japicmp reports the same change for an interface that now extends an interface with abstract
+                      methods, which does break customer implementations. This second comparison covers the public
+                      client, builder and waiter interfaces without accepting it.
+                    -->
+                    <execution>
+                        <id>interfaces</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>cmp</goal>
+                        </goals>
+                        <configuration>
+                            <parameter>
+                                <includes>
+                                    <include>software.amazon.awssdk.services.transcribestreaming.*Client</include>
+                                    <include>software.amazon.awssdk.services.transcribestreaming.*Builder</include>
+                                    <include>software.amazon.awssdk.services.transcribestreaming.*Waiter</include>
+                                </includes>
+                                <overrideCompatibilityChangeParameters combine.self="override">
+                                    <overrideCompatibilityChangeParameter>
+                                        <compatibilityChange>METHOD_NEW_DEFAULT</compatibilityChange>
+                                        <binaryCompatible>true</binaryCompatible>
+                                        <sourceCompatible>true</sourceCompatible>
+                                    </overrideCompatibilityChangeParameter>
+                                    <overrideCompatibilityChangeParameter>
+                                        <compatibilityChange>METHOD_ABSTRACT_NOW_DEFAULT</compatibilityChange>
+                                        <binaryCompatible>true</binaryCompatible>
+                                        <sourceCompatible>true</sourceCompatible>
+                                    </overrideCompatibilityChangeParameter>
+                                </overrideCompatibilityChangeParameters>
+                            </parameter>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
 
     <dependencies>
+        <!-- Generated Schema classes (<Svc>Schemas, <Svc>SchemaIndex, <Svc>ServiceSchemas). -->
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
-            <artifactId>aws-json-protocol</artifactId>
+            <artifactId>schema</artifactId>
             <version>${awsjavasdk.version}</version>
         </dependency>
+        <!-- The client protocol of the schema path (aws.protocols#restJson1). -->
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
-            <artifactId>protocol-core</artifactId>
+            <artifactId>rest-json-client-protocol</artifactId>
             <version>${awsjavasdk.version}</version>
         </dependency>
+        <!-- ClientProtocolHandlers: the marshaller, response handlers and event-stream adapters of the generated
+             clients. -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>http-client-protocol</artifactId>
+            <version>${awsjavasdk.version}</version>
+        </dependency>
+        <!-- No legacy protocol module (aws-json-protocol, protocol-core): every call, event streams included, runs on
+             the schema-based path and no transform marshallers are generated. -->
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>aws-crt-client</artifactId>
@@ -88,6 +189,23 @@
         <dependency>
             <groupId>io.netty</groupId>
             <artifactId>netty-handler</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Functional tests of the event-stream operations: the frames written and read by the tests. -->
+        <dependency>
+            <groupId>software.amazon.eventstream</groupId>
+            <artifactId>eventstream</artifactId>
+            <version>${eventstream.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

@@ -44,7 +44,7 @@ class NoMarshallerDependencyTest {
      */
     static final List<String> SCHEMA_BASED_SERVICES =
         Collections.unmodifiableList(Arrays.asList("cloudwatch", "sqs", "secretsmanager", "account", "sns", "route53",
-                                                   "bedrockruntime"));
+                                                   "bedrockruntime", "transcribestreaming"));
 
     /**
      * The classes of {@code http-client-protocol} that adapt a client protocol to the request pipeline, by internal
