@@ -513,13 +513,13 @@ Phase 1 generates Schemas only; generated model classes are otherwise unchanged.
     - Port smithy-java `aws-event-streams` encoders and decoders into `http-client-protocol` on top of the `eventstream` module: outbound events through the event member Schema with `eventHeader`/`eventPayload`, inbound event dispatch by type, modeled exception events, and initial request/response messages where the protocol uses them
     - Keep the generated public event stream API source compatible
     - _Requirements: 14.4, 14.5, 14.6, 14.7, 14.8_
-    - [x] 7.20.1 RPC event-stream inputs in the legacy body form, framed by `EventStreamInitialRequestInterceptor` (`b25202a506a`)
-    - [x] 7.20.2 Optional message decoder on `EventStreamAsyncResponseTransformer.Builder` (B2, user decision 1) (`ca61994ace8`)
-    - [x] 7.20.3 Event-stream adapters in `ClientProtocolHandlers`, `EventStreamBindings`, `SchemaEventStreamMessageDecoder` (`380460ae305`, `64648da2b42`)
-    - [x] 7.20.4 Codegen: schema serde for events and stream-holding classes, routing, event-stream client methods (`ad51a581317`, `39b012708f1`, `81f4b381420`, `2d742676a2a`)
-    - [x] 7.20.5 Smithy `@eventStreamTests` runner for restJson1 (`294e08596fb`, `3a2efd21426`, `35603596970`)
-    - [x] 7.20.6 `test/schema-serde-event-stream-tests`: legacy-versus-schema wire parity and ported runtime tests (`df34506a5ac`, `c7271e0c5d8`, `9012c0f1d33`, `1b1ef075a1b`, `f1c22925a50`)
-    - [x] 7.20.7 Bedrock Runtime, Transcribe Streaming, CloudWatch Logs and Kinesis on schema serde, Kinesis on awsJson1_1 (user decision 2) (`02668d53620`, `a826fe627f3`, `4d51ff03424`, `cb7ec6c34ea`)
+    - [x] 7.20.1 RPC event-stream inputs in the legacy body form, framed by `EventStreamInitialRequestInterceptor` (`352167eeacd`)
+    - [x] 7.20.2 Optional message decoder on `EventStreamAsyncResponseTransformer.Builder` (B2, user decision 1) (`2bf4391b53a`)
+    - [x] 7.20.3 Event-stream adapters in `ClientProtocolHandlers`, `EventStreamBindings`, `SchemaEventStreamMessageDecoder` (`d46ed4d1a09`, `04025026f87`)
+    - [x] 7.20.4 Codegen: schema serde for events and stream-holding classes, routing, event-stream client methods (`76cb9f0d5c7`, `85818b12a23`, `5bb40750738`, `4d2928ae7e9`)
+    - [x] 7.20.5 Smithy `@eventStreamTests` runner for restJson1 (`6c84c13a64f`, `5443e2d9c32`, `bea47e5f864`)
+    - [x] 7.20.6 `test/schema-serde-event-stream-tests`: legacy-versus-schema wire parity and ported runtime tests (`fa5e3a8a131`, `616d28be15b`, `1cf617d0cc6`, `345856a2c18`, `b2dc985d87e`)
+    - [x] 7.20.7 Bedrock Runtime, Transcribe Streaming, CloudWatch Logs and Kinesis on schema serde, Kinesis on awsJson1_1 (user decision 2) (`aa6a860ff16`, `94a10b9cae4`, `8dc6633b521`, `2cda6199fff`)
 
   - [x] 7.21 Run all protocol test suites
     - Add every Supported_Protocol to `protocolTests.enabledProtocols`; fix defects until each suite passes, recording remaining cases in `protocol-test-skips.json` with reasons; `ProtocolTestSummaryExtension` reports pass/fail/skip counts per protocol

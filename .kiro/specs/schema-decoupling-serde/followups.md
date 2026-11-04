@@ -346,7 +346,7 @@ Source: `.agents/tasks/public-api-surface/report.md` (uncommitted) and the round
 ### FU-45 Event stream exceptions stay Public
 - **Status:** Open (decided; user decision)
 - **Context:** `AwsEventShapeDecoder` throws `EventStreamingProtocolException` and `EventStreamingException` (both `RuntimeException`, not `SdkException`) and they reach customer handlers unwrapped. This applies only once event-stream operations route to the schema path; `SchemaOperationRouting` keeps them on the legacy path today.
-- **Update (event streams on schema serde, `380460ae305`):** generated clients do not expose them. `SchemaEventStreamMessageDecoder` maps `exception` and `error` messages to the modeled exception or the base `<Svc>Exception`, as legacy, and other decode failures reach handlers as `SdkClientException` through `EventStreamAsyncResponseTransformer`'s wrapping. `EventStreamingException` and `EventStreamingProtocolException` reach users only when they call `AwsEventDecoderFactory` decoders directly.
+- **Update (event streams on schema serde, `d46ed4d1a09`):** generated clients do not expose them. `SchemaEventStreamMessageDecoder` maps `exception` and `error` messages to the modeled exception or the base `<Svc>Exception`, as legacy, and other decode failures reach handlers as `SdkClientException` through `EventStreamAsyncResponseTransformer`'s wrapping. `EventStreamingException` and `EventStreamingProtocolException` reach users only when they call `AwsEventDecoderFactory` decoders directly.
 - **Next step:** when event streams move to the schema path, list the difference from the legacy exceptions under the design doc's intentional behavior changes. *(Done for generated clients: no difference. Open only for direct users of the decoders.)*
 
 ### FU-46 japicmp for the new modules
@@ -396,12 +396,12 @@ Source: `.agents/tasks/public-api-surface/report.md` (uncommitted) and the round
 ### FU-53 `codegen-generated-classes-test` no longer covers the legacy codegen route
 - **Status:** Open (coverage note; the user asked for the module to move to schema serde).
 - **Context:** All 30 test models set `schemaSerde` (`1745eccadf9`), so the module checks the schema route. Only the event-stream fallback operations and the restXml operations that fall back to `AwsXmlProtocolFactory` still run legacy marshallers there. Assertions that described legacy behavior were rewritten to the schema behavior: the `{"MyDocument": ...}` document payload wrapper (`DocumentTypeTest`, policy row 7) and empty `SdkBytes` for a missing restJson1/restXml blob payload (`BlobUnmarshallingTest`, policy row 4). `protocol-tests` (726) still runs the legacy protocol modules, but these generated-client behaviors have no legacy-route test while most services stay legacy during the rollout.
-- **Update (event streams on schema serde, `39b012708f1`):** the event-stream operations route too, so the module runs `EventDispatchTest` (9), `EventMarshallingTest` (1) and `AsyncEventStreamingCoreMetricsTest` (7) on schema serde, and the event-stream models generate no `transform` package. Legacy-versus-schema coverage of event streams is in `test/schema-serde-event-stream-tests`.
+- **Update (event streams on schema serde, `85818b12a23`):** the event-stream operations route too, so the module runs `EventDispatchTest` (9), `EventMarshallingTest` (1) and `AsyncEventStreamingCoreMetricsTest` (7) on schema serde, and the event-stream models generate no `transform` package. Legacy-versus-schema coverage of event streams is in `test/schema-serde-event-stream-tests`.
 - **Next step:** Until the rollout ends, either run the module a second time on the legacy route (a build profile that skips the `schemaSerde` customization, with the legacy expectations kept in the classes whose assertions differ), or accept the gap. The user's call.
 
 ### FU-56 Validate the missing per-event `Content-Length` header against each service with event-stream input
 - **Status:** Open. Accepted deviation D1 (user decision 2026-11-03, aligns with Smithy and other AWS SDKs; `docs/design/schema-serde/porting-deviations.md`, "Event stream encoders and decoders", wire parity). FU-54 and FU-55 hold the typed event headers and the Kinesis JSON wire format. The same integration test also covers D2 (no `Accept`/`smithy-protocol` headers in rpcv2Cbor events) and D3 (`:content-type` on RPC events without payload members) for services on those protocols; D4 is FU-59.
-- **Context:** The legacy SDK sends a string header `Content-Length: <payload length>` in every input event message that has a payload, because it copies the marshalled event's HTTP request headers into the message. Schema serde event streams do not send it, and neither do smithy-java or the Smithy event stream specification. `EventStreamRequestParityTest` (`test/schema-serde-event-stream-tests`, `c7271e0c5d8`) asserts the difference. A service that reads that header would see it missing. This can't be checked offline.
+- **Context:** The legacy SDK sends a string header `Content-Length: <payload length>` in every input event message that has a payload, because it copies the marshalled event's HTTP request headers into the message. Schema serde event streams do not send it, and neither do smithy-java or the Smithy event stream specification. `EventStreamRequestParityTest` (`test/schema-serde-event-stream-tests`, `616d28be15b`) asserts the difference. A service that reads that header would see it missing. This can't be checked offline.
 - **Next step:** Before each service with event-stream input moves to schema serde in a release, run a real-endpoint integration test that sends input events through the schema client and checks the service accepts them: Transcribe Streaming (`AudioEvent`), Bedrock Runtime (bidirectional input), and the other services with input streams (lexruntimev2, polly, qbusiness, connecthealth, sagemakerruntimehttp2). The check is step 6 of the "Moving a service to schema serde" checklist in `services/README-schema-serde.md`. Bedrock Runtime and Transcribe Streaming moved on this branch with mock-HTTP functional tests only; their real-endpoint check is still open.
 
 ### FU-54 Typed event headers differ from the legacy SDK
@@ -419,7 +419,7 @@ Source: `.agents/tasks/public-api-surface/report.md` (uncommitted) and the round
 ### FU-55 Kinesis sends awsJson1_1 on schema serde
 - **Status:** Open (accepted; user decision 2).
 - **Context:** Schema-serde Kinesis sends JSON (`application/x-amz-json-1.1`) for the 38 operations without an event
-  stream, where the legacy client sends CBOR; `SubscribeToShard` is JSON on both. The opt-in (`cb7ec6c34ea`) removes
+  stream, where the legacy client sends CBOR; `SubscribeToShard` is JSON on both. The opt-in (`2cda6199fff`) removes
   `customServiceMetadata.protocol: cbor`, which gave the converter no protocol trait. `SdkSystemSetting.CBOR_ENABLED`
   no longer affects Kinesis. `porting-deviations.md`, "Kinesis on awsJson1_1".
 - **Next step:** When Kinesis models `smithy.protocols#rpcv2Cbor`, regenerate: `KinesisProtocol` gains `RPC_V2_CBOR`
@@ -432,7 +432,7 @@ Source: `.agents/tasks/public-api-surface/report.md` (uncommitted) and the round
   whose `@required` member is unset. The schema path does not check it. Found when
   `codegen-generated-classes-test`'s `protocolrestjson` copy of `ServiceRequestRequiredValidationMarshallingTest` stopped
   compiling (the service became fully schema-based once its event-stream operations routed); the copy was dropped and
-  the `protocolrestxml` copy (legacy route) still covers the legacy check (`81f4b381420`, user decision).
+  the `protocolrestxml` copy (legacy route) still covers the legacy check (`5bb40750738`, user decision).
 - **Next step:** Before S3, or any other service with this customization, moves to schema serde, add the check to
   the schema path (for example in `ClientProtocolHandlers.marshaller` from the input schema's `@required` members) with
   the legacy message, and restore the restJson1 test against it.
