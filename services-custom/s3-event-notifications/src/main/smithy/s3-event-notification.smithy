@@ -53,6 +53,7 @@ structure S3EventNotificationRecord {
     intelligentTieringEventData: IntelligentTieringEventData
 
     lifecycleEventData: LifecycleEventData
+    objectRetentionEventData: ObjectRetentionEventData
 }
 
 structure UserIdentity {
@@ -164,4 +165,20 @@ structure LifecycleEventData {
 
 structure TransitionEventData {
     destinationStorageClass: String
+}
+
+structure ObjectRetentionEventData {
+    mode: String
+    /// An ISO-8601 date-time, kept as the string the service sends.
+    retainUntilDate: String
+    eventHold: String
+    eventHoldDuration: EventHoldDuration
+}
+
+/// A single {unit: value} pair, for example {"days": 90} or {"years": 1}. The reader takes the first entry, whatever the
+/// unit, so that a new unit needs no SDK change.
+@sparse
+map EventHoldDuration {
+    key: String
+    value: Long
 }

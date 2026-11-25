@@ -21,8 +21,8 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
+import software.amazon.awssdk.eventstream.Message;
 import software.amazon.awssdk.utils.Validate;
-import software.amazon.eventstream.Message;
 
 /**
  * Reads and writes the {@code application/vnd.amazon.eventstream} frames of event stream protocol tests.

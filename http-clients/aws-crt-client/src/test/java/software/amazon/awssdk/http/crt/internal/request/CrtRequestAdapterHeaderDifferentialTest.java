@@ -246,7 +246,8 @@ class CrtRequestAdapterHeaderDifferentialTest {
                                                                          .request(asyncRequest)
                                                                          .readBufferSize(2000)
                                                                          .protocol(protocol)
-                                                                         .build());
+                                                                         .build(),
+                                                   t -> { });
     }
 
     private static HttpRequestBase toCrtRequest(SdkHttpRequest request, boolean withBody) {
@@ -257,7 +258,8 @@ class CrtRequestAdapterHeaderDifferentialTest {
         return CrtRequestAdapter.toCrtRequest(CrtRequestContext.builder()
                                                                .request(executeRequest.build())
                                                                .readBufferSize(2000)
-                                                               .build());
+                                                               .build(),
+                                              t -> { });
     }
 
     private static SdkHttpContentPublisher publisher(Long contentLength) {

@@ -24,11 +24,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.zip.CRC32;
 import software.amazon.awssdk.annotations.SdkInternalApi;
+import software.amazon.awssdk.eventstream.HeaderValue;
+import software.amazon.awssdk.eventstream.Message;
+import software.amazon.awssdk.eventstream.MessageDecoder;
 import software.amazon.awssdk.schema.serde.event.FrameDecoder;
 import software.amazon.awssdk.schema.serde.event.FrameEncoder;
-import software.amazon.eventstream.HeaderValue;
-import software.amazon.eventstream.Message;
-import software.amazon.eventstream.MessageDecoder;
 
 /**
  * The frame encoder and decoder of the AWS event stream encoding, over the SDK's {@code eventstream} library: the

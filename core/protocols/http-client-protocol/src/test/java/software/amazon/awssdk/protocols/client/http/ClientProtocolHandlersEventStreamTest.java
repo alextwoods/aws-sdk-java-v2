@@ -70,6 +70,9 @@ import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
 import software.amazon.awssdk.core.protocol.VoidSdkResponse;
 import software.amazon.awssdk.endpoints.Endpoint;
+import software.amazon.awssdk.eventstream.HeaderValue;
+import software.amazon.awssdk.eventstream.Message;
+import software.amazon.awssdk.eventstream.MessageDecoder;
 import software.amazon.awssdk.http.AbortableInputStream;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
@@ -93,9 +96,6 @@ import software.amazon.awssdk.schema.traits.AwsJson1_1Trait;
 import software.amazon.awssdk.schema.traits.RestJson1Trait;
 import software.amazon.awssdk.schema.traits.Rpcv2CborTrait;
 import software.amazon.awssdk.utils.BinaryUtils;
-import software.amazon.eventstream.HeaderValue;
-import software.amazon.eventstream.Message;
-import software.amazon.eventstream.MessageDecoder;
 
 /**
  * Tests the event stream methods of {@link ClientProtocolHandlers}: event encoding, the execution parameters and the
@@ -297,7 +297,8 @@ class ClientProtocolHandlersEventStreamTest {
         return Stream.of(Arguments.of(AwsJson1_1Trait.ID, "chatError", 400),
                          Arguments.of(AwsJson1_1Trait.ID, "serverFault", 500),
                          Arguments.of(AwsJson1_1Trait.ID, "throttled", 429),
-                         Arguments.of(Rpcv2CborTrait.ID, "chatError", 500),
+                         Arguments.of(Rpcv2CborTrait.ID, "chatError", 400),
+                         Arguments.of(Rpcv2CborTrait.ID, "serverFault", 500),
                          Arguments.of(RestJson1Trait.ID, "chatError", 500),
                          Arguments.of(RestJson1Trait.ID, "throttled", 429));
     }

@@ -49,6 +49,7 @@ import software.amazon.smithy.aws.traits.protocols.Ec2QueryTrait;
 import software.amazon.smithy.aws.traits.protocols.RestJson1Trait;
 import software.amazon.smithy.aws.traits.protocols.RestXmlTrait;
 import software.amazon.smithy.model.Model;
+import software.amazon.smithy.model.SourceException;
 import software.amazon.smithy.model.node.Node;
 import software.amazon.smithy.model.node.ObjectNode;
 import software.amazon.smithy.model.pattern.UriPattern;
@@ -122,8 +123,10 @@ import software.amazon.smithy.model.traits.XmlFlattenedTrait;
 import software.amazon.smithy.model.traits.XmlNameTrait;
 import software.amazon.smithy.model.traits.XmlNamespaceTrait;
 import software.amazon.smithy.protocol.traits.Rpcv2CborTrait;
+import software.amazon.smithy.rulesengine.language.error.RuleError;
 import software.amazon.smithy.rulesengine.traits.ClientContextParamsTrait;
 import software.amazon.smithy.rulesengine.traits.ContextParamTrait;
+import software.amazon.smithy.rulesengine.traits.EndpointBddTrait;
 import software.amazon.smithy.rulesengine.traits.EndpointRuleSetTrait;
 import software.amazon.smithy.rulesengine.traits.EndpointTestsTrait;
 import software.amazon.smithy.rulesengine.traits.OperationContextParamsTrait;
@@ -1444,17 +1447,19 @@ public final class C2jToSmithyConverter {
         if (ccp.isObject() && ccp.size() > 0) {
             svc.addTrait(provide(new ClientContextParamsTrait.Provider(), serviceId, ccp));
         }
-        JsonNode ruleSet = withNormalizedParameterTypes(input.endpointRuleSetModel());
+        // The endpoint rules in binary decision diagram form take precedence over the tree form, as on the C2J route:
+        // codegen generates the BDD endpoint provider from them and never reads the tree. Most services ship only the
+        // BDD file. A service that ships both gets only the endpointBdd trait, because Smithy checks the endpoint tests
+        // against every rules trait and a service's tree file may be older than its tests.
+        Trait bddTrait = endpointBddTrait(serviceId, withNormalizedParameterTypes(input.endpointBddModel()));
+        JsonNode ruleSet = bddTrait != null ? null : withNormalizedParameterTypes(input.endpointRuleSetModel());
+        if (bddTrait != null) {
+            svc.addTrait(bddTrait);
+            suppressReviewedBuiltIns(input.endpointBddModel(), suppressions);
+        }
         if (ruleSet != null) {
             svc.addTrait(provide(new EndpointRuleSetTrait.Provider(), serviceId, ruleSet));
-            // Smithy flags these AWS built-ins as DANGER because rules that use them need review; the SDK already
-            // supports them, so the advisory is suppressed (as the published AWS Smithy models do).
-            for (JsonNode parameter : ruleSet.path("parameters")) {
-                String builtIn = parameter.path("builtIn").asText("");
-                if (REVIEWED_BUILT_INS.contains(builtIn)) {
-                    suppressions.add("RuleSetAwsBuiltIn." + builtIn);
-                }
-            }
+            suppressReviewedBuiltIns(ruleSet, suppressions);
         }
         // An empty test suite ("testCases": []) carries nothing, and as a trait it fails validation: Smithy reports every
         // rule-set parameter as unused by the tests (DANGER) and every required one as missing (ERROR). codegen
@@ -1495,6 +1500,39 @@ public final class C2jToSmithyConverter {
             svc.addOperation(operationId(e.getKey()));
         }
         return svc.build();
+    }
+
+    /**
+     * The endpointBdd trait, or null when the service has no BDD file or Smithy rejects it. Smithy type-checks each BDD
+     * condition in order, so it rejects a BDD that reads an optional parameter before the condition that checks it is
+     * set, which the SDK's BDD endpoint provider accepts. Codegen then reads the BDD from the C2J file instead, and the
+     * service carries the tree-form rule set, if it has one, for Smithy's checks of the endpoint tests.
+     */
+    private Trait endpointBddTrait(ShapeId serviceId, JsonNode bdd) {
+        if (bdd == null) {
+            return null;
+        }
+        try {
+            return provide(new EndpointBddTrait.Provider(), serviceId, bdd);
+        } catch (RuleError | SourceException e) {
+            String reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage().split("\\R", 2)[0];
+            gaps.record("endpointBdd(rejected)", "Smithy rejects the endpoint BDD (" + reason + "), so the service has "
+                                                 + "no endpointBdd trait; codegen reads the BDD from the C2J file.");
+            return null;
+        }
+    }
+
+    /**
+     * Smithy flags these AWS built-ins as DANGER because rules that use them need review; the SDK already supports them,
+     * so the advisory is suppressed (as the published AWS Smithy models do).
+     */
+    private static void suppressReviewedBuiltIns(JsonNode rules, Set<String> suppressions) {
+        for (JsonNode parameter : rules.path("parameters")) {
+            String builtIn = parameter.path("builtIn").asText("");
+            if (REVIEWED_BUILT_INS.contains(builtIn)) {
+                suppressions.add("RuleSetAwsBuiltIn." + builtIn);
+            }
+        }
     }
 
     /**

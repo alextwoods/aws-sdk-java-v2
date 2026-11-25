@@ -20,7 +20,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.TreeMap;
 import software.amazon.awssdk.annotations.SdkInternalApi;
-import software.amazon.eventstream.HeaderValue;
+import software.amazon.awssdk.eventstream.HeaderValue;
 
 /**
  * Builds the headers of an event stream message.

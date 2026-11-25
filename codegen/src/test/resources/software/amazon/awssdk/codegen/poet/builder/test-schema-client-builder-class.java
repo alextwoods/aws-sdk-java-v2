@@ -1,10 +1,12 @@
 package software.amazon.awssdk.services.demo;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 import software.amazon.awssdk.annotations.Generated;
 import software.amazon.awssdk.annotations.SdkInternalApi;
@@ -13,30 +15,38 @@ import software.amazon.awssdk.awscore.client.builder.AwsDefaultClientBuilder;
 import software.amazon.awssdk.awscore.client.builder.ClientProtocolSupport;
 import software.amazon.awssdk.awscore.client.config.AwsClientOption;
 import software.amazon.awssdk.awscore.endpoint.AwsClientEndpointProvider;
+import software.amazon.awssdk.awscore.endpoints.AwsEndpointAttribute;
+import software.amazon.awssdk.awscore.endpoints.authscheme.EndpointAuthScheme;
+import software.amazon.awssdk.awscore.endpoints.authscheme.SigV4AuthScheme;
 import software.amazon.awssdk.awscore.retry.AwsRetryStrategy;
+import software.amazon.awssdk.core.ClientEndpointProvider;
 import software.amazon.awssdk.core.SdkPlugin;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
 import software.amazon.awssdk.core.client.protocol.ClientProtocol;
 import software.amazon.awssdk.core.client.protocol.ProtocolSettings;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.interceptor.ClasspathInterceptorChainFactory;
 import software.amazon.awssdk.core.interceptor.ExecutionInterceptor;
 import software.amazon.awssdk.core.retry.RetryMode;
+import software.amazon.awssdk.endpoints.Endpoint;
 import software.amazon.awssdk.http.auth.aws.scheme.AwsV4AuthScheme;
 import software.amazon.awssdk.http.auth.scheme.NoAuthAuthScheme;
 import software.amazon.awssdk.http.auth.spi.scheme.AuthScheme;
 import software.amazon.awssdk.identity.spi.IdentityProvider;
 import software.amazon.awssdk.identity.spi.IdentityProviders;
 import software.amazon.awssdk.protocols.client.rpcv2.RpcV2CborProtocol;
-import software.amazon.awssdk.regions.ServiceMetadataAdvancedOption;
+import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.retries.api.RetryStrategy;
 import software.amazon.awssdk.services.demo.auth.scheme.DemoAuthSchemeProvider;
+import software.amazon.awssdk.services.demo.endpoints.DemoEndpointParams;
 import software.amazon.awssdk.services.demo.endpoints.DemoEndpointProvider;
 import software.amazon.awssdk.services.demo.internal.DemoServiceClientConfigurationBuilder;
 import software.amazon.awssdk.services.demo.internal.DemoServiceSchemas;
 import software.amazon.awssdk.services.demo.model.DemoException;
 import software.amazon.awssdk.utils.CollectionUtils;
+import software.amazon.awssdk.utils.CompletableFutureUtils;
 
 /**
  * Internal base class for {@link DefaultDemoClientBuilder} and {@link DefaultDemoAsyncClientBuilder}.
@@ -90,20 +100,56 @@ abstract class DefaultDemoBaseClientBuilder<B extends DemoBaseClientBuilder<B, C
         builder.option(SdkClientOption.EXECUTION_INTERCEPTORS, interceptors);
         builder.lazyOptionIfAbsent(
                 SdkClientOption.CLIENT_ENDPOINT_PROVIDER,
-                c -> AwsClientEndpointProvider
-                        .builder()
-                        .serviceEndpointOverrideEnvironmentVariable("AWS_ENDPOINT_URL_DEMO")
-                        .serviceEndpointOverrideSystemProperty("aws.endpointUrlDemo")
-                        .serviceProfileProperty("demo")
-                        .serviceEndpointPrefix(serviceEndpointPrefix())
-                        .defaultProtocol("https")
-                        .region(c.get(AwsClientOption.AWS_REGION))
-                        .profileFile(c.get(SdkClientOption.PROFILE_FILE_SUPPLIER))
-                        .profileName(c.get(SdkClientOption.PROFILE_NAME))
-                        .putAdvancedOption(ServiceMetadataAdvancedOption.DEFAULT_S3_US_EAST_1_REGIONAL_ENDPOINT,
-                                c.get(ServiceMetadataAdvancedOption.DEFAULT_S3_US_EAST_1_REGIONAL_ENDPOINT))
-                        .dualstackEnabled(c.get(AwsClientOption.DUALSTACK_ENDPOINT_ENABLED))
-                        .fipsEnabled(c.get(AwsClientOption.FIPS_ENDPOINT_ENABLED)).build());
+                c -> {
+                    Optional<URI> overrideEndpoint = AwsClientEndpointProvider.builder()
+                            .serviceEndpointOverrideEnvironmentVariable("AWS_ENDPOINT_URL_DEMO")
+                            .serviceEndpointOverrideSystemProperty("aws.endpointUrlDemo").serviceProfileProperty("demo")
+                            .profileFile(c.get(SdkClientOption.PROFILE_FILE_SUPPLIER))
+                            .profileName(c.get(SdkClientOption.PROFILE_NAME)).resolveFromOverrides();
+                    if (overrideEndpoint.isPresent()) {
+                        return ClientEndpointProvider.create(overrideEndpoint.get(), true);
+                    }
+                    URI clientEndpointUri = null;
+                    Region region = c.get(AwsClientOption.AWS_REGION);
+                    try {
+                        DemoEndpointParams endpointParams = DemoEndpointParams.builder().region(region).build();
+                        Endpoint endpoint = CompletableFutureUtils.joinLikeSync(defaultEndpointProvider().resolveEndpoint(
+                                endpointParams));
+                        clientEndpointUri = endpoint.url();
+                    } catch (Exception e) {
+                        // Endpoint resolution failed. This is expected for services with required parameters
+                        // beyond region, dualstack, and FIPS. Use a placeholder that will be replaced at request time.
+                        return ClientEndpointProvider.create(URI.create("https://localhost"), false);
+                    }
+                    if (clientEndpointUri.getHost() == null) {
+                        throw SdkClientException.create("Configured region (" + region + ") resulted in an invalid URI: "
+                                + clientEndpointUri + ". This is usually caused by an invalid region configuration.");
+                    }
+                    return ClientEndpointProvider.create(clientEndpointUri, false);
+                });
+        builder.lazyOptionIfAbsent(
+                AwsClientOption.SIGNING_REGION,
+                c -> {
+                    Region region = c.get(AwsClientOption.AWS_REGION);
+                    try {
+                        DemoEndpointParams endpointParams = DemoEndpointParams.builder().region(region).build();
+                        Endpoint endpoint = CompletableFutureUtils.joinLikeSync(defaultEndpointProvider().resolveEndpoint(
+                                endpointParams));
+                        List<EndpointAuthScheme> authSchemes = endpoint.attribute(AwsEndpointAttribute.AUTH_SCHEMES);
+                        if (authSchemes != null && !authSchemes.isEmpty()) {
+                            EndpointAuthScheme firstScheme = authSchemes.get(0);
+                            if (firstScheme instanceof SigV4AuthScheme) {
+                                String signingRegion = ((SigV4AuthScheme) firstScheme).signingRegion();
+                                if (signingRegion != null) {
+                                    return Region.of(signingRegion);
+                                }
+                            }
+                        }
+                    } catch (Exception e) {
+                        // Endpoint resolution failed. Fall back to using the client region as signing region.
+                    }
+                    return region;
+                });
         if (serviceProtocol != null) {
             ClientProtocolSupport
                     .validateSingleProtocolSelection(serviceProtocol, config.option(SdkClientOption.CLIENT_PROTOCOL));
@@ -177,11 +223,19 @@ abstract class DefaultDemoBaseClientBuilder<B extends DemoBaseClientBuilder<B, C
         ClientOverrideConfiguration.Builder builder = configuration.asOverrideConfigurationBuilder();
         RetryMode retryMode = builder.retryMode();
         if (retryMode != null) {
-            configuration.option(SdkClientOption.RETRY_STRATEGY, AwsRetryStrategy.forRetryMode(retryMode));
+            configuration.option(SdkClientOption.RETRY_STRATEGY, AwsRetryStrategy.forRetryMode(retryMode,
+                    configuration.option(SdkClientOption.PROFILE_FILE_SUPPLIER),
+                    configuration.option(SdkClientOption.PROFILE_NAME)));
         } else {
             Consumer<RetryStrategy.Builder<?, ?>> configurator = builder.retryStrategyConfigurator();
             if (configurator != null) {
-                RetryStrategy.Builder<?, ?> defaultBuilder = AwsRetryStrategy.defaultRetryStrategy().toBuilder();
+                RetryMode defaultRetryMode = RetryMode.resolver()
+                        .profileFile(configuration.option(SdkClientOption.PROFILE_FILE_SUPPLIER))
+                        .profileName(configuration.option(SdkClientOption.PROFILE_NAME))
+                        .defaultRetryMode(configuration.option(SdkClientOption.DEFAULT_RETRY_MODE)).resolve();
+                RetryStrategy.Builder<?, ?> defaultBuilder = AwsRetryStrategy.forRetryMode(defaultRetryMode,
+                        configuration.option(SdkClientOption.PROFILE_FILE_SUPPLIER),
+                        configuration.option(SdkClientOption.PROFILE_NAME)).toBuilder();
                 configurator.accept(defaultBuilder);
                 configuration.option(SdkClientOption.RETRY_STRATEGY, defaultBuilder.build());
             } else {

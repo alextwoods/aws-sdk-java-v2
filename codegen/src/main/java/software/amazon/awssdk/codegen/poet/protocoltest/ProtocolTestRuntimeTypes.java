@@ -39,7 +39,7 @@ final class ProtocolTestRuntimeTypes {
     static final ClassName EXPECTED_EVENT = ClassName.get(PACKAGE, "ExpectedEvent");
 
     /** The eventstream library's header value, which expected events are built from. */
-    static final ClassName HEADER_VALUE = ClassName.get("software.amazon.eventstream", "HeaderValue");
+    static final ClassName HEADER_VALUE = ClassName.get("software.amazon.awssdk.eventstream", "HeaderValue");
 
     /** The tag prefix {@code ProtocolTestSummaryExtension} counts by. */
     static final String PROTOCOL_TAG_PREFIX = "protocol:";

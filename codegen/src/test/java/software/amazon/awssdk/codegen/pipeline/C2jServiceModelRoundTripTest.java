@@ -96,6 +96,7 @@ class C2jServiceModelRoundTripTest {
                        .waitersModel(input.waitersModel())
                        .endpointRuleSetModel(input.endpointRuleSetModel())
                        .endpointTestsModel(input.endpointTestsModel())
+                       .endpointBddModel(input.endpointBddModel())
                        .build();
     }
 

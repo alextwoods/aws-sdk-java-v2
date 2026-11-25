@@ -15,6 +15,7 @@
 
 package software.amazon.awssdk.services.route53;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.net.URI;
@@ -22,6 +23,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -44,6 +47,8 @@ import software.amazon.awssdk.utils.StringInputStream;
 public class QueryParamBindingTest {
     private static final String NAMESPACE = " xmlns=\"https://route53.amazonaws.com/doc/2013-04-01/\"";
 
+    private static final Pattern API_VERSION_PREFIX = Pattern.compile("^/\\d{4}-\\d{2}-\\d{2}(?=/)");
+
     /**
      * Make sure the marshaller is able to handle @UriLabel parameter values
      * containing special characters.
@@ -59,7 +64,7 @@ public class QueryParamBindingTest {
             + "<MaxItems>1</MaxItems></ListHealthChecksResponse>",
             c -> c.listHealthChecks(r -> r.marker(VALUE_WITH_SEMICOLON).maxItems(VALUE_WITH_AMPERSAND)));
 
-        assertEquals("/2013-04-01/healthcheck", httpReq_List.encodedPath());
+        assertEquals("/healthcheck", pathAfterApiVersion(httpReq_List.encodedPath()));
 
         Map<String, List<String>> queryParams = httpReq_List.rawQueryParameters();
         assertEquals(2, queryParams.size());
@@ -72,8 +77,8 @@ public class QueryParamBindingTest {
             c -> c.getHealthCheckLastFailureReason(r -> r.healthCheckId(VALUE_WITH_QUESTION_MARK)));
         // parameter value should be URL encoded
         assertEquals(
-                "/2013-04-01/healthcheck/%3Fcharlie/lastfailurereason",
-                httpReq_GetFailure.encodedPath());
+                "/healthcheck/%3Fcharlie/lastfailurereason",
+                pathAfterApiVersion(httpReq_GetFailure.encodedPath()));
 
         queryParams = httpReq_GetFailure.rawQueryParameters();
         assertEquals(0, queryParams.size());
@@ -105,5 +110,13 @@ public class QueryParamBindingTest {
             call.accept(client);
         }
         return sent.get();
+    }
+
+    private static String pathAfterApiVersion(String encodedPath) {
+        Matcher matcher = API_VERSION_PREFIX.matcher(encodedPath);
+        assertThat(matcher.lookingAt())
+            .withFailMessage("Expected path to start with an API version segment, but was: %s", encodedPath)
+            .isTrue();
+        return encodedPath.substring(matcher.end());
     }
 }

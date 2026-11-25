@@ -25,6 +25,8 @@ import java.util.function.Supplier;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.codecs.commons.Codec;
 import software.amazon.awssdk.codecs.commons.TimestampFormatter;
+import software.amazon.awssdk.eventstream.HeaderValue;
+import software.amazon.awssdk.eventstream.Message;
 import software.amazon.awssdk.protocols.client.http.internal.EventStreamSchemaExtensions;
 import software.amazon.awssdk.protocols.client.http.internal.EventStreamSchemaExtensions.EventStreamExt;
 import software.amazon.awssdk.schema.Schema;
@@ -41,8 +43,6 @@ import software.amazon.awssdk.schema.serde.event.EventStreamingException;
 import software.amazon.awssdk.schema.serde.event.EventStreamingProtocolException;
 import software.amazon.awssdk.schema.traits.TimestampFormatTrait;
 import software.amazon.awssdk.utils.Validate;
-import software.amazon.eventstream.HeaderValue;
-import software.amazon.eventstream.Message;
 
 /**
  * Decodes AWS event stream frames into events through the event stream union's Schema.

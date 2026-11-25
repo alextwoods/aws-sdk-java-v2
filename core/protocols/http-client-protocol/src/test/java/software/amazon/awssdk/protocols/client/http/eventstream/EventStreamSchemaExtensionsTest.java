@@ -33,6 +33,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.codecs.commons.Codec;
 import software.amazon.awssdk.codecs.json.JsonCodec;
+import software.amazon.awssdk.eventstream.Message;
 import software.amazon.awssdk.protocols.client.http.internal.EventStreamSchemaExtensions;
 import software.amazon.awssdk.protocols.client.http.internal.EventStreamSchemaExtensions.Binding;
 import software.amazon.awssdk.protocols.client.http.internal.EventStreamSchemaExtensions.BindingExcludingStruct;
@@ -45,7 +46,6 @@ import software.amazon.awssdk.schema.serde.ShapeSerializer;
 import software.amazon.awssdk.schema.serde.SpecificShapeSerializer;
 import software.amazon.awssdk.schema.traits.EventHeaderTrait;
 import software.amazon.awssdk.schema.traits.EventPayloadTrait;
-import software.amazon.eventstream.Message;
 
 /**
  * Port of smithy-java {@code EventStreamSchemaExtensionsTest} (smithy-java {@code 8e892b96c}), on the shapes of

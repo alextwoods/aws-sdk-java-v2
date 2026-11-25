@@ -37,6 +37,7 @@ import software.amazon.awssdk.codegen.c2j2smithy.C2jToSmithyConverter;
 import software.amazon.awssdk.codegen.c2j2smithy.ConversionResult;
 import software.amazon.awssdk.codegen.model.intermediate.IntermediateModel;
 import software.amazon.awssdk.codegen.model.intermediate.Metadata;
+import software.amazon.awssdk.codegen.model.service.EndpointBddModel;
 import software.amazon.awssdk.codegen.model.service.Paginators;
 import software.amazon.awssdk.codegen.model.service.ServiceModel;
 import software.amazon.awssdk.codegen.model.service.Waiters;
@@ -67,7 +68,8 @@ import software.amazon.smithy.model.validation.ValidationEvent;
  *     suppresses ({@code SmithyValidationSuppressions}).</li>
  *     <li>{@link Stage#INTERMEDIATE_MODEL}: build the intermediate model with {@link SmithyIntermediateModelBuilder};
  *     for a C2J model, supplement its paginators and waiters with the sidecar definitions the converter could not
- *     express ({@link C2jSidecarSupplement}).</li>
+ *     express ({@link C2jSidecarSupplement}), and use the sidecar endpoint BDD when Smithy rejected it as a
+ *     trait.</li>
  *     <li>{@link Stage#GENERATION}: generate code into a staging directory and move it into place.</li>
  * </ol>
  *
@@ -156,6 +158,7 @@ public final class CodegenPipeline {
                 SmithyModels.builder()
                             .model(validated)
                             .customizationConfig(inputs.customizationConfig())
+                            .sidecarEndpointBdd(sidecars == null ? null : sidecars.endpointBdd)
                             .build())
                 .build();
             if (sidecars != null) {
@@ -280,7 +283,11 @@ public final class CodegenPipeline {
                                                 .orElse(Paginators.none());
         Waiters waiters = ModelLoaderUtils.loadOptionalModel(Waiters.class, directory.resolve(C2jInput.WAITERS_FILE).toFile())
                                           .orElse(Waiters.none());
-        return new C2jFiles(input, serviceModel, paginators, waiters);
+        EndpointBddModel endpointBdd = ModelLoaderUtils.loadOptionalModel(EndpointBddModel.class,
+                                                                          directory.resolve(C2jInput.ENDPOINT_BDD_FILE)
+                                                                                   .toFile())
+                                                       .orElse(null);
+        return new C2jFiles(input, serviceModel, paginators, waiters, endpointBdd);
     }
 
     // Stage 3
@@ -293,6 +300,7 @@ public final class CodegenPipeline {
                                  .waitersModel(loaded.waitersModel())
                                  .endpointRuleSetModel(loaded.endpointRuleSetModel())
                                  .endpointTestsModel(loaded.endpointTestsModel())
+                                 .endpointBddModel(loaded.endpointBddModel())
                                  .build();
         ConversionResult result = C2jToSmithyConverter.convert(input);
         result.gapReport().writeTo(inputs.buildDirectory());
@@ -585,12 +593,15 @@ public final class CodegenPipeline {
         private final ServiceModel serviceModel;
         private final Paginators paginators;
         private final Waiters waiters;
+        private final EndpointBddModel endpointBdd;
 
-        private C2jFiles(C2jInput input, ServiceModel serviceModel, Paginators paginators, Waiters waiters) {
+        private C2jFiles(C2jInput input, ServiceModel serviceModel, Paginators paginators, Waiters waiters,
+                         EndpointBddModel endpointBdd) {
             this.input = input;
             this.serviceModel = serviceModel;
             this.paginators = paginators;
             this.waiters = waiters;
+            this.endpointBdd = endpointBdd;
         }
     }
 }

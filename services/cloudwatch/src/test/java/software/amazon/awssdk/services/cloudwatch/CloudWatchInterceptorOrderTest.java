@@ -112,14 +112,14 @@ class CloudWatchInterceptorOrderTest {
         "BusinessMetricsCollection", "ClientContextParams", "ClientEndpointProvider", "ClientType",
         "DisableHostPrefixInjection", "DualstackEndpointsEnabled", "EndpointProvider", "EndpointResolver",
         "FipsEndpointsEnabled", "HasInitialRequestEvent", "IdentityProviders", "InternalResolvedChecksumSpecs",
-        "IsFullDuplex", "IsLongPolling", "NewRetries2026Enabled", "OperationName", "ProfileFile", "ProfileFileSupplier",
+        "IsFullDuplex", "IsLongPolling", "OperationName", "ProfileFile", "ProfileFileSupplier",
         "ProfileName", "ProtocolMetadata", "RequestChecksumCalculation", "RequestIdentityProviderResolver",
         "ResponseChecksumValidation", "SdkClient", "SdkInternalExecutionAttempt", "SelectedAuthScheme", "ServiceConfig",
         "ServiceName", "SignerOverridden", "UseGlobalEndpoint");
     private static final List<String> BASELINE_KEYS_FROM_BEFORE_MARSHALLING = Arrays.asList(
         "SigningMethod", "SigningMethodUpdater");
     private static final List<String> BASELINE_KEYS_FROM_MODIFY_HTTP_REQUEST = Collections.singletonList(
-        "HttpRequestUriBeforeModify");
+        "HttpRequestEndpointBeforeModify");
     private static final List<String> BASELINE_KEYS_FROM_BEFORE_TRANSMISSION = Arrays.asList(
         "ApiCallAttemptMetricCollector", "AuthSchemeSnapshotPostInterceptors", "ChecksumStore", "LastBackoffDuration",
         "RequestBodyMetrics", "ResolvedEndpoint", "ResponseBytesRead", "SdkInternalRetryToken", "TimeOffset");

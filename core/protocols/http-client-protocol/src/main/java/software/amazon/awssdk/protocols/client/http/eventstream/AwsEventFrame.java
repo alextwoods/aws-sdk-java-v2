@@ -16,9 +16,9 @@
 package software.amazon.awssdk.protocols.client.http.eventstream;
 
 import software.amazon.awssdk.annotations.SdkPublicApi;
+import software.amazon.awssdk.eventstream.Message;
 import software.amazon.awssdk.schema.serde.event.Frame;
 import software.amazon.awssdk.utils.Validate;
-import software.amazon.eventstream.Message;
 
 /**
  * A frame of the AWS event stream encoding ({@code application/vnd.amazon.eventstream}): one {@link Message}.

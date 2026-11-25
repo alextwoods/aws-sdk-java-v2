@@ -49,6 +49,7 @@ import software.amazon.awssdk.codegen.model.intermediate.IntermediateModel;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeModel;
 import software.amazon.awssdk.codegen.model.intermediate.ShapeType;
 import software.amazon.awssdk.codegen.model.rules.endpoints.EndpointTestSuiteModel;
+import software.amazon.awssdk.codegen.model.service.EndpointBddModel;
 import software.amazon.awssdk.codegen.model.service.EndpointRuleSetModel;
 import software.amazon.awssdk.codegen.model.service.Paginators;
 import software.amazon.awssdk.codegen.model.service.ServiceMetadata;
@@ -210,6 +211,8 @@ final class LegacyRouteParity {
                                                                Paginators.none()))
                                      .endpointRuleSetModel(optional(EndpointRuleSetModel.class,
                                                                     root.resolve("endpoint-rule-set.json"), null))
+                                     .endpointBddModel(optional(EndpointBddModel.class,
+                                                                root.resolve("endpoint-bdd-1.json"), null))
                                      .endpointTestSuiteModel(optional(EndpointTestSuiteModel.class,
                                                                       root.resolve("endpoint-tests.json"), null))
                                      .build();
@@ -439,14 +442,18 @@ final class LegacyRouteParity {
 
     /**
      * A view of {@code model} without its Smithy model, as the legacy route builds it: no schema serde classes and no
-     * runtime protocol selection.
+     * runtime protocol selection. Only marshallers and paginators are rendered from it, which do not read the endpoint
+     * rules, so the rule set is not copied (IntermediateModel no longer exposes it); the endpoint parameters are.
      */
     private static IntermediateModel withoutSmithyModel(IntermediateModel model) {
-        return new IntermediateModel(model.getMetadata(), model.getOperations(), model.getShapes(),
-                                     model.getCustomizationConfig(), model.getEndpointOperation().orElse(null),
-                                     model.getPaginators(), model.getNamingStrategy(), model.getWaiters(),
-                                     model.getEndpointRuleSetModel(), model.getEndpointTestSuiteModel(),
-                                     model.getClientContextParams());
+        IntermediateModel view = new IntermediateModel(model.getMetadata(), model.getOperations(), model.getShapes(),
+                                                       model.getCustomizationConfig(),
+                                                       model.getEndpointOperation().orElse(null),
+                                                       model.getPaginators(), model.getNamingStrategy(),
+                                                       model.getWaiters(), null, model.getEndpointTestSuiteModel(),
+                                                       model.getEndpointBddModel(), model.getClientContextParams());
+        view.setEndpointParameters(model.getEndpointParameters());
+        return view;
     }
 
     private static IntermediateModel shareTarget(IntermediateModel model, Map<String, IntermediateModel> byName) {

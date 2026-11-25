@@ -126,9 +126,9 @@ class BaselineModelParityTest {
 
     @Test
     void baselineJar_hasTheModelClasses() throws IOException {
-        // The 166 structure, request, response and exception classes (task 3.35) and the base exception
-        // CloudWatchException.
-        assertThat(modelClasses().filter(BaselineModelParityTest::isPojoClass).count()).isEqualTo(167);
+        // The 192 structure, request, response and exception classes of the 2.59.9 baseline (166 at 2.49.6, task
+        // 3.35) and the base exception CloudWatchException.
+        assertThat(modelClasses().filter(BaselineModelParityTest::isPojoClass).count()).isEqualTo(193);
     }
 
     @ParameterizedTest

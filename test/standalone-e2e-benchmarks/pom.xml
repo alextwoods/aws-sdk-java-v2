@@ -47,7 +47,7 @@
         <maven.compiler.release>21</maven.compiler.release>
         <!-- The SDK build under test. Defaults to this branch's root pom version; paired-ab.sh overrides it per arm
              (the racecar arm is 2.54.18-SNAPSHOT) and points -Dmaven.repo.local at that arm's own repository. -->
-        <aws.sdk.v2.version>2.49.7-SNAPSHOT</aws.sdk.v2.version>
+        <aws.sdk.v2.version>2.59.10-SNAPSHOT</aws.sdk.v2.version>
         <!-- The root pom's managed Jetty version (jetty.version in /pom.xml), which is also racecar's. -->
         <jetty.version>9.4.45.v20220203</jetty.version>
         <!-- Provenance stamped into the jar (benchmark-provenance.properties). paired-ab.sh sets benchmark.phase to

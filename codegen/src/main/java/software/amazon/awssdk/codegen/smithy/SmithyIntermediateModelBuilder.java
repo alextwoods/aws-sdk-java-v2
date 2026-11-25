@@ -41,6 +41,7 @@ import software.amazon.awssdk.codegen.model.intermediate.ShapeModel;
 import software.amazon.awssdk.codegen.model.rules.endpoints.EndpointTestSuiteModel;
 import software.amazon.awssdk.codegen.model.service.AuthType;
 import software.amazon.awssdk.codegen.model.service.ClientContextParam;
+import software.amazon.awssdk.codegen.model.service.EndpointBddModel;
 import software.amazon.awssdk.codegen.model.service.EndpointRuleSetModel;
 import software.amazon.awssdk.codegen.model.service.PaginatorDefinition;
 import software.amazon.awssdk.codegen.model.service.WaiterDefinition;
@@ -89,6 +90,7 @@ public final class SmithyIntermediateModelBuilder {
     private final String protocol;
     private final EndpointRuleSetModel endpointRuleSet;
     private final EndpointTestSuiteModel endpointTestSuiteModel;
+    private final EndpointBddModel endpointBddModel;
     private final List<IntermediateModelShapeProcessor> shapeProcessors;
 
     public SmithyIntermediateModelBuilder(SmithyModels models) {
@@ -101,6 +103,8 @@ public final class SmithyIntermediateModelBuilder {
         this.protocol = ProtocolUtils.resolveProtocol(serviceIndex, service);
         this.endpointRuleSet = AddSmithyEndpoints.endpointRuleSet(service);
         this.endpointTestSuiteModel = AddSmithyEndpoints.endpointTests(service);
+        EndpointBddModel bddTrait = AddSmithyEndpoints.endpointBdd(service);
+        this.endpointBddModel = bddTrait != null ? bddTrait : models.sidecarEndpointBdd();
         this.shapeProcessors = createShapeProcessors();
     }
 
@@ -192,7 +196,7 @@ public final class SmithyIntermediateModelBuilder {
             AddSmithyMetadata.constructMetadata(model, service, serviceIndex, namingStrategy, customConfig),
             operations, shapes, customConfig, endpointOperation,
             paginators, namingStrategy, waiters,
-            endpointRuleSet, endpointTestSuiteModel, clientContextParams);
+            endpointRuleSet, endpointTestSuiteModel, endpointBddModel, clientContextParams);
 
         SmithyIntermediateModelPostprocessor.create(customConfig).postprocess(fullModel);
 
@@ -211,6 +215,7 @@ public final class SmithyIntermediateModelBuilder {
                                                                fullModel.getWaiters(),
                                                                endpointRuleSet,
                                                                endpointTestSuiteModel,
+                                                               endpointBddModel,
                                                                clientContextParams);
         trimmedModel.withSmithyModel(model, service.getId());
 
@@ -221,7 +226,7 @@ public final class SmithyIntermediateModelBuilder {
         setSimpleMethods(trimmedModel);
         namingStrategy.validateCustomerVisibleNaming(trimmedModel);
         // The same endpoint customizations, in the same order, as the C2J route.
-        IntermediateModelBuilder.customizeEndpointParameters(customConfig, endpointRuleSet);
+        IntermediateModelBuilder.customizeEndpointParameters(trimmedModel);
         IntermediateModelBuilder.customizeOperationContextParams(trimmedModel,
                                                                  customConfig.getCustomOperationContextParams());
         return trimmedModel;

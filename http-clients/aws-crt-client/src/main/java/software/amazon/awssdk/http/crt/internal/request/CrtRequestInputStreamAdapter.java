@@ -20,6 +20,8 @@ import static java.lang.Math.min;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.crt.http.HttpRequestBodyStream;
 import software.amazon.awssdk.http.ContentStreamProvider;
@@ -41,12 +43,15 @@ final class CrtRequestInputStreamAdapter implements HttpRequestBodyStream {
      * The rest of a buffer-backed body, consumed as CRT pulls it, or {@code null} to read the body from a stream.
      */
     private volatile ByteBuffer pendingBody;
+    private final Consumer<Throwable> onBodyError;
+    private final AtomicBoolean errorSignaled = new AtomicBoolean(false);
     private volatile InputStream providerStream;
     private byte[] readBuffer;
 
-    CrtRequestInputStreamAdapter(ContentStreamProvider provider) {
+    CrtRequestInputStreamAdapter(ContentStreamProvider provider, Consumer<Throwable> onBodyError) {
         this.provider = provider;
         this.pendingBody = provider.contentAsByteBufferOrNull();
+        this.onBodyError = onBodyError;
     }
 
     @Override
@@ -72,8 +77,11 @@ final class CrtRequestInputStreamAdapter implements HttpRequestBodyStream {
             if (read > 0) {
                 bodyBytesOut.put(readBuffer, 0, read);
             }
-        } catch (IOException ioe) {
-            throw new RuntimeException(ioe);
+        } catch (IOException | RuntimeException e) {
+            // This is a native JNI call: an escaping exception is printed to stderr and discarded by CRT (#6715).
+            // Fail the request with the original error instead of letting it propagate.
+            signalError(e);
+            return false;
         }
 
         return read < 0;
@@ -89,8 +97,9 @@ final class CrtRequestInputStreamAdapter implements HttpRequestBodyStream {
 
         try {
             createNewStream();
-        } catch (IOException ioe) {
-            throw new RuntimeException(ioe);
+        } catch (IOException | RuntimeException e) {
+            signalError(e);
+            return false;
         }
 
         return true;
@@ -106,6 +115,12 @@ final class CrtRequestInputStreamAdapter implements HttpRequestBodyStream {
         out.put(body);
         body.limit(limit);
         return !body.hasRemaining();
+    }
+
+    private void signalError(Throwable error) {
+        if (errorSignaled.compareAndSet(false, true)) {
+            onBodyError.accept(error);
+        }
     }
 
     private void createNewStream() throws IOException {

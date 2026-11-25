@@ -44,6 +44,8 @@ public final class C2jInput {
     public static final String ENDPOINT_RULE_SET_FILE = "endpoint-rule-set.json";
     /** The endpoint tests file name. */
     public static final String ENDPOINT_TESTS_FILE = "endpoint-tests.json";
+    /** The endpoint rules file name in binary decision diagram (BDD) form. */
+    public static final String ENDPOINT_BDD_FILE = "endpoint-bdd-1.json";
 
     // Comments are allowed, as in codegen's C2J loader (software.amazon.awssdk.codegen.internal.Jackson): several C2J
     // test models annotate shapes with // comments.
@@ -55,6 +57,7 @@ public final class C2jInput {
     private final JsonNode waitersModel;
     private final JsonNode endpointRuleSetModel;
     private final JsonNode endpointTestsModel;
+    private final JsonNode endpointBddModel;
 
     private C2jInput(Builder builder) {
         this.serviceName = Objects.requireNonNull(builder.serviceName, "serviceName");
@@ -66,6 +69,7 @@ public final class C2jInput {
         this.waitersModel = builder.waitersModel;
         this.endpointRuleSetModel = builder.endpointRuleSetModel;
         this.endpointTestsModel = builder.endpointTestsModel;
+        this.endpointBddModel = builder.endpointBddModel;
     }
 
     /**
@@ -77,7 +81,7 @@ public final class C2jInput {
 
     /**
      * Load the C2J files of a service from a {@code codegen-resources} style directory. {@code service-2.json} is
-     * required; the paginators, waiters, endpoint rule set and endpoint tests files are read when present.
+     * required; the paginators, waiters, endpoint rule set, endpoint BDD and endpoint tests files are read when present.
      *
      * @param serviceName the service name used in the gap report and in errors, for example {@code sqs}
      * @param directory the directory that holds the C2J files
@@ -93,6 +97,7 @@ public final class C2jInput {
                         .waitersModel(readIfPresent(directory.resolve(WAITERS_FILE)))
                         .endpointRuleSetModel(readIfPresent(directory.resolve(ENDPOINT_RULE_SET_FILE)))
                         .endpointTestsModel(readIfPresent(directory.resolve(ENDPOINT_TESTS_FILE)))
+                        .endpointBddModel(readIfPresent(directory.resolve(ENDPOINT_BDD_FILE)))
                         .build();
     }
 
@@ -154,6 +159,13 @@ public final class C2jInput {
     }
 
     /**
+     * The endpoint rules in binary decision diagram form, or null if the service has none.
+     */
+    public JsonNode endpointBddModel() {
+        return endpointBddModel;
+    }
+
+    /**
      * Builder for {@link C2jInput}.
      */
     public static final class Builder {
@@ -163,6 +175,7 @@ public final class C2jInput {
         private JsonNode waitersModel;
         private JsonNode endpointRuleSetModel;
         private JsonNode endpointTestsModel;
+        private JsonNode endpointBddModel;
 
         private Builder() {
         }
@@ -212,6 +225,14 @@ public final class C2jInput {
          */
         public Builder endpointTestsModel(JsonNode endpointTestsModel) {
             this.endpointTestsModel = endpointTestsModel;
+            return this;
+        }
+
+        /**
+         * The endpoint rules in binary decision diagram form. Optional.
+         */
+        public Builder endpointBddModel(JsonNode endpointBddModel) {
+            this.endpointBddModel = endpointBddModel;
             return this;
         }
 

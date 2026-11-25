@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import software.amazon.awssdk.annotations.Generated;
@@ -49,6 +50,7 @@ import software.amazon.awssdk.protocols.rpcv2.SmithyRpcV2CborProtocolFactory;
 import software.amazon.awssdk.retries.api.RetryStrategy;
 import software.amazon.awssdk.services.demo.auth.scheme.DemoAuthSchemeParams;
 import software.amazon.awssdk.services.demo.auth.scheme.DemoAuthSchemeProvider;
+import software.amazon.awssdk.services.demo.auth.scheme.internal.DefaultDemoAuthSchemeProvider;
 import software.amazon.awssdk.services.demo.endpoints.DemoEndpointParams;
 import software.amazon.awssdk.services.demo.endpoints.DemoEndpointProvider;
 import software.amazon.awssdk.services.demo.endpoints.internal.DemoEndpointResolverUtils;
@@ -92,6 +94,27 @@ final class DefaultDemoClient implements DemoClient {
 
     private final ClientProtocolHandlers clientProtocol;
 
+    private final Function<String, Optional<ExceptionMetadata>> exceptionMetadataMapper = errorCode -> {
+        if (errorCode == null) {
+            return Optional.empty();
+        }
+        switch (errorCode) {
+        case "ThingNotFound":
+            return Optional.of(ExceptionMetadata.builder().errorCode("ThingNotFound").httpStatusCode(404)
+                    .exceptionBuilderSupplier(ThingNotFoundException::builder).build());
+        case "InternalFault":
+            return Optional.of(ExceptionMetadata.builder().errorCode("InternalFault").httpStatusCode(500)
+                    .exceptionBuilderSupplier(InternalException::builder).build());
+        case "ThingFailed":
+            return Optional.of(ExceptionMetadata.builder().errorCode("ThingFailed").httpStatusCode(400)
+                    .exceptionBuilderSupplier(ThingFailedException::builder).build());
+        default:
+            return Optional.empty();
+        }
+    };
+
+    private final ConcurrentHashMap<String, List<AuthSchemeOption>> authSchemeCache = new ConcurrentHashMap<>();
+
     protected DefaultDemoClient(SdkClientConfiguration clientConfiguration) {
         this.clientHandler = new AwsSyncClientHandler(clientConfiguration);
         this.clientConfiguration = clientConfiguration.toBuilder().option(SdkClientOption.SDK_CLIENT, this)
@@ -126,24 +149,6 @@ final class DefaultDemoClient implements DemoClient {
 
         HttpResponseHandler<CountThingsResponse> responseHandler = protocolFactory.createResponseHandler(operationMetadata,
                 CountThingsResponse::builder);
-        Function<String, Optional<ExceptionMetadata>> exceptionMetadataMapper = errorCode -> {
-            if (errorCode == null) {
-                return Optional.empty();
-            }
-            switch (errorCode) {
-            case "ThingNotFound":
-                return Optional.of(ExceptionMetadata.builder().errorCode("ThingNotFound").httpStatusCode(404)
-                        .exceptionBuilderSupplier(ThingNotFoundException::builder).build());
-            case "InternalFault":
-                return Optional.of(ExceptionMetadata.builder().errorCode("InternalFault")
-                        .exceptionBuilderSupplier(InternalException::builder).build());
-            case "ThingFailed":
-                return Optional.of(ExceptionMetadata.builder().errorCode("ThingFailed")
-                        .exceptionBuilderSupplier(ThingFailedException::builder).build());
-            default:
-                return Optional.empty();
-            }
-        };
         HttpResponseHandler<AwsServiceException> errorResponseHandler = createErrorResponseHandler(protocolFactory,
                 operationMetadata, exceptionMetadataMapper);
         SdkClientConfiguration clientConfiguration = updateSdkClientConfiguration(countThingsRequest, this.clientConfiguration);
@@ -162,7 +167,7 @@ final class DefaultDemoClient implements DemoClient {
                     .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions).withEndpointResolver(this::resolveEndpoint)
                     .withMarshaller(new CountThingsRequestMarshaller(protocolFactory)));
         } finally {
-            metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
+            publishMetrics(metricPublishers, apiCallMetricCollector);
         }
     }
 
@@ -204,7 +209,7 @@ final class DefaultDemoClient implements DemoClient {
                     .withMetricCollector(apiCallMetricCollector).withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
                     .withEndpointResolver(this::resolveEndpoint));
         } finally {
-            metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
+            publishMetrics(metricPublishers, apiCallMetricCollector);
         }
     }
 
@@ -242,7 +247,7 @@ final class DefaultDemoClient implements DemoClient {
                     .withInput(listThingsRequest).withMetricCollector(apiCallMetricCollector)
                     .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions).withEndpointResolver(this::resolveEndpoint));
         } finally {
-            metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
+            publishMetrics(metricPublishers, apiCallMetricCollector);
         }
     }
 
@@ -287,7 +292,7 @@ final class DefaultDemoClient implements DemoClient {
                     .putExecutionAttribute(SdkInternalExecutionAttribute.REQUEST_COMPRESSION,
                             RequestCompression.builder().encodings("gzip").isStreaming(false).build()));
         } finally {
-            metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
+            publishMetrics(metricPublishers, apiCallMetricCollector);
         }
     }
 
@@ -311,6 +316,15 @@ final class DefaultDemoClient implements DemoClient {
         return publishers;
     }
 
+    /**
+     * Publishes the collected API call metrics to each configured publisher.
+     */
+    private static void publishMetrics(List<MetricPublisher> metricPublishers, MetricCollector apiCallMetricCollector) {
+        for (MetricPublisher metricPublisher : metricPublishers) {
+            metricPublisher.publish(apiCallMetricCollector.collect());
+        }
+    }
+
     private List<AuthSchemeOption> resolveAuthSchemeOptions(SdkRequest request, ExecutionAttributes executionAttributes) {
         String operationName = executionAttributes.getAttribute(SdkExecutionAttribute.OPERATION_NAME);
         DemoAuthSchemeProvider requestAuthSchemeProvider = request
@@ -323,9 +337,21 @@ final class DefaultDemoClient implements DemoClient {
                 .isInstanceOf(DemoAuthSchemeProvider.class,
                         executionAttributes.getAttribute(SdkInternalExecutionAttribute.AUTH_SCHEME_RESOLVER),
                         "Expected an instance of DemoAuthSchemeProvider");
+        boolean useCache = requestAuthSchemeProvider == null && authSchemeProvider instanceof DefaultDemoAuthSchemeProvider;
+        String cacheKey = String.valueOf(executionAttributes.getAttribute(AwsExecutionAttribute.AWS_REGION));
+        if (useCache) {
+            List<AuthSchemeOption> cached = authSchemeCache.get(cacheKey);
+            if (cached != null) {
+                return cached;
+            }
+        }
         DemoAuthSchemeParams.Builder paramsBuilder = DemoAuthSchemeParams.builder().operation(operationName);
         paramsBuilder.region(executionAttributes.getAttribute(AwsExecutionAttribute.AWS_REGION));
         List<AuthSchemeOption> options = authSchemeProvider.resolveAuthScheme(paramsBuilder.build());
+        if (useCache) {
+            options = Collections.unmodifiableList(options);
+            authSchemeCache.put(cacheKey, options);
+        }
         return options;
     }
 
@@ -370,11 +396,19 @@ final class DefaultDemoClient implements DemoClient {
         ClientOverrideConfiguration.Builder builder = configuration.asOverrideConfigurationBuilder();
         RetryMode retryMode = builder.retryMode();
         if (retryMode != null) {
-            configuration.option(SdkClientOption.RETRY_STRATEGY, AwsRetryStrategy.forRetryMode(retryMode));
+            configuration.option(SdkClientOption.RETRY_STRATEGY, AwsRetryStrategy.forRetryMode(retryMode,
+                    configuration.option(SdkClientOption.PROFILE_FILE_SUPPLIER),
+                    configuration.option(SdkClientOption.PROFILE_NAME)));
         } else {
             Consumer<RetryStrategy.Builder<?, ?>> configurator = builder.retryStrategyConfigurator();
             if (configurator != null) {
-                RetryStrategy.Builder<?, ?> defaultBuilder = AwsRetryStrategy.defaultRetryStrategy().toBuilder();
+                RetryMode defaultRetryMode = RetryMode.resolver()
+                        .profileFile(configuration.option(SdkClientOption.PROFILE_FILE_SUPPLIER))
+                        .profileName(configuration.option(SdkClientOption.PROFILE_NAME))
+                        .defaultRetryMode(configuration.option(SdkClientOption.DEFAULT_RETRY_MODE)).resolve();
+                RetryStrategy.Builder<?, ?> defaultBuilder = AwsRetryStrategy.forRetryMode(defaultRetryMode,
+                        configuration.option(SdkClientOption.PROFILE_FILE_SUPPLIER),
+                        configuration.option(SdkClientOption.PROFILE_NAME)).toBuilder();
                 configurator.accept(defaultBuilder);
                 configuration.option(SdkClientOption.RETRY_STRATEGY, defaultBuilder.build());
             } else {

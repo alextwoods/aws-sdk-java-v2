@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.reactivestreams.Publisher;
@@ -59,6 +60,7 @@ import software.amazon.awssdk.protocols.rpcv2.SmithyRpcV2CborProtocolFactory;
 import software.amazon.awssdk.retries.api.RetryStrategy;
 import software.amazon.awssdk.services.demo.auth.scheme.DemoAuthSchemeParams;
 import software.amazon.awssdk.services.demo.auth.scheme.DemoAuthSchemeProvider;
+import software.amazon.awssdk.services.demo.auth.scheme.internal.DefaultDemoAuthSchemeProvider;
 import software.amazon.awssdk.services.demo.endpoints.DemoEndpointParams;
 import software.amazon.awssdk.services.demo.endpoints.DemoEndpointProvider;
 import software.amazon.awssdk.services.demo.endpoints.internal.DemoEndpointResolverUtils;
@@ -111,6 +113,27 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
     private final SdkClientConfiguration clientConfiguration;
 
     private final ClientProtocolHandlers clientProtocol;
+
+    private final Function<String, Optional<ExceptionMetadata>> exceptionMetadataMapper = errorCode -> {
+        if (errorCode == null) {
+            return Optional.empty();
+        }
+        switch (errorCode) {
+        case "ThingNotFound":
+            return Optional.of(ExceptionMetadata.builder().errorCode("ThingNotFound").httpStatusCode(404)
+                    .exceptionBuilderSupplier(ThingNotFoundException::builder).build());
+        case "InternalFault":
+            return Optional.of(ExceptionMetadata.builder().errorCode("InternalFault").httpStatusCode(500)
+                    .exceptionBuilderSupplier(InternalException::builder).build());
+        case "ThingFailed":
+            return Optional.of(ExceptionMetadata.builder().errorCode("ThingFailed").httpStatusCode(400)
+                    .exceptionBuilderSupplier(ThingFailedException::builder).build());
+        default:
+            return Optional.empty();
+        }
+    };
+
+    private final ConcurrentHashMap<String, List<AuthSchemeOption>> authSchemeCache = new ConcurrentHashMap<>();
 
     protected DefaultDemoAsyncClient(SdkClientConfiguration clientConfiguration) {
         this.clientHandler = new AwsAsyncClientHandler(clientConfiguration);
@@ -178,14 +201,14 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
                         future.completeExceptionally(e);
                     }
                 }
-                metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
+                publishMetrics(metricPublishers, apiCallMetricCollector);
             });
             executeFuture = CompletableFutureUtils.forwardExceptionTo(whenCompleted, executeFuture);
             return CompletableFutureUtils.forwardExceptionTo(future, executeFuture);
         } catch (Throwable t) {
             runAndLogError(log, "Exception thrown in exceptionOccurred callback, ignoring",
                     () -> asyncResponseHandler.exceptionOccurred(t));
-            metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
+            publishMetrics(metricPublishers, apiCallMetricCollector);
             return CompletableFutureUtils.failedFuture(t);
         }
     }
@@ -226,24 +249,6 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
 
             HttpResponseHandler<CountThingsResponse> responseHandler = protocolFactory.createResponseHandler(operationMetadata,
                     CountThingsResponse::builder);
-            Function<String, Optional<ExceptionMetadata>> exceptionMetadataMapper = errorCode -> {
-                if (errorCode == null) {
-                    return Optional.empty();
-                }
-                switch (errorCode) {
-                case "ThingNotFound":
-                    return Optional.of(ExceptionMetadata.builder().errorCode("ThingNotFound").httpStatusCode(404)
-                            .exceptionBuilderSupplier(ThingNotFoundException::builder).build());
-                case "InternalFault":
-                    return Optional.of(ExceptionMetadata.builder().errorCode("InternalFault")
-                            .exceptionBuilderSupplier(InternalException::builder).build());
-                case "ThingFailed":
-                    return Optional.of(ExceptionMetadata.builder().errorCode("ThingFailed")
-                            .exceptionBuilderSupplier(ThingFailedException::builder).build());
-                default:
-                    return Optional.empty();
-                }
-            };
             HttpResponseHandler<AwsServiceException> errorResponseHandler = createErrorResponseHandler(protocolFactory,
                     operationMetadata, exceptionMetadataMapper);
 
@@ -255,13 +260,12 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
                             .withRequestConfiguration(clientConfiguration).withMetricCollector(apiCallMetricCollector)
                             .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
                             .withEndpointResolver(this::resolveEndpoint).withInput(countThingsRequest));
-            CompletableFuture<CountThingsResponse> whenCompleted = executeFuture.whenComplete((r, e) -> {
-                metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
-            });
+            CompletableFuture<CountThingsResponse> whenCompleted = publishMetricsWhenComplete(executeFuture, metricPublishers,
+                    apiCallMetricCollector);
             executeFuture = CompletableFutureUtils.forwardExceptionTo(whenCompleted, executeFuture);
             return executeFuture;
         } catch (Throwable t) {
-            metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
+            publishMetrics(metricPublishers, apiCallMetricCollector);
             return CompletableFutureUtils.failedFuture(t);
         }
     }
@@ -306,13 +310,12 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
                     .hostPrefixExpression(resolvedHostExpression).withRequestConfiguration(clientConfiguration)
                     .withInput(getThingRequest).withMetricCollector(apiCallMetricCollector)
                     .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions).withEndpointResolver(this::resolveEndpoint));
-            CompletableFuture<GetThingResponse> whenCompleted = executeFuture.whenComplete((r, e) -> {
-                metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
-            });
+            CompletableFuture<GetThingResponse> whenCompleted = publishMetricsWhenComplete(executeFuture, metricPublishers,
+                    apiCallMetricCollector);
             executeFuture = CompletableFutureUtils.forwardExceptionTo(whenCompleted, executeFuture);
             return executeFuture;
         } catch (Throwable t) {
-            metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
+            publishMetrics(metricPublishers, apiCallMetricCollector);
             return CompletableFutureUtils.failedFuture(t);
         }
     }
@@ -354,13 +357,12 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
                     .withRequestConfiguration(clientConfiguration).withInput(listThingsRequest)
                     .withMetricCollector(apiCallMetricCollector).withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
                     .withEndpointResolver(this::resolveEndpoint));
-            CompletableFuture<ListThingsResponse> whenCompleted = executeFuture.whenComplete((r, e) -> {
-                metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
-            });
+            CompletableFuture<ListThingsResponse> whenCompleted = publishMetricsWhenComplete(executeFuture, metricPublishers,
+                    apiCallMetricCollector);
             executeFuture = CompletableFutureUtils.forwardExceptionTo(whenCompleted, executeFuture);
             return executeFuture;
         } catch (Throwable t) {
-            metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
+            publishMetrics(metricPublishers, apiCallMetricCollector);
             return CompletableFutureUtils.failedFuture(t);
         }
     }
@@ -408,13 +410,12 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
                     .putExecutionAttribute(SdkInternalExecutionAttribute.HTTP_CHECKSUM_REQUIRED, HttpChecksumRequired.create())
                     .putExecutionAttribute(SdkInternalExecutionAttribute.REQUEST_COMPRESSION,
                             RequestCompression.builder().encodings("gzip").isStreaming(false).build()));
-            CompletableFuture<PutThingResponse> whenCompleted = executeFuture.whenComplete((r, e) -> {
-                metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
-            });
+            CompletableFuture<PutThingResponse> whenCompleted = publishMetricsWhenComplete(executeFuture, metricPublishers,
+                    apiCallMetricCollector);
             executeFuture = CompletableFutureUtils.forwardExceptionTo(whenCompleted, executeFuture);
             return executeFuture;
         } catch (Throwable t) {
-            metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
+            publishMetrics(metricPublishers, apiCallMetricCollector);
             return CompletableFutureUtils.failedFuture(t);
         }
     }
@@ -464,13 +465,12 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
                             AsyncRequestBody.fromPublisher(clientProtocol.encodeEvents(DemoOperations.sendThings(),
                                     thingInputsBindings(), requestStream)))
                     .withInitialRequestEvent(clientProtocol.sendsInitialRequestEvent(DemoOperations.sendThings())));
-            CompletableFuture<SendThingsResponse> whenCompleted = executeFuture.whenComplete((r, e) -> {
-                metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
-            });
+            CompletableFuture<SendThingsResponse> whenCompleted = publishMetricsWhenComplete(executeFuture, metricPublishers,
+                    apiCallMetricCollector);
             executeFuture = CompletableFutureUtils.forwardExceptionTo(whenCompleted, executeFuture);
             return executeFuture;
         } catch (Throwable t) {
-            metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
+            publishMetrics(metricPublishers, apiCallMetricCollector);
             return CompletableFutureUtils.failedFuture(t);
         }
     }
@@ -525,14 +525,14 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
                         future.completeExceptionally(e);
                     }
                 }
-                metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
+                publishMetrics(metricPublishers, apiCallMetricCollector);
             });
             executeFuture = CompletableFutureUtils.forwardExceptionTo(whenCompleted, executeFuture);
             return CompletableFutureUtils.forwardExceptionTo(future, executeFuture);
         } catch (Throwable t) {
             runAndLogError(log, "Exception thrown in exceptionOccurred callback, ignoring",
                     () -> asyncResponseHandler.exceptionOccurred(t));
-            metricPublishers.forEach(p -> p.publish(apiCallMetricCollector.collect()));
+            publishMetrics(metricPublishers, apiCallMetricCollector);
             return CompletableFutureUtils.failedFuture(t);
         }
     }
@@ -577,6 +577,23 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
         return publishers;
     }
 
+    /**
+     * Publishes the collected API call metrics to each configured publisher.
+     */
+    private static void publishMetrics(List<MetricPublisher> metricPublishers, MetricCollector apiCallMetricCollector) {
+        for (MetricPublisher metricPublisher : metricPublishers) {
+            metricPublisher.publish(apiCallMetricCollector.collect());
+        }
+    }
+
+    /**
+     * Publishes the collected API call metrics once {@code future} completes, normally or exceptionally.
+     */
+    private static <T> CompletableFuture<T> publishMetricsWhenComplete(CompletableFuture<T> future,
+            List<MetricPublisher> metricPublishers, MetricCollector apiCallMetricCollector) {
+        return future.whenComplete((r, e) -> publishMetrics(metricPublishers, apiCallMetricCollector));
+    }
+
     private List<AuthSchemeOption> resolveAuthSchemeOptions(SdkRequest request, ExecutionAttributes executionAttributes) {
         String operationName = executionAttributes.getAttribute(SdkExecutionAttribute.OPERATION_NAME);
         DemoAuthSchemeProvider requestAuthSchemeProvider = request
@@ -589,9 +606,21 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
                 .isInstanceOf(DemoAuthSchemeProvider.class,
                         executionAttributes.getAttribute(SdkInternalExecutionAttribute.AUTH_SCHEME_RESOLVER),
                         "Expected an instance of DemoAuthSchemeProvider");
+        boolean useCache = requestAuthSchemeProvider == null && authSchemeProvider instanceof DefaultDemoAuthSchemeProvider;
+        String cacheKey = String.valueOf(executionAttributes.getAttribute(AwsExecutionAttribute.AWS_REGION));
+        if (useCache) {
+            List<AuthSchemeOption> cached = authSchemeCache.get(cacheKey);
+            if (cached != null) {
+                return cached;
+            }
+        }
         DemoAuthSchemeParams.Builder paramsBuilder = DemoAuthSchemeParams.builder().operation(operationName);
         paramsBuilder.region(executionAttributes.getAttribute(AwsExecutionAttribute.AWS_REGION));
         List<AuthSchemeOption> options = authSchemeProvider.resolveAuthScheme(paramsBuilder.build());
+        if (useCache) {
+            options = Collections.unmodifiableList(options);
+            authSchemeCache.put(cacheKey, options);
+        }
         return options;
     }
 
@@ -631,11 +660,19 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
         ClientOverrideConfiguration.Builder builder = configuration.asOverrideConfigurationBuilder();
         RetryMode retryMode = builder.retryMode();
         if (retryMode != null) {
-            configuration.option(SdkClientOption.RETRY_STRATEGY, AwsRetryStrategy.forRetryMode(retryMode));
+            configuration.option(SdkClientOption.RETRY_STRATEGY, AwsRetryStrategy.forRetryMode(retryMode,
+                    configuration.option(SdkClientOption.PROFILE_FILE_SUPPLIER),
+                    configuration.option(SdkClientOption.PROFILE_NAME)));
         } else {
             Consumer<RetryStrategy.Builder<?, ?>> configurator = builder.retryStrategyConfigurator();
             if (configurator != null) {
-                RetryStrategy.Builder<?, ?> defaultBuilder = AwsRetryStrategy.defaultRetryStrategy().toBuilder();
+                RetryMode defaultRetryMode = RetryMode.resolver()
+                        .profileFile(configuration.option(SdkClientOption.PROFILE_FILE_SUPPLIER))
+                        .profileName(configuration.option(SdkClientOption.PROFILE_NAME))
+                        .defaultRetryMode(configuration.option(SdkClientOption.DEFAULT_RETRY_MODE)).resolve();
+                RetryStrategy.Builder<?, ?> defaultBuilder = AwsRetryStrategy.forRetryMode(defaultRetryMode,
+                        configuration.option(SdkClientOption.PROFILE_FILE_SUPPLIER),
+                        configuration.option(SdkClientOption.PROFILE_NAME)).toBuilder();
                 configurator.accept(defaultBuilder);
                 configuration.option(SdkClientOption.RETRY_STRATEGY, defaultBuilder.build());
             } else {

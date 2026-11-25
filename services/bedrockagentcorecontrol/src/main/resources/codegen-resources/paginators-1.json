@@ -1,5 +1,11 @@
 {
   "pagination": {
+    "ListAgentInsightStores": {
+      "input_token": "nextToken",
+      "output_token": "nextToken",
+      "limit_key": "maxResults",
+      "result_key": "agentInsightStores"
+    },
     "ListAgentRuntimeEndpoints": {
       "input_token": "nextToken",
       "output_token": "nextToken",
@@ -7,6 +13,12 @@
       "result_key": "runtimeEndpoints"
     },
     "ListAgentRuntimeVersions": {
+      "input_token": "nextToken",
+      "output_token": "nextToken",
+      "limit_key": "maxResults",
+      "result_key": "agentRuntimes"
+    },
+    "ListAgentRuntimeVersionsByCapacityProvider": {
       "input_token": "nextToken",
       "output_token": "nextToken",
       "limit_key": "maxResults",
@@ -36,6 +48,12 @@
       "limit_key": "maxResults",
       "result_key": "browserSummaries"
     },
+    "ListCapacityProviders": {
+      "input_token": "nextToken",
+      "output_token": "nextToken",
+      "limit_key": "maxResults",
+      "result_key": "capacityProviders"
+    },
     "ListCodeInterpreters": {
       "input_token": "nextToken",
       "output_token": "nextToken",
@@ -53,6 +71,12 @@
       "output_token": "nextToken",
       "limit_key": "maxResults",
       "result_key": "bundles"
+    },
+    "ListConsentPortals": {
+      "input_token": "nextToken",
+      "output_token": "nextToken",
+      "limit_key": "maxResults",
+      "result_key": "consentPortals"
     },
     "ListDatasetExamples": {
       "input_token": "nextToken",
@@ -77,6 +101,12 @@
       "output_token": "nextToken",
       "limit_key": "maxResults",
       "result_key": "evaluators"
+    },
+    "ListGatewayRateLimits": {
+      "input_token": "nextToken",
+      "output_token": "nextToken",
+      "limit_key": "maxResults",
+      "result_key": "rateLimits"
     },
     "ListGatewayRules": {
       "input_token": "nextToken",

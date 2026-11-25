@@ -46,6 +46,8 @@ import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.awscore.client.handler.AwsClientHandlerUtils;
 import software.amazon.awssdk.codecs.commons.Codec;
 import software.amazon.awssdk.codecs.json.JsonCodec;
+import software.amazon.awssdk.eventstream.HeaderValue;
+import software.amazon.awssdk.eventstream.Message;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpMethod;
 import software.amazon.awssdk.protocols.client.http.eventstream.AwsEventEncoderFactory.AwsEventEncoder;
@@ -56,8 +58,6 @@ import software.amazon.awssdk.schema.serde.event.EventDecoder;
 import software.amazon.awssdk.schema.serde.event.EventStreamingException;
 import software.amazon.awssdk.schema.serde.event.EventStreamingProtocolException;
 import software.amazon.awssdk.schema.serde.event.FrameDecoder;
-import software.amazon.eventstream.HeaderValue;
-import software.amazon.eventstream.Message;
 
 class AwsEventCodecTest {
     private static final Codec CODEC = JsonCodec.builder().build();

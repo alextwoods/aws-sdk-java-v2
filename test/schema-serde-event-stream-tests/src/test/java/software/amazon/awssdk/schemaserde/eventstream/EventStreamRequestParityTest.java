@@ -37,13 +37,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import software.amazon.awssdk.core.SdkBytes;
+import software.amazon.awssdk.eventstream.HeaderValue;
+import software.amazon.awssdk.eventstream.Message;
 import software.amazon.awssdk.http.SdkHttpRequest;
 import software.amazon.awssdk.schemaserde.eventstream.CapturingAsyncHttpClient.CapturedRequest;
 import software.amazon.awssdk.schemaserde.eventstream.CapturingAsyncHttpClient.ScriptedResponse;
 import software.amazon.awssdk.schemaserde.eventstream.ParityClients.ServiceCopy;
 import software.amazon.awssdk.utils.DateUtils;
-import software.amazon.eventstream.HeaderValue;
-import software.amazon.eventstream.Message;
 
 /**
  * Sends the same call through the legacy and the schema client of each protocol and compares the signed requests:

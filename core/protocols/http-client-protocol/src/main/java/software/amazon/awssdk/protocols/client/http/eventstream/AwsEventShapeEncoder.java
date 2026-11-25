@@ -28,6 +28,7 @@ import java.util.Set;
 import java.util.function.Function;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.codecs.commons.Codec;
+import software.amazon.awssdk.eventstream.Message;
 import software.amazon.awssdk.protocols.client.http.internal.EventStreamSchemaExtensions;
 import software.amazon.awssdk.protocols.client.http.internal.EventStreamSchemaExtensions.Binding;
 import software.amazon.awssdk.protocols.client.http.internal.EventStreamSchemaExtensions.BindingExcludingStruct;
@@ -44,7 +45,6 @@ import software.amazon.awssdk.schema.serde.SpecificShapeSerializer;
 import software.amazon.awssdk.schema.serde.event.EventEncoder;
 import software.amazon.awssdk.schema.serde.event.EventStreamingException;
 import software.amazon.awssdk.utils.Validate;
-import software.amazon.eventstream.Message;
 
 /**
  * Encodes events into AWS event stream frames through the event stream union's Schema:

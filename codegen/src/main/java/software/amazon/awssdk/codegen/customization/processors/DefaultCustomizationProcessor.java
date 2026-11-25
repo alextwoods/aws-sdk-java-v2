@@ -59,6 +59,7 @@ public final class DefaultCustomizationProcessor {
         processors.put("explicitStringPayloadQueryProtocol", new ExplicitStringPayloadQueryProtocolProcessor());
         processors.put("lowercaseShapeValidator", new LowercaseShapeValidatorProcessor());
         processors.put("longPollingOperation", new LongPollingOperationProcessor());
+        processors.put("defaultReadWriteTimeoutExemption", new DefaultReadWriteTimeoutExemptionProcessor());
         return Collections.unmodifiableMap(processors);
     }
 }

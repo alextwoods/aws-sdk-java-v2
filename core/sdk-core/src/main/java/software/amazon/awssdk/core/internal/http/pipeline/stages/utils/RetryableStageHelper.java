@@ -23,6 +23,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.core.Response;
@@ -31,6 +32,7 @@ import software.amazon.awssdk.core.client.config.SdkClientOption;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.interceptor.ExecutionAttribute;
+import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.core.internal.http.HttpClientDependencies;
 import software.amazon.awssdk.core.internal.http.RequestExecutionContext;
@@ -49,6 +51,7 @@ import software.amazon.awssdk.retries.api.RefreshRetryTokenResponse;
 import software.amazon.awssdk.retries.api.RetryStrategy;
 import software.amazon.awssdk.retries.api.RetryToken;
 import software.amazon.awssdk.retries.api.TokenAcquisitionFailedException;
+import software.amazon.awssdk.retries.internal.DefaultAwareRetryStrategy;
 import software.amazon.awssdk.utils.Either;
 
 /**
@@ -60,9 +63,11 @@ public final class RetryableStageHelper {
     public static final String SDK_RETRY_INFO_HEADER = "amz-sdk-request";
     public static final ExecutionAttribute<Duration> LAST_BACKOFF_DELAY_DURATION =
         new ExecutionAttribute<>("LastBackoffDuration");
+    private static final String RETRY_TOKEN_SCOPE = "GLOBAL";
 
     private final SdkHttpFullRequest request;
     private final boolean isLongPollingOperation;
+    private final String operationName;
     private final RequestExecutionContext context;
     private RetryPolicyAdapter retryPolicyAdapter;
     private final RetryStrategy retryStrategy;
@@ -72,12 +77,14 @@ public final class RetryableStageHelper {
     private SdkHttpResponse lastResponse;
     private SdkException lastException;
 
+
     public RetryableStageHelper(SdkHttpFullRequest request,
                                 RequestExecutionContext context,
                                 HttpClientDependencies dependencies) {
         this.request = request;
         this.context = context;
         this.isLongPollingOperation = isLongPollingOperation(this.context);
+        this.operationName = context.executionAttributes().getAttribute(SdkExecutionAttribute.OPERATION_NAME);
         RetryPolicy retryPolicy = dependencies.clientConfiguration().option(SdkClientOption.RETRY_POLICY);
         RetryStrategy retryStrategy = dependencies.clientConfiguration().option(SdkClientOption.RETRY_STRATEGY);
         if (retryPolicy != null) {
@@ -89,6 +96,21 @@ public final class RetryableStageHelper {
         }
         this.retryStrategy = retryStrategy;
         this.dependencies = dependencies;
+    }
+
+    /**
+     * Returns true if the retry strategy in use for this request takes its suggested delay from the legacy headers: the sync
+     * stage reads the 'Retry-After' header, in seconds, and the async stage passes no suggested delay. Only a strategy that
+     * follows retry behavior 2.1 (see {@link DefaultAwareRetryStrategy#usesRetryBehavior21()}) takes its suggested delay from
+     * the 'x-amz-retry-after' header, in milliseconds. A {@link RetryPolicy}, a {@code LegacyRetryStrategy}, a strategy built
+     * without retry behavior 2.1, and a strategy that is not a {@link DefaultAwareRetryStrategy} use the legacy headers.
+     */
+    public boolean usesLegacyRetryAfterHeaders() {
+        if (retryPolicyAdapter != null) {
+            return true;
+        }
+        return !(retryStrategy instanceof DefaultAwareRetryStrategy)
+               || !((DefaultAwareRetryStrategy) retryStrategy).usesRetryBehavior21();
     }
 
     /**
@@ -106,14 +128,31 @@ public final class RetryableStageHelper {
      * value is {@link AdaptiveRetryStrategy}.
      */
     public Duration acquireInitialToken() {
-        String scope = "GLOBAL";
-        AcquireInitialTokenRequest acquireRequest = AcquireInitialTokenRequest.create(scope);
-        AcquireInitialTokenResponse acquireResponse = retryStrategy().acquireInitialToken(acquireRequest);
-        RetryToken retryToken = acquireResponse.token();
-        Duration delay = acquireResponse.delay();
-        context.executionAttributes().putAttribute(RETRY_TOKEN, retryToken);
-        context.executionAttributes().putAttribute(LAST_BACKOFF_DELAY_DURATION, delay);
-        return delay;
+        AcquireInitialTokenResponse result = doBlockAcquireInitialToken();
+        context.executionAttributes().putAttribute(RETRY_TOKEN, result.token());
+        context.executionAttributes().putAttribute(LAST_BACKOFF_DELAY_DURATION, result.delay());
+        return result.delay();
+    }
+
+    private AcquireInitialTokenResponse doBlockAcquireInitialToken() {
+        AcquireInitialTokenRequest acquireRequest = AcquireInitialTokenRequest.create(RETRY_TOKEN_SCOPE);
+
+        return retryStrategy().acquireInitialToken(acquireRequest);
+    }
+
+    public CompletableFuture<Duration> acquireInitialTokenAsync() {
+        AcquireInitialTokenRequest acquireRequest = AcquireInitialTokenRequest.create(RETRY_TOKEN_SCOPE);
+
+        return retryStrategy().acquireInitialTokenAsync(acquireRequest).whenComplete(
+                                  (result, t) -> {
+                                      if (t != null) {
+                                          return;
+                                      }
+
+                                      context.executionAttributes().putAttribute(RETRY_TOKEN, result.token());
+                                      context.executionAttributes().putAttribute(LAST_BACKOFF_DELAY_DURATION, result.delay());
+                                  })
+                              .thenApply(AcquireInitialTokenResponse::delay);
     }
 
     /**
@@ -138,16 +177,12 @@ public final class RetryableStageHelper {
      * code should not retry.
      */
     public Either<Duration, Duration> tryRefreshToken(Duration suggestedDelay) {
-        RetryToken retryToken = context.executionAttributes().getAttribute(RETRY_TOKEN);
-        RefreshRetryTokenResponse refreshResponse;
+        RetryToken retryToken;
+        Duration attemptDelay;
         try {
-            RefreshRetryTokenRequest refreshRequest = RefreshRetryTokenRequest.builder()
-                                                                              .failure(this.lastException)
-                                                                              .token(retryToken)
-                                                                              .isLongPolling(isLongPollingOperation)
-                                                                              .suggestedDelay(suggestedDelay)
-                                                                              .build();
-            refreshResponse = retryStrategy().refreshRetryToken(refreshRequest);
+            RefreshRetryTokenResponse tryRefreshResult = doBlockingRefreshRetryToken(suggestedDelay);
+            attemptDelay = tryRefreshResult.delay();
+            retryToken = tryRefreshResult.token();
         } catch (TokenAcquisitionFailedException e) {
             context.executionAttributes().putAttribute(RETRY_TOKEN, e.token());
             Optional<Duration> acquireFailureDelay = e.delay();
@@ -158,10 +193,67 @@ public final class RetryableStageHelper {
             }
             return Either.right(Duration.ZERO);
         }
-        Duration acquireSuccessDelay = refreshResponse.delay();
-        context.executionAttributes().putAttribute(RETRY_TOKEN, refreshResponse.token());
+        Duration acquireSuccessDelay = attemptDelay;
+        context.executionAttributes().putAttribute(RETRY_TOKEN, retryToken);
         context.executionAttributes().putAttribute(LAST_BACKOFF_DELAY_DURATION, acquireSuccessDelay);
         return Either.left(acquireSuccessDelay);
+    }
+
+    private RefreshRetryTokenResponse doBlockingRefreshRetryToken(Duration suggestedDelay) {
+        RetryToken retryToken = context.executionAttributes().getAttribute(RETRY_TOKEN);
+
+        RefreshRetryTokenRequest refreshRequest = RefreshRetryTokenRequest.builder()
+                                                                          .failure(this.lastException)
+                                                                          .token(retryToken)
+                                                                          .isLongPolling(isLongPollingOperation)
+                                                                          .operationName(operationName)
+                                                                          .suggestedDelay(suggestedDelay)
+                                                                          .build();
+
+        return retryStrategy().refreshRetryToken(refreshRequest);
+    }
+
+    public CompletableFuture<Either<Duration, Duration>> tryRefreshTokenAsync(Duration suggestedDelay) {
+        CompletableFuture<Either<Duration, Duration>> cf = new CompletableFuture<>();
+
+        RetryToken retryToken = context.executionAttributes().getAttribute(RETRY_TOKEN);
+
+        RefreshRetryTokenRequest refreshRequest = RefreshRetryTokenRequest.builder()
+                                                                          .failure(this.lastException)
+                                                                          .token(retryToken)
+                                                                          .isLongPolling(isLongPollingOperation)
+                                                                          .operationName(operationName)
+                                                                          .suggestedDelay(suggestedDelay)
+                                                                          .build();
+
+        retryStrategy().refreshRetryTokenAsync(refreshRequest).whenComplete((r, t) -> {
+            if (t != null) {
+                Throwable cause = t instanceof CompletionException ? t.getCause() : t;
+                if (cause instanceof TokenAcquisitionFailedException) {
+                    TokenAcquisitionFailedException e = (TokenAcquisitionFailedException) cause;
+
+                    context.executionAttributes().putAttribute(RETRY_TOKEN, e.token());
+                    Optional<Duration> acquireFailureDelay = e.delay();
+                    if (acquireFailureDelay.isPresent()) {
+                        Duration acquireDelay = acquireFailureDelay.get();
+                        context.executionAttributes().putAttribute(LAST_BACKOFF_DELAY_DURATION, acquireDelay);
+                        cf.complete(Either.right(acquireDelay));
+                        return;
+                    }
+                    cf.complete(Either.right(Duration.ZERO));
+                } else {
+                    cf.completeExceptionally(t);
+                }
+                return;
+            }
+
+            Duration acquireSuccessDelay = r.delay();
+            context.executionAttributes().putAttribute(RETRY_TOKEN, r.token());
+            context.executionAttributes().putAttribute(LAST_BACKOFF_DELAY_DURATION, acquireSuccessDelay);
+            cf.complete(Either.left(acquireSuccessDelay));
+        });
+
+        return cf;
     }
 
     /**

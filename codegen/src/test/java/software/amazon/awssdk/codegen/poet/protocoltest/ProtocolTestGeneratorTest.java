@@ -434,8 +434,8 @@ class ProtocolTestGeneratorTest {
             "mapOf(\"X-Channel\", \"c1\")",
             "EventStreamAsserts.eventsMatch(software.amazon.awssdk.protocol.smithytests.EventStreamFrames.events("
             + "request.body())",
-            ".header(\"count\", software.amazon.eventstream.HeaderValue.fromInteger(2))",
-            ".header(\"label\", software.amazon.eventstream.HeaderValue.fromString(\"l\"))",
+            ".header(\"count\", software.amazon.awssdk.eventstream.HeaderValue.fromInteger(2))",
+            ".header(\"label\", software.amazon.awssdk.eventstream.HeaderValue.fromString(\"l\"))",
             ".forbidHeaders(java.util.Arrays.asList(\"unknown\"))",
             ".body(\"{\\\"note\\\":\\\"n\\\"}\", \"application/json\")");
     }

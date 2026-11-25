@@ -21,7 +21,7 @@
     <parent>
         <groupId>software.amazon.awssdk</groupId>
         <artifactId>services</artifactId>
-        <version>2.49.7-SNAPSHOT</version>
+        <version>2.59.10-SNAPSHOT</version>
     </parent>
     <artifactId>kinesis</artifactId>
     <name>AWS Java SDK :: Services :: Amazon Kinesis</name>
@@ -160,9 +160,14 @@
         <!-- No legacy protocol module (aws-cbor-protocol, aws-json-protocol, protocol-core): every call, event
              streams included, runs on the schema-based path and no transform marshallers are generated. -->
         <dependency>
-            <groupId>software.amazon.eventstream</groupId>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>profiles</artifactId>
+            <version>${awsjavasdk.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
             <artifactId>eventstream</artifactId>
-            <version>${eventstream.version}</version>
+            <version>${awsjavasdk.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>

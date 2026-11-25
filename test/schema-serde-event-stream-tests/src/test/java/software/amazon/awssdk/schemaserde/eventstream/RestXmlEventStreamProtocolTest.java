@@ -40,6 +40,8 @@ import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.async.SdkPublisher;
+import software.amazon.awssdk.eventstream.HeaderValue;
+import software.amazon.awssdk.eventstream.Message;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.legacyeventstreamrestxml.LegacyEventStreamRestXmlAsyncClient;
 import software.amazon.awssdk.services.schemaeventstreamrestxml.SchemaEventStreamRestXmlAsyncClient;
@@ -48,8 +50,6 @@ import software.amazon.awssdk.services.schemaeventstreamrestxml.model.OutputEven
 import software.amazon.awssdk.services.schemaeventstreamrestxml.model.OutputStreamResponse;
 import software.amazon.awssdk.services.schemaeventstreamrestxml.model.OutputStreamResponseHandler;
 import software.amazon.awssdk.services.schemaeventstreamrestxml.model.SchemaEventStreamRestXmlException;
-import software.amazon.eventstream.HeaderValue;
-import software.amazon.eventstream.Message;
 
 /**
  * The legacy {@code test/protocol-tests} {@code RestXmlEventStreamProtocolTest}, against the schema-serde restXml

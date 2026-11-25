@@ -20,7 +20,7 @@
     <parent>
         <groupId>software.amazon.awssdk</groupId>
         <artifactId>aws-sdk-java-pom</artifactId>
-        <version>2.49.7-SNAPSHOT</version>
+        <version>2.59.10-SNAPSHOT</version>
     </parent>
     <!--
       Published test utilities (design OD-9), meant for users' test scope. Unlike the modules under test/, these are

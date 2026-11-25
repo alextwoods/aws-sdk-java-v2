@@ -60,6 +60,8 @@ import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.async.SdkPublisher;
+import software.amazon.awssdk.eventstream.HeaderValue;
+import software.amazon.awssdk.eventstream.Message;
 import software.amazon.awssdk.http.Protocol;
 import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
 import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
@@ -72,8 +74,6 @@ import software.amazon.awssdk.services.schemaeventstreamrestjson.model.DuplexStr
 import software.amazon.awssdk.services.schemaeventstreamrestjson.model.ModeledErrorException;
 import software.amazon.awssdk.services.schemaeventstreamrestjson.model.OutputEvents;
 import software.amazon.awssdk.utils.AttributeMap;
-import software.amazon.eventstream.HeaderValue;
-import software.amazon.eventstream.Message;
 
 /**
  * The legacy {@code test/protocol-tests} {@code EventStreamExceptionUnmarshallingTest}, against the schema-serde

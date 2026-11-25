@@ -34,11 +34,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import software.amazon.awssdk.eventstream.HeaderValue;
 import software.amazon.awssdk.schemaserde.eventstream.CapturingAsyncHttpClient.ScriptedResponse;
 import software.amazon.awssdk.schemaserde.eventstream.ParityClients.ServiceCopy;
 import software.amazon.awssdk.utils.BinaryUtils;
 import software.amazon.awssdk.utils.DateUtils;
-import software.amazon.eventstream.HeaderValue;
 
 /**
  * Sends the same scripted response to the legacy and the schema client of each protocol and compares what the

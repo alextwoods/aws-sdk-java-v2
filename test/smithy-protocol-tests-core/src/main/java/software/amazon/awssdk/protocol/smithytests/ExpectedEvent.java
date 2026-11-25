@@ -21,14 +21,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import software.amazon.awssdk.eventstream.HeaderValue;
 import software.amazon.awssdk.utils.ToString;
 import software.amazon.awssdk.utils.Validate;
-import software.amazon.eventstream.HeaderValue;
 
 /**
  * The expected form of one event of an event stream test case: the case event's {@code headers} (with their types),
  * {@code forbidHeaders}, {@code requireHeaders}, {@code body} and {@code bodyMediaType}. {@link EventStreamAsserts}
- * compares a {@link software.amazon.eventstream.Message} with it.
+ * compares a {@link software.amazon.awssdk.eventstream.Message} with it.
  */
 public final class ExpectedEvent {
     private final Map<String, HeaderValue> headers;

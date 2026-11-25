@@ -24,9 +24,11 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.codecs.json.JsonCodec;
+import software.amazon.awssdk.eventnotifications.s3.model.EventHoldDuration;
 import software.amazon.awssdk.eventnotifications.s3.model.GlacierEventData;
 import software.amazon.awssdk.eventnotifications.s3.model.IntelligentTieringEventData;
 import software.amazon.awssdk.eventnotifications.s3.model.LifecycleEventData;
+import software.amazon.awssdk.eventnotifications.s3.model.ObjectRetentionEventData;
 import software.amazon.awssdk.eventnotifications.s3.model.ReplicationEventData;
 import software.amazon.awssdk.eventnotifications.s3.model.RequestParameters;
 import software.amazon.awssdk.eventnotifications.s3.model.ResponseElements;
@@ -84,6 +86,7 @@ public final class S3EventNotificationSerde {
     public static final Schema INTELLIGENT_TIERING_EVENT_DATA = S3EventNotificationSchemas.INTELLIGENT_TIERING_EVENT_DATA;
     public static final Schema LIFECYCLE_EVENT_DATA = S3EventNotificationSchemas.LIFECYCLE_EVENT_DATA;
     public static final Schema TRANSITION_EVENT_DATA = S3EventNotificationSchemas.TRANSITION_EVENT_DATA;
+    public static final Schema OBJECT_RETENTION_EVENT_DATA = S3EventNotificationSchemas.OBJECT_RETENTION_EVENT_DATA;
 
     /**
      * The codec of {@code fromJson} and {@code toJson}: member names from {@code jsonName}
@@ -100,6 +103,8 @@ public final class S3EventNotificationSerde {
     private static final Schema ANNOTATION_ELEMENT = S3EventNotificationSchemas.S3_OBJECT_ANNOTATION_LIST.listMember();
     private static final Schema TAG_KEY = S3EventNotificationSchemas.AWS_GENERATED_TAGS.mapKeyMember();
     private static final Schema TAG_VALUE = S3EventNotificationSchemas.AWS_GENERATED_TAGS.mapValueMember();
+    private static final Schema DURATION_KEY = S3EventNotificationSchemas.EVENT_HOLD_DURATION.mapKeyMember();
+    private static final Schema DURATION_VALUE = S3EventNotificationSchemas.EVENT_HOLD_DURATION.mapValueMember();
 
     private static final BiConsumer<List<S3EventNotificationRecord>, ShapeSerializer> WRITE_RECORDS =
         (records, serializer) -> records.forEach(r -> writeNullable(serializer, RECORD_ELEMENT, r));
@@ -119,6 +124,8 @@ public final class S3EventNotificationSerde {
                                                                     "objectAnnotation[]"));
     private static final ShapeDeserializer.MapMemberConsumer<String, Map<String, String>> READ_TAG =
         S3EventNotificationSerde::readTag;
+    private static final ShapeDeserializer.MapMemberConsumer<String, Map<String, Long>> READ_DURATION =
+        S3EventNotificationSerde::readDurationEntry;
 
     private S3EventNotificationSerde() {
     }
@@ -198,6 +205,15 @@ public final class S3EventNotificationSerde {
     }
 
     /**
+     * Writes {@code eventHoldDuration} as its single {unit: value} pair. The value is written as {@code null} when it is
+     * null.
+     */
+    public static void writeEventHoldDuration(ShapeSerializer serializer, Schema member, EventHoldDuration duration) {
+        serializer.writeMap(member, duration, 1, (d, entries) -> entries.writeEntry(
+            DURATION_KEY, d.getUnit(), d.getValue(), (value, s) -> writeNullable(s, DURATION_VALUE, value)));
+    }
+
+    /**
      * @return the instant in the {@link DateTimeFormatter#ISO_INSTANT} format, or null
      */
     public static String formatInstant(Instant instant) {
@@ -264,6 +280,38 @@ public final class S3EventNotificationSerde {
             throw nonConforming(String.format("expected '%s' to be an object, but was not.", jsonName(member)), e);
         }
         return tags;
+    }
+
+    /**
+     * Reads {@code eventHoldDuration}: null when it is absent, null or empty, otherwise its first {unit: value} pair.
+     */
+    private static EventHoldDuration readEventHoldDuration(ShapeDeserializer d, Schema member) {
+        if (d.isNull()) {
+            return d.readNull();
+        }
+        Map<String, Long> entries = new LinkedHashMap<>();
+        try {
+            d.readStringMap(member, entries, READ_DURATION);
+        } catch (SerializationException e) {
+            throw nonConforming(String.format("expected '%s' to be an object, but was not.", jsonName(member)), e);
+        }
+        if (entries.isEmpty()) {
+            return null;
+        }
+        Map.Entry<String, Long> first = entries.entrySet().iterator().next();
+        return new EventHoldDuration(first.getKey(), first.getValue());
+    }
+
+    private static void readDurationEntry(Map<String, Long> entries, String unit, ShapeDeserializer d) {
+        if (d.isNull()) {
+            entries.put(unit, d.readNull());
+            return;
+        }
+        try {
+            entries.put(unit, d.readLong(DURATION_VALUE));
+        } catch (SerializationException e) {
+            throw nonConforming(String.format("expected '%s' to be numeric, but was not", unit), e);
+        }
     }
 
     /**
@@ -455,6 +503,9 @@ public final class S3EventNotificationSerde {
                     break;
                 case 12:
                     r.setLifecycleEventData(readStruct(d, member, new LifecycleEventDataBuilder()));
+                    break;
+                case 13:
+                    r.setObjectRetentionEventData(readStruct(d, member, new ObjectRetentionEventDataBuilder()));
                     break;
                 default:
                     break;
@@ -705,6 +756,43 @@ public final class S3EventNotificationSerde {
         @Override
         public GlacierEventData build() {
             return new GlacierEventData(restoreEventData);
+        }
+    }
+
+    private static final class ObjectRetentionEventDataBuilder
+        extends StructBuilder<ObjectRetentionEventData, ObjectRetentionEventDataBuilder> {
+        private String mode;
+        private String retainUntilDate;
+        private String eventHold;
+        private EventHoldDuration eventHoldDuration;
+
+        ObjectRetentionEventDataBuilder() {
+            super(OBJECT_RETENTION_EVENT_DATA);
+        }
+
+        @Override
+        public void accept(ObjectRetentionEventDataBuilder b, Schema member, ShapeDeserializer d) {
+            switch (member.memberIndex()) {
+                case 0:
+                    b.mode = readString(d, member);
+                    break;
+                case 1:
+                    b.retainUntilDate = readString(d, member);
+                    break;
+                case 2:
+                    b.eventHold = readString(d, member);
+                    break;
+                case 3:
+                    b.eventHoldDuration = readEventHoldDuration(d, member);
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        @Override
+        public ObjectRetentionEventData build() {
+            return new ObjectRetentionEventData(mode, retainUntilDate, eventHold, eventHoldDuration);
         }
     }
 

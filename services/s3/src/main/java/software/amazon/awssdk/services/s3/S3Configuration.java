@@ -233,6 +233,12 @@ public final class S3Configuration implements ServiceConfiguration, ToCopyableBu
      * This option only currently applies to {@link
      * software.amazon.awssdk.services.s3.model.PutObjectRequest} and {@link
      * software.amazon.awssdk.services.s3.model.UploadPartRequest}.
+     * <p>
+     * When the client sends to a plaintext {@code http://} endpoint, this option also determines whether an
+     * {@link S3AsyncClient} signs the request payload. With chunked encoding enabled (the default), the asynchronous
+     * client sends the payload unsigned over HTTP, and the signature does not cover the body or any checksum trailer.
+     * The synchronous {@link S3Client} signs the payload over HTTP in both cases. Use HTTPS when payload integrity is
+     * required for asynchronous uploads.
      *
      * @return True if chunked encoding should be used.
      */
@@ -248,8 +254,8 @@ public final class S3Configuration implements ServiceConfiguration, ToCopyableBu
      * By default, the SDK sends the {@code Expect: 100-continue} header for these operations, allowing the server to
      * reject the request before the client sends the full payload. Setting this to {@code false} disables this behavior.
      * <p>
-     * If enabling cross region access on the client, this setting has no effect as the client needs to set this header
-     * for correct redirect behavior.
+     * When cross region access is enabled, the header is sent by default so S3 can issue its cross region redirect before
+     * the body is streamed. Setting this to {@code false} is still honored, but opts out of that protection.
      * <p>
      * <b>Note:</b> When using the {@code ApacheHttpClient} (Apache 4), the Apache 4 client also independently adds the
      * {@code Expect: 100-continue} header by default via its own {@code expectContinueEnabled} setting. To fully
@@ -423,6 +429,9 @@ public final class S3Configuration implements ServiceConfiguration, ToCopyableBu
          * payload for {@link
          * software.amazon.awssdk.services.s3.model.PutObjectRequest} and {@link
          * software.amazon.awssdk.services.s3.model.UploadPartRequest}.
+         * <p>
+         * Over plaintext HTTP, this option also affects whether an {@link S3AsyncClient} signs the payload; see
+         * {@link S3Configuration#chunkedEncodingEnabled()}.
          *
          * @see S3Configuration#chunkedEncodingEnabled()
          */

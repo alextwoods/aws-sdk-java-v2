@@ -30,6 +30,8 @@ import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import software.amazon.awssdk.core.SdkBytes;
 import software.amazon.awssdk.core.http.HttpResponseHandler;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
+import software.amazon.awssdk.eventstream.HeaderValue;
+import software.amazon.awssdk.eventstream.Message;
 import software.amazon.awssdk.http.AbortableInputStream;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.protocols.client.http.eventstream.AwsEventDecoderFactory;
@@ -46,10 +48,9 @@ import software.amazon.awssdk.schema.traits.AwsJson1_0Trait;
 import software.amazon.awssdk.schema.traits.AwsJson1_1Trait;
 import software.amazon.awssdk.schema.traits.ErrorTrait;
 import software.amazon.awssdk.schema.traits.HttpErrorTrait;
+import software.amazon.awssdk.schema.traits.Rpcv2CborTrait;
 import software.amazon.awssdk.utils.Logger;
 import software.amazon.awssdk.utils.StringUtils;
-import software.amazon.eventstream.HeaderValue;
-import software.amazon.eventstream.Message;
 
 /**
  * Decodes the messages of an operation's output event stream with the client protocol's event decoders, for
@@ -69,8 +70,8 @@ import software.amazon.eventstream.Message;
  *     {@code :error-code} or {@code :exception-type} header; the error message is the {@code :error-message} header,
  *     else the payload's {@code message}, {@code Message} or {@code errorMessage} member, else the modeled message;
  *     the exception message is that message, else {@code Service returned error code <code>}; the status code is the
- *     modeled {@code @httpError} code, else 400 or 500 by the {@code @error} trait for the awsJson protocols, else
- *     500; the request IDs come from the HTTP response that carries the stream.</li>
+ *     modeled {@code @httpError} code, else 400 or 500 by the {@code @error} trait for the awsJson and rpcv2Cbor
+ *     protocols, else 500; the request IDs come from the HTTP response that carries the stream.</li>
  * </ul>
  *
  * <p>Instances are created per call and are not shared between calls.
@@ -114,8 +115,10 @@ final class SchemaEventStreamMessageDecoder<O extends SerializableStruct, E> imp
         this.eventDecoder = factory.newEventDecoder();
         this.eventStream = operation.outputStreamMember().memberTarget();
         ShapeId protocolId = protocol.id();
-        // As earlier SDK clients, which give modeled errors without an HTTP status code 400 or 500 for AWS JSON only.
-        this.defaultsStatusCodeByFault = AwsJson1_0Trait.ID.equals(protocolId) || AwsJson1_1Trait.ID.equals(protocolId);
+        // As the generated clients, which give modeled errors without an HTTP status code 400 or 500 for AWS JSON and
+        // rpcv2Cbor only.
+        this.defaultsStatusCodeByFault = AwsJson1_0Trait.ID.equals(protocolId) || AwsJson1_1Trait.ID.equals(protocolId)
+                                         || Rpcv2CborTrait.ID.equals(protocolId);
     }
 
     @Override

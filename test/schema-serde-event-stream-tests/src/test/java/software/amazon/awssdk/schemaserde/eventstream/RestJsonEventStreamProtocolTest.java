@@ -35,12 +35,12 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.SdkBytes;
+import software.amazon.awssdk.eventstream.HeaderValue;
+import software.amazon.awssdk.eventstream.Message;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.schemaeventstreamrestjson.SchemaEventStreamRestJsonAsyncClient;
 import software.amazon.awssdk.services.schemaeventstreamrestjson.SchemaEventStreamRestJsonAsyncClientBuilder;
 import software.amazon.awssdk.services.schemaeventstreamrestjson.model.InputEvents;
-import software.amazon.eventstream.HeaderValue;
-import software.amazon.eventstream.Message;
 
 /**
  * The legacy {@code test/protocol-tests} {@code RestJsonEventStreamProtocolTest}, against the schema-serde restJson1

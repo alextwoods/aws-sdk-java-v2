@@ -17,7 +17,7 @@ package software.amazon.awssdk.awscore.eventstream;
 
 import software.amazon.awssdk.annotations.SdkProtectedApi;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
-import software.amazon.eventstream.Message;
+import software.amazon.awssdk.eventstream.Message;
 
 /**
  * Decodes the messages of an event stream response from the raw {@link Message}, for
