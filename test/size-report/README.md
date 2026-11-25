@@ -9,7 +9,7 @@ category rules and the ASM attribution.
 
 ## Baseline_Build
 
-The Baseline_Build is the merge base of this branch (`fc8b74e9fe21`), built from source with the same JDK, Maven
+The Baseline_Build is the merge base of this branch (`1f0718270f8c`), built from source with the same JDK, Maven
 flags and compiler options as the feature build (Requirement 36.7). The released `2.49.6` JAR is not used: it was
 built by the release pipeline with JDK 17.
 
@@ -19,7 +19,7 @@ scripts/schema-serde/build-size-baseline.sh            # all seven prototype ser
 
 The script checks the commit out into a worktree under `$TMPDIR`, runs
 `mvn -o clean install -P quick -pl <modules> -am` there with its own local repository (`maven.repo.local.tail`
-reads the shared one), and writes `~/.cache/aws-sdk-java-v2/size-baseline/fc8b74e9fe21/`:
+reads the shared one), and writes `~/.cache/aws-sdk-java-v2/size-baseline/1f0718270f8c/`:
 
 - `jars/<artifactId>.jar`: each service JAR and its `software.amazon.awssdk` runtime dependencies
 - `build-info.properties`: commit, JDK, Maven version and flags, and the effective compiler options

@@ -36,7 +36,7 @@
           The Baseline_Build: the merge base of this branch, built by scripts/schema-serde/build-size-baseline.sh
           into size-report.baselineDir (see README.md).
         -->
-        <size-report.baselineCommit>fc8b74e9fe21</size-report.baselineCommit>
+        <size-report.baselineCommit>1f0718270f8c</size-report.baselineCommit>
         <size-report.baselineDir>${user.home}/.cache/aws-sdk-java-v2/size-baseline/${size-report.baselineCommit}</size-report.baselineDir>
         <!--
           The Prototype_Service_Set services in the report: artifactId=display name, comma-separated, in report order.
