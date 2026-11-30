@@ -15,6 +15,7 @@
 
 package software.amazon.awssdk.benchmark.e2e;
 
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -26,7 +27,7 @@ import java.util.Random;
 /**
  * SDK-neutral DynamoDB item definitions shared by the benchmark runner and the mock server.
  *
- * <p>Items are described once as an {@link Attr} tree and converted to the V2
+ * <p>Items are described once as an {@link Attr} tree and converted to the V1 and V2
  * model types, and to DynamoDB wire-format JSON (for the server's canned responses). All item
  * content is deterministic (seeded {@link Random}), so the client and server processes always
  * agree on shapes and sizes without any coordination beyond this class.
@@ -201,6 +202,52 @@ public final class BenchmarkItems {
             chars[i] = (char) ('a' + r.nextInt(26));
         }
         return new String(chars);
+    }
+
+    // ==================== Converter: V1 model ====================
+
+    public static Map<String, com.amazonaws.services.dynamodbv2.model.AttributeValue> toV1(
+            Map<String, Attr> item) {
+        Map<String, com.amazonaws.services.dynamodbv2.model.AttributeValue> out = new LinkedHashMap<>();
+        for (Map.Entry<String, Attr> e : item.entrySet()) {
+            out.put(e.getKey(), toV1(e.getValue()));
+        }
+        return out;
+    }
+
+    private static com.amazonaws.services.dynamodbv2.model.AttributeValue toV1(Attr attr) {
+        com.amazonaws.services.dynamodbv2.model.AttributeValue v =
+            new com.amazonaws.services.dynamodbv2.model.AttributeValue();
+        switch (attr.kind) {
+            case S:
+                return v.withS(attr.scalar);
+            case N:
+                return v.withN(attr.scalar);
+            case B:
+                return v.withB(ByteBuffer.wrap(attr.bytes));
+            case BOOL:
+                return v.withBOOL(attr.bool);
+            case NUL:
+                return v.withNULL(true);
+            case SS:
+                return v.withSS(attr.strings);
+            case NS:
+                return v.withNS(attr.strings);
+            case M:
+                Map<String, com.amazonaws.services.dynamodbv2.model.AttributeValue> m = new LinkedHashMap<>();
+                for (Map.Entry<String, Attr> e : attr.map.entrySet()) {
+                    m.put(e.getKey(), toV1(e.getValue()));
+                }
+                return v.withM(m);
+            case L:
+                List<com.amazonaws.services.dynamodbv2.model.AttributeValue> l = new ArrayList<>();
+                for (Attr a : attr.list) {
+                    l.add(toV1(a));
+                }
+                return v.withL(l);
+            default:
+                throw new IllegalStateException();
+        }
     }
 
     // ==================== Converter: V2 model ====================

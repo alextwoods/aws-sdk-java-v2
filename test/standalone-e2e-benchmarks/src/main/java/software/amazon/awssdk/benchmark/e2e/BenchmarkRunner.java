@@ -39,16 +39,17 @@ import java.util.concurrent.CompletableFuture;
 public final class BenchmarkRunner {
 
     private static final String USAGE = """
-        Usage: BenchmarkRunner --client <v2-sync|v2-async> [options]
+        Usage: BenchmarkRunner --client <v1|v2-sync|v2-async> [options]
 
         Options:
           --client X            SDK under test (required):
+                                  v1        V1, Apache 4.x (the control)
                                   v2-sync   V2 sync, Apache5
                                   v2-async  V2 async, CRT
           --scenario X[,Y...]   small-get, small-put, batch-get, batch-put, or all (default: all).
                                 describe-table (structure-heavy read) and batch-put-large
                                 (BatchWriteItem with a request body >= 100 KB) are not in
-                                "all"; request them by name.
+                                "all"; request them by name. V2 clients only.
           --iterations N        measured operations per scenario (default: 10000)
           --warmup N            warmup operations per scenario, unmeasured (default: min(2000, iterations))
           --warmup-mode X       quiesce | fixed (default: quiesce). `quiesce` runs --warmup and then
@@ -68,7 +69,7 @@ public final class BenchmarkRunner {
                                 separates the programming model from the transport.
           --endpoint URL        server endpoint (default: http://127.0.0.1:19080)
           --metrics             collect SDK-internal metrics and print a per-scenario summary;
-                                also fills the marshalling_us, signing_us and
+                                for V2 clients, also fills the marshalling_us, signing_us and
                                 request_body_bytes RESULT/CSV columns (-1 / empty without it)
           --metrics-file PATH   write metric summaries to PATH instead of stdout (implies --metrics)
           --progress-seconds N  progress/ETA print interval, 0 disables (default: 10). Values

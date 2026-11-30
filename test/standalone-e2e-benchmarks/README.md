@@ -1,9 +1,9 @@
 # Standalone E2E DynamoDB benchmarks
 
-Fixed-iteration DynamoDB benchmarks for the V2 SDK against an out-of-process Jetty `MockDdbServer` on
-`127.0.0.1`. Ported from racecar (`feature/poc/racecar`, commit `dc26e4aee93`) as benchmark tooling only: no
-racecar runtime code comes with it. See `docs/design/schema-serde/porting-deviations.md` ("task 9.17") for what
-was copied and what changed.
+Fixed-iteration DynamoDB benchmarks for the V2 SDK, with the V1 SDK as the control, against an out-of-process Jetty
+`MockDdbServer` on `127.0.0.1`. Ported from racecar (`feature/poc/racecar`, commit `dc26e4aee93`) as benchmark
+tooling only: no racecar runtime code comes with it. See `docs/design/schema-serde/porting-deviations.md`
+("task 9.17") for what was copied and what changed.
 
 ## Scenarios and clients
 
@@ -16,9 +16,17 @@ was copied and what changed.
 | `batch-put` | BatchWriteItem | 25 ~2 KB items in the request |
 | `batch-put-large` | BatchWriteItem | 25 ~4.2 KB items, a request body of at least 100 KB (104,740 bytes); not part of `all` |
 
-Clients: `v2-sync` (Apache5) and `v2-async` (CRT). Each run first makes a probe call and reports which request
-pipeline the SDK on the classpath ran (`stock` = the legacy pipeline, `schema` = the schema path), in the
-`RESULT` line and the `pipeline` results column.
+Clients: `v1` (`aws-java-sdk-dynamodb` 1.12.797, Apache 4.x, transport `apache4-v1`), `v2-sync` (Apache5) and
+`v2-async` (CRT). Each V2 run first makes a probe call and reports which request pipeline the SDK on the classpath
+ran (`stock` = the legacy pipeline, `schema` = the schema path), in the `RESULT` line and the `pipeline` results
+column; `v1` reports `pipeline=v1` without a probe.
+
+The `v1` client is racecar's, kept as the control: its code and SDK version are the same in every jar this harness
+builds, so it can run in every arm of a paired session (`paired-ab.sh --clients v1,v2-sync,v2-async`) and is the
+reference for V1 parity. All clients make at most 3 attempts (V2 `RetryMode.STANDARD`, V1 `maxErrorRetry=2`) and
+size their connection pool to `--concurrency`. `v1` does not implement `describe-table` or `batch-put-large`. With
+`--metrics` it prints its own V1 metric summary but leaves `marshalling_us`, `signing_us` and `request_body_bytes`
+at -1.
 
 Every results row also has `alloc_bytes_per_op`: heap bytes allocated by all client-JVM threads in the measured
 window divided by the operation count (Requirement 37.9). The mock server runs in its own JVM, so its allocation

@@ -22,6 +22,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
+import com.amazonaws.ClientConfiguration;
+import com.amazonaws.auth.AWSStaticCredentialsProvider;
+import com.amazonaws.auth.BasicAWSCredentials;
+import com.amazonaws.client.builder.AwsClientBuilder;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
@@ -35,13 +39,18 @@ import software.amazon.awssdk.utils.AttributeMap;
  * One workload per SDK variant: a single client pointed at the mock server, prebuilt request
  * objects, and one method per scenario.
  *
- * <p>Retry parity: every client is explicitly configured for standard, token-bucket retries with a
- * maximum of 3 attempts ({@code RetryMode.STANDARD}), so each arm pays the same per-call retry
- * accounting while none actually retries (the server always returns 200).
+ * <p>Retry parity: every client is explicitly configured for a maximum of 3 attempts, so each pays
+ * comparable per-call retry accounting while none actually retries (the server always returns 200):
+ * <ul>
+ *   <li>V2: standard, token-bucket retries ({@code RetryMode.STANDARD}, 3 attempts)</li>
+ *   <li>V1: the default DynamoDB retry policy capped at {@code maxErrorRetry=2} (3 attempts)</li>
+ * </ul>
  *
- * <p>Ported from racecar ({@code feature/poc/racecar}) as benchmark tooling only. The V1, smithy-java
- * and bridged arms were removed: this branch compares V2 builds (Baseline_Build, racecar, feature,
- * candidate) built from git refs, so every arm runs the same {@code v2-sync}/{@code v2-async} code.
+ * <p>Ported from racecar ({@code feature/poc/racecar}) as benchmark tooling only. The smithy-java and
+ * bridged arms were removed: this branch compares V2 builds built from git refs, so every arm runs the
+ * same {@code v2-sync}/{@code v2-async} code. The {@code v1} client is racecar's, kept as the control:
+ * its code and SDK are identical in every jar, so it is the reference for V1 parity and shows any
+ * difference between sessions that is not caused by the V2 change under test.
  */
 interface Workloads {
 
@@ -59,7 +68,7 @@ interface Workloads {
 
         /**
          * Structure-heavy read: a DescribeTable response is 46 nested structures and no unions, where the item-based
-         * scenarios are the reverse. Both V2 arms implement it.
+         * scenarios are the reverse. Both V2 arms implement it; V1 does not, as in racecar.
          */
         default void describeTable() throws Exception {
             throw new UnsupportedOperationException("describe-table is not implemented for this client");
@@ -140,6 +149,8 @@ interface Workloads {
         // encrypted, rather than leaving it to be inferred from the run script.
         String tlsSuffix = "https".equalsIgnoreCase(endpoint.getScheme()) ? "+tls" : "";
         switch (client) {
+            case "v1":
+                return v1(endpoint, metrics, concurrency, "apache4-v1" + tlsSuffix);
             case "v2-sync":
                 return v2Sync(endpoint, metrics,
                               software.amazon.awssdk.http.apache5.Apache5HttpClient.builder()
@@ -176,6 +187,82 @@ interface Workloads {
         return AttributeMap.builder()
                            .put(SdkHttpConfigurationOption.TRUST_ALL_CERTIFICATES, true)
                            .build();
+    }
+
+    // ==================== V1 ====================
+    //
+    // V1's only sync transport is Apache 4.x, so there is nothing to pin. With --tls it does TLS through
+    // the JDK and verifies against the launcher's truststore, as the V2 sync client does.
+
+    private static Workload v1(URI endpoint, boolean metrics, int concurrency, String transportName) {
+        PipelineCheck.reportV1();
+        MetricsSupport.V1Collector collector = new MetricsSupport.V1Collector();
+        var builder = com.amazonaws.services.dynamodbv2.AmazonDynamoDBClientBuilder.standard()
+            .withEndpointConfiguration(new AwsClientBuilder.EndpointConfiguration(endpoint.toString(), "us-east-1"))
+            .withCredentials(new AWSStaticCredentialsProvider(new BasicAWSCredentials(ACCESS_KEY, SECRET_KEY)))
+            // The default DynamoDB policy honors this cap: 2 retries = 3 attempts, matching V2 STANDARD.
+            .withClientConfiguration(new ClientConfiguration().withMaxErrorRetry(2)
+                                                              .withMaxConnections(concurrency));
+        if (metrics) {
+            builder.withMetricsCollector(collector);
+        }
+        var ddb = builder.build();
+
+        var getReq = new com.amazonaws.services.dynamodbv2.model.GetItemRequest()
+            .withTableName(BenchmarkItems.TABLE_NAME)
+            .withKey(Map.of("pk", new com.amazonaws.services.dynamodbv2.model.AttributeValue()
+                .withS(BenchmarkItems.SMALL_KEY)));
+        var putReq = new com.amazonaws.services.dynamodbv2.model.PutItemRequest()
+            .withTableName(BenchmarkItems.TABLE_NAME)
+            .withItem(BenchmarkItems.toV1(BenchmarkItems.smallItem()));
+        List<Map<String, com.amazonaws.services.dynamodbv2.model.AttributeValue>> keys = new ArrayList<>();
+        List<com.amazonaws.services.dynamodbv2.model.WriteRequest> writes = new ArrayList<>();
+        for (int i = 0; i < BenchmarkItems.BATCH_SIZE; i++) {
+            keys.add(Map.of("pk", new com.amazonaws.services.dynamodbv2.model.AttributeValue()
+                .withS(BenchmarkItems.batchKey(i))));
+            writes.add(new com.amazonaws.services.dynamodbv2.model.WriteRequest()
+                           .withPutRequest(new com.amazonaws.services.dynamodbv2.model.PutRequest()
+                                               .withItem(BenchmarkItems.toV1(BenchmarkItems.mediumItem(i)))));
+        }
+        var batchGetReq = new com.amazonaws.services.dynamodbv2.model.BatchGetItemRequest()
+            .withRequestItems(Map.of(BenchmarkItems.TABLE_NAME,
+                                     new com.amazonaws.services.dynamodbv2.model.KeysAndAttributes().withKeys(keys)));
+        var batchPutReq = new com.amazonaws.services.dynamodbv2.model.BatchWriteItemRequest()
+            .withRequestItems(Map.of(BenchmarkItems.TABLE_NAME, writes));
+
+        return new Workload() {
+            public void smallGet() {
+                ddb.getItem(getReq);
+            }
+
+            public void smallPut() {
+                ddb.putItem(putReq);
+            }
+
+            public void batchGet() {
+                ddb.batchGetItem(batchGetReq);
+            }
+
+            public void batchPut() {
+                ddb.batchWriteItem(batchPutReq);
+            }
+
+            public String transport() {
+                return transportName;
+            }
+
+            public void resetMetrics() {
+                collector.reset();
+            }
+
+            public void printMetrics(PrintStream out) {
+                collector.print(out);
+            }
+
+            public void close() {
+                ddb.shutdown();
+            }
+        };
     }
 
     // ==================== V2 shared ====================

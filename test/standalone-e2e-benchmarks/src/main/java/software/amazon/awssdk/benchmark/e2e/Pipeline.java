@@ -16,12 +16,15 @@
 package software.amazon.awssdk.benchmark.e2e;
 
 /**
- * Which request pipeline a V2 client arm runs, as detected by {@link PipelineCheck} on the SDK actually on the
- * classpath. Every arm uses the same class names and Maven coordinates, so the jar alone does not say which one ran.
+ * Which request pipeline a client arm runs. For V2 clients it is detected by {@link PipelineCheck} on the SDK actually
+ * on the classpath: every arm uses the same class names and Maven coordinates, so the jar alone does not say which
+ * one ran. The V1 client has one pipeline, so it is reported as {@link #V1} without a probe.
  */
 enum Pipeline {
     /** The legacy {@code RequestPipelineBuilder} pipeline (Baseline_Build and the racecar build). */
     STOCK,
     /** The same pipeline, with requests and responses serialized by a client protocol (schema-based serde). */
-    SCHEMA
+    SCHEMA,
+    /** The V1 SDK's own pipeline: the control arm, identical in every jar. */
+    V1
 }

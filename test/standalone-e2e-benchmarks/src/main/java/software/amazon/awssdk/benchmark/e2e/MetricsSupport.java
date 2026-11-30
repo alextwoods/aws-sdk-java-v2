@@ -22,6 +22,9 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import com.amazonaws.metrics.RequestMetricCollector;
+import com.amazonaws.util.AWSRequestMetrics;
+import com.amazonaws.util.TimingInfo;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.interceptor.Context;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
@@ -33,7 +36,7 @@ import software.amazon.awssdk.metrics.MetricRecord;
 
 /**
  * Per-SDK metric aggregation, enabled with {@code --metrics}. Each SDK's native metric facility is
- * used (V2 {@link MetricPublisher}) and
+ * used (V2 {@link MetricPublisher}, V1 {@link RequestMetricCollector}) and
  * summaries are printed as {@code METRIC name count total avg} lines to the configured sink.
  */
 final class MetricsSupport {
@@ -102,6 +105,51 @@ final class MetricsSupport {
 
         @Override
         public void close() {
+        }
+    }
+
+    /** Aggregates V1 AWSRequestMetrics timing sub-measurements. Concurrent, as {@link V2Publisher} is. */
+    static final class V1Collector extends RequestMetricCollector {
+        private static final String[] FIELDS = {
+            "ClientExecuteTime", "CredentialsRequestTime", "RequestMarshallTime", "RequestSigningTime",
+            "HttpRequestTime", "HttpClientSendRequestTime", "HttpClientReceiveResponseTime",
+            "ResponseProcessingTime", "RetryPauseTime", "HttpClientPoolAcquireTime",
+        };
+        private final Map<String, AtomicLong> totalNanos = new ConcurrentHashMap<>();
+        private final Map<String, AtomicLong> counts = new ConcurrentHashMap<>();
+
+        @Override
+        public void collectMetrics(com.amazonaws.Request<?> request, com.amazonaws.Response<?> response) {
+            AWSRequestMetrics metrics = request.getAWSRequestMetrics();
+            if (metrics == null) {
+                return;
+            }
+            TimingInfo root = metrics.getTimingInfo();
+            for (String field : FIELDS) {
+                TimingInfo sub = root.getSubMeasurement(field);
+                if (sub != null) {
+                    Double ms = sub.getTimeTakenMillisIfKnown();
+                    if (ms != null) {
+                        totalNanos.computeIfAbsent(field, k -> new AtomicLong())
+                                  .addAndGet((long) (ms * 1_000_000));
+                        counts.computeIfAbsent(field, k -> new AtomicLong()).incrementAndGet();
+                    }
+                }
+            }
+        }
+
+        void reset() {
+            totalNanos.clear();
+            counts.clear();
+        }
+
+        void print(PrintStream out) {
+            for (Map.Entry<String, AtomicLong> e : new TreeMap<>(totalNanos).entrySet()) {
+                long count = counts.get(e.getKey()).get();
+                out.printf("METRIC %-42s count=%,d totalMs=%,.1f avgUs=%,.2f%n",
+                           e.getKey(), count, e.getValue().get() / 1e6,
+                           (double) e.getValue().get() / count / 1e3);
+            }
         }
     }
 

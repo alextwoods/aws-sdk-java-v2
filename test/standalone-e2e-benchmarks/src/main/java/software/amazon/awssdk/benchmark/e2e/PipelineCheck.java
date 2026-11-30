@@ -90,7 +90,17 @@ final class PipelineCheck {
         return execution;
     }
 
-    /** The pipeline found by the last {@link #report} call, or {@code "unknown"} if none ran. */
+    /**
+     * Record {@link Pipeline#V1} for the V1 client and print it. V1 has a single pipeline and none of the V2 classes the
+     * probe looks for, so there is nothing to detect.
+     */
+    static Pipeline reportV1() {
+        detected = Pipeline.V1;
+        System.out.printf("=== pipeline: %s (V1 client, not probed)%n", Pipeline.V1);
+        return Pipeline.V1;
+    }
+
+    /** The pipeline found by the last {@link #report} or {@link #reportV1} call, or {@code "unknown"} if none ran. */
     static String detectedName() {
         Pipeline p = detected;
         return p == null ? "unknown" : p.name().toLowerCase(java.util.Locale.ROOT);

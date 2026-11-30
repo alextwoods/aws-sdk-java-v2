@@ -41,6 +41,7 @@ public final class BuildProvenance {
     private final String dirtyFiles;
     private final String buildTime;
     private final String sdkV2Version;
+    private final String sdkV1Version;
 
     private BuildProvenance(Properties p) {
         this.phase = p.getProperty("phase", "unspecified");
@@ -50,6 +51,7 @@ public final class BuildProvenance {
         this.dirtyFiles = p.getProperty("git.dirty.files", "unknown");
         this.buildTime = p.getProperty("build.time", "unknown");
         this.sdkV2Version = p.getProperty("sdk.v2.version", "unknown");
+        this.sdkV1Version = p.getProperty("sdk.v1.version", "unknown");
     }
 
     private static BuildProvenance load() {
@@ -114,8 +116,8 @@ public final class BuildProvenance {
      */
     public String summary() {
         return String.format("phase=%s commit=%s sdkCommit=%s branch=%s dirty=%s built=%s"
-                             + " sdkV2=%s",
+                             + " sdkV2=%s sdkV1=%s",
                              phase, shortCommit(), shortSdkCommit(), branch, dirtyFiles, buildTime,
-                             sdkV2Version);
+                             sdkV2Version, sdkV1Version);
     }
 }

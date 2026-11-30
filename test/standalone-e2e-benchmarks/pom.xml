@@ -17,6 +17,9 @@
 <!--
   Standalone E2E DynamoDB benchmark harness, ported from racecar (feature/poc/racecar) as benchmark tooling only.
 
+  It also carries a V1 client (aws-java-sdk-dynamodb, property aws.sdk.v1.version, as in racecar). V1 is the
+  same in every arm, so it is the control of every paired session and the reference for V1 parity.
+
   Deliberately NOT a module of the root reactor and NOT a child of aws-sdk-java-pom, as in racecar: each arm of a
   paired A/B run builds this same harness against a different SDK build (Baseline_Build, racecar, feature,
   candidate), selected with -Daws.sdk.v2.version and -Dmaven.repo.local. Inheriting the root pom would tie the
@@ -38,8 +41,8 @@
     <packaging>jar</packaging>
     <name>Standalone E2E DynamoDB Benchmarks</name>
     <description>
-        Fixed-iteration DynamoDB benchmarks for the V2 SDK (sync and async) against an out-of-process Jetty mock
-        server over loopback. Ported from racecar as benchmark tooling only.
+        Fixed-iteration DynamoDB benchmarks for the V2 SDK (sync and async), with the V1 SDK as the control, against
+        an out-of-process Jetty mock server over loopback. Ported from racecar as benchmark tooling only.
     </description>
 
     <properties>
@@ -48,6 +51,8 @@
         <!-- The SDK build under test. Defaults to this branch's root pom version; paired-ab.sh overrides it per arm
              (the racecar arm is 2.54.18-SNAPSHOT) and points -Dmaven.repo.local at that arm's own repository. -->
         <aws.sdk.v2.version>2.59.10-SNAPSHOT</aws.sdk.v2.version>
+        <!-- The V1 control arm, racecar's version. Fixed: it does not change between arms. -->
+        <aws.sdk.v1.version>1.12.797</aws.sdk.v1.version>
         <!-- The root pom's managed Jetty version (jetty.version in /pom.xml), which is also racecar's. -->
         <jetty.version>9.4.45.v20220203</jetty.version>
         <!-- Provenance stamped into the jar (benchmark-provenance.properties). paired-ab.sh sets benchmark.phase to
@@ -84,6 +89,15 @@
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>aws-crt-client</artifactId>
             <version>${aws.sdk.v2.version}</version>
+        </dependency>
+        <!-- V1: the DynamoDB module (aws-java-sdk-core comes transitively) rather than the monolithic aws-java-sdk,
+             as in racecar. V1 and V2 packages are disjoint, so nothing is relocated in the shaded jar. Declared after
+             the V2 artifacts so that, where both bring a third-party library at the same depth, Maven keeps V2's
+             version. -->
+        <dependency>
+            <groupId>com.amazonaws</groupId>
+            <artifactId>aws-java-sdk-dynamodb</artifactId>
+            <version>${aws.sdk.v1.version}</version>
         </dependency>
         <!-- Mock HTTP server -->
         <dependency>
