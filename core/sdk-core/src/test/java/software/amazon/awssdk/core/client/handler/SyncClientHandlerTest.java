@@ -51,7 +51,9 @@ import software.amazon.awssdk.core.http.HttpResponseHandler;
 import software.amazon.awssdk.core.interceptor.Context;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.ExecutionInterceptor;
+import software.amazon.awssdk.core.interceptor.ExecutionInterceptorChain;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
+import software.amazon.awssdk.core.internal.SdkInternalClientOption;
 import software.amazon.awssdk.core.protocol.VoidSdkResponse;
 import software.amazon.awssdk.core.runtime.transform.Marshaller;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
@@ -124,6 +126,31 @@ public class SyncClientHandlerTest {
         verifyNoMoreInteractions(errorResponseHandler); // No error handler calls
         assertThat(actual.sdkHttpResponse().statusCode()).isEqualTo(200);
         assertThat(actual.sdkHttpResponse().headers()).isEqualTo(headers);
+    }
+
+    @Test
+    public void execute_withInterceptorChainOption_runsThatChain() throws Exception {
+        List<String> calls = new ArrayList<>();
+        ExecutionInterceptor interceptor = new ExecutionInterceptor() {
+            @Override
+            public void beforeExecution(Context.BeforeExecution context, ExecutionAttributes executionAttributes) {
+                calls.add("beforeExecution");
+            }
+        };
+        SdkClientConfiguration config =
+            clientConfiguration().toBuilder()
+                                 .option(SdkInternalClientOption.EXECUTION_INTERCEPTOR_CHAIN,
+                                         new ExecutionInterceptorChain(singletonList(interceptor)))
+                                 .build();
+        expectRetrievalFromMocks();
+        when(httpClientCall.call()).thenReturn(HttpExecuteResponse.builder()
+                                                                  .response(SdkHttpResponse.builder().statusCode(200).build())
+                                                                  .build());
+        when(responseHandler.handle(any(), any())).thenReturn(VoidSdkResponse.builder().build());
+
+        new SdkSyncClientHandler(config).execute(clientExecutionParams());
+
+        assertThat(calls).containsExactly("beforeExecution");
     }
 
     @Test

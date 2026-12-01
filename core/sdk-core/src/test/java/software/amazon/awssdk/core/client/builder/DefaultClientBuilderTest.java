@@ -54,6 +54,7 @@ import java.nio.file.Files;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -72,14 +73,19 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.MockitoJUnitRunner;
 import software.amazon.awssdk.core.ClientEndpointProvider;
+import software.amazon.awssdk.core.SdkRequest;
 import software.amazon.awssdk.core.SdkSystemSetting;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.client.config.SdkAdvancedClientOption;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
+import software.amazon.awssdk.core.interceptor.Context;
 import software.amazon.awssdk.core.interceptor.ExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.ExecutionInterceptor;
+import software.amazon.awssdk.core.interceptor.ExecutionInterceptorChain;
+import software.amazon.awssdk.core.interceptor.InterceptorContext;
+import software.amazon.awssdk.core.internal.SdkInternalClientOption;
 import software.amazon.awssdk.core.retry.RetryPolicy;
 import software.amazon.awssdk.core.signer.NoOpSigner;
 import software.amazon.awssdk.core.signer.Signer;
@@ -315,6 +321,68 @@ public class DefaultClientBuilderTest {
         TestClient client = testClientBuilder().build();
         assertThat(client.clientConfiguration.option(SIGNER))
                 .isEqualTo(TEST_SIGNER);
+    }
+
+    @Test
+    public void build_withInterceptor_derivesOneSharedChainThatRunsIt() {
+        RecordingInterceptor interceptor = new RecordingInterceptor();
+        SdkClientConfiguration config =
+            testClientBuilder().overrideConfiguration(o -> o.addExecutionInterceptor(interceptor)).build().clientConfiguration;
+
+        ExecutionInterceptorChain chain = config.option(SdkInternalClientOption.EXECUTION_INTERCEPTOR_CHAIN);
+
+        assertThat(chain).isNotNull();
+        assertThat(config.option(SdkInternalClientOption.EXECUTION_INTERCEPTOR_CHAIN)).isSameAs(chain);
+        assertThat(SdkInternalClientOption.interceptorChain(config)).isSameAs(chain);
+        chain.beforeExecution(beforeExecutionContext(), new ExecutionAttributes());
+        assertThat(interceptor.calls).isEqualTo(1);
+    }
+
+    @Test
+    public void build_whenInterceptorListChangesAfterBuild_derivesNewChainWithTheChange() {
+        RecordingInterceptor added = new RecordingInterceptor();
+        SdkClientConfiguration config = testClientBuilder().build().clientConfiguration;
+        ExecutionInterceptorChain original = config.option(SdkInternalClientOption.EXECUTION_INTERCEPTOR_CHAIN);
+        List<ExecutionInterceptor> interceptors = new ArrayList<>(config.option(EXECUTION_INTERCEPTORS));
+        interceptors.add(added);
+
+        SdkClientConfiguration updated = config.toBuilder().option(EXECUTION_INTERCEPTORS, interceptors).build();
+        ExecutionInterceptorChain updatedChain = updated.option(SdkInternalClientOption.EXECUTION_INTERCEPTOR_CHAIN);
+
+        assertThat(updatedChain).isNotNull().isNotSameAs(original);
+        assertThat(config.option(SdkInternalClientOption.EXECUTION_INTERCEPTOR_CHAIN)).isSameAs(original);
+        original.beforeExecution(beforeExecutionContext(), new ExecutionAttributes());
+        assertThat(added.calls).isZero();
+        updatedChain.beforeExecution(beforeExecutionContext(), new ExecutionAttributes());
+        assertThat(added.calls).isEqualTo(1);
+    }
+
+    @Test
+    public void interceptorChain_whenConfigurationNotBuiltByClientBuilder_returnsChainOverInterceptorList() {
+        RecordingInterceptor interceptor = new RecordingInterceptor();
+        SdkClientConfiguration handBuilt = SdkClientConfiguration.builder()
+                                                                 .option(EXECUTION_INTERCEPTORS,
+                                                                         Collections.singletonList(interceptor))
+                                                                 .build();
+
+        ExecutionInterceptorChain chain = SdkInternalClientOption.interceptorChain(handBuilt);
+
+        assertThat(handBuilt.option(SdkInternalClientOption.EXECUTION_INTERCEPTOR_CHAIN)).isNull();
+        chain.beforeExecution(beforeExecutionContext(), new ExecutionAttributes());
+        assertThat(interceptor.calls).isEqualTo(1);
+    }
+
+    private static InterceptorContext beforeExecutionContext() {
+        return InterceptorContext.builder().request(mock(SdkRequest.class)).build();
+    }
+
+    private static final class RecordingInterceptor implements ExecutionInterceptor {
+        private int calls;
+
+        @Override
+        public void beforeExecution(Context.BeforeExecution context, ExecutionAttributes executionAttributes) {
+            calls++;
+        }
     }
 
     @Test

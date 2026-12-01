@@ -56,9 +56,11 @@ import software.amazon.awssdk.core.http.ExecutionContext;
 import software.amazon.awssdk.core.interceptor.Context;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.ExecutionInterceptor;
+import software.amazon.awssdk.core.interceptor.ExecutionInterceptorChain;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.trait.HttpChecksum;
+import software.amazon.awssdk.core.internal.SdkInternalClientOption;
 import software.amazon.awssdk.core.internal.util.HttpChecksumUtils;
 import software.amazon.awssdk.core.signer.NoOpSigner;
 import software.amazon.awssdk.core.signer.Signer;
@@ -114,6 +116,32 @@ public class AwsExecutionContextBuilderTest {
                                                                                testClientConfiguration().build());
         verify(interceptor, times(1)).beforeExecution(any(), any());
         verify(interceptor, times(1)).modifyRequest(any(), any());
+    }
+
+    @Test
+    public void invokeInterceptorsAndCreateExecutionContext_withInterceptorChainOption_usesThatChain() {
+        ExecutionInterceptorChain clientChain = new ExecutionInterceptorChain(Collections.singletonList(interceptor));
+        SdkClientConfiguration clientConfig =
+            testClientConfiguration().option(SdkInternalClientOption.EXECUTION_INTERCEPTOR_CHAIN, clientChain).build();
+
+        ExecutionContext first =
+            AwsExecutionContextBuilder.invokeInterceptorsAndCreateExecutionContext(clientExecutionParams(), clientConfig);
+        ExecutionContext second =
+            AwsExecutionContextBuilder.invokeInterceptorsAndCreateExecutionContext(clientExecutionParams(), clientConfig);
+
+        assertThat(first.interceptorChain()).isSameAs(clientChain);
+        assertThat(second.interceptorChain()).isSameAs(clientChain);
+        verify(interceptor, times(2)).beforeExecution(any(), any());
+    }
+
+    @Test
+    public void invokeInterceptorsAndCreateExecutionContext_withoutInterceptorChainOption_runsConfiguredInterceptors() {
+        ExecutionContext executionContext =
+            AwsExecutionContextBuilder.invokeInterceptorsAndCreateExecutionContext(clientExecutionParams(),
+                                                                                   testClientConfiguration().build());
+
+        assertThat(executionContext.interceptorChain()).isNotNull();
+        verify(interceptor, times(1)).beforeExecution(any(), any());
     }
 
     @Test
