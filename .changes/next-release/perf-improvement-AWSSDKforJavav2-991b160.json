@@ -1,0 +1,6 @@
+{
+    "type": "perf-improvement",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "The request pipeline now replaces the HTTP request in the interceptor context without creating a builder."
+}

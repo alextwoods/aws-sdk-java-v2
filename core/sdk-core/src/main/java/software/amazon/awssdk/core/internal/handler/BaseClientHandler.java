@@ -152,7 +152,7 @@ public abstract class BaseClientHandler {
             interceptorContext = interceptorContext.copy(b -> b.httpRequest(request)
                                                                .requestBody(getBody(request)));
         } else {
-            interceptorContext = interceptorContext.copy(b -> b.httpRequest(request));
+            interceptorContext = interceptorContext.withHttpRequest(request);
         }
 
         executionContext.interceptorContext(interceptorContext);
