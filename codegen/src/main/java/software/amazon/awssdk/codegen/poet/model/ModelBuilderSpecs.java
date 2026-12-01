@@ -286,10 +286,31 @@ class ModelBuilderSpecs {
 
         shapeModel.getNonStreamingMembers().forEach(m -> {
             String name = m.getVariable().getVariableName();
-            copyBuilderCtor.addStatement("$N(model.$N)", m.getFluentSetterMethodName(), name);
+            if (copyConstructorCanAdopt(m)) {
+                copyBuilderCtor.addStatement("this.$N = model.$N", name, name);
+            } else {
+                copyBuilderCtor.addStatement("$N(model.$N)", m.getFluentSetterMethodName(), name);
+            }
         });
 
         return copyBuilderCtor.build();
+    }
+
+    /**
+     * Whether the copy constructor can take a member straight from the model instead of calling its fluent setter.
+     *
+     * <p>For a list or map member the setter's only job is a defensive deep copy. A collection reached through
+     * {@code model.<field>} was produced by the member copier or by a deserializer (the shared serde {@code read}
+     * methods for schema serde), so it is already deeply unmodifiable or an {@code SdkAutoConstruct} sentinel, and every
+     * setter replaces the field rather than mutating it. Copying it again only allocates; the SDK does this on every
+     * response when it attaches the HTTP response with {@code toBuilder()}.
+     *
+     * <p>Other member kinds are excluded because their setters assign without copying, so there is nothing to save.
+     * Unions are excluded whatever the member kind, because their setters also call {@code handleUnionValueChange},
+     * which maintains {@code type} and {@code setTypes}.
+     */
+    private boolean copyConstructorCanAdopt(MemberModel member) {
+        return !shapeModel.isUnion() && (member.isList() || member.isMap());
     }
 
     private List<MethodSpec> accessors() {

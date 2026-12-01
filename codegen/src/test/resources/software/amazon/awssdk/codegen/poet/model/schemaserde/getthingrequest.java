@@ -522,8 +522,8 @@ public final class GetThingRequest extends DemoRequest implements ToCopyableBuil
       super(model);id(model.id);
       token(model.token);
       version(model.version);
-      tags(model.tags);
-      names(model.names);
+      this.tags = model.tags;
+      this.names = model.names;
       color(model.color);
       when(model.when);
       data(model.data);

@@ -286,7 +286,7 @@ public final class EchoRequest extends SharedRequest implements ToCopyableBuilde
     BuilderImpl(EchoRequest model) {
       super(model);name(model.name);
       thing(model.thing);
-      things(model.things);
+      this.things = model.things;
     }
 
     public final String getName() {

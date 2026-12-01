@@ -273,8 +273,8 @@ public final class PutDocRequest extends DocsRequest implements ToCopyableBuilde
 
     BuilderImpl(PutDocRequest model) {
       super(model);doc(model.doc);
-      docs(model.docs);
-      docMap(model.docMap);
+      this.docs = model.docs;
+      this.docMap = model.docMap;
     }
 
     public final Document getDoc() {

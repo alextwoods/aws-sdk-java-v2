@@ -323,7 +323,7 @@ public final class Thing implements SdkPojo, Serializable, ToCopyableBuilder<Thi
       secret(model.secret);
       count(model.count);
       enabled(model.enabled);
-      children(model.children);
+      this.children = model.children;
     }
 
     public final String getName() {
