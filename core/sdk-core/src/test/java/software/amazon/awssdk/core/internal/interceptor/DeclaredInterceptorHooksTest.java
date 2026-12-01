@@ -28,6 +28,7 @@ import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.ExecutionInterceptor;
 import software.amazon.awssdk.core.internal.interceptor.DeclaredInterceptorHooks.Hook;
 import software.amazon.awssdk.core.sync.RequestBody;
+import utils.BeforeExecutionOnlyInterceptor;
 
 class DeclaredInterceptorHooksTest {
     @Test
@@ -75,6 +76,11 @@ class DeclaredInterceptorHooksTest {
     @Test
     void of_mockitoMock_returnsEveryHook() {
         assertThat(DeclaredInterceptorHooks.of(mock(ExecutionInterceptor.class))).isEqualTo(EnumSet.allOf(Hook.class));
+    }
+
+    @Test
+    void of_nonSdkInterceptorDeclaringOneHook_returnsEveryHook() {
+        assertThat(DeclaredInterceptorHooks.of(new BeforeExecutionOnlyInterceptor())).isEqualTo(EnumSet.allOf(Hook.class));
     }
 
     @Test
