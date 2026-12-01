@@ -1,0 +1,6 @@
+{
+    "type": "perf-improvement",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "AWS clients now build the placeholder auth scheme for the client's signing name and region once per client instead of on every request, and no longer copy the auth scheme option when a request has no checksum algorithm."
+}

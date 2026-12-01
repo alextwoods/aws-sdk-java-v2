@@ -238,6 +238,13 @@ public class SdkExecutionAttribute {
                                                             .build());
         }
 
+        // Writing a null algorithm over an absent or null one changes nothing signerProperty() can see, so keep the
+        // option instead of copying it on every request without a checksum.
+        if (checksumAlgorithm == null
+            && authScheme.authSchemeOption().signerProperty(AwsV4FamilyHttpSigner.CHECKSUM_ALGORITHM) == null) {
+            return authScheme;
+        }
+
         return new SelectedAuthScheme<>(authScheme.identity(),
                                         authScheme.signer(),
                                         authScheme.authSchemeOption()

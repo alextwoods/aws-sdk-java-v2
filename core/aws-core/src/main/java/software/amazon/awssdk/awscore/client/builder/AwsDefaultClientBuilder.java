@@ -32,6 +32,7 @@ import software.amazon.awssdk.annotations.SdkTestInternalApi;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.CredentialUtils;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
+import software.amazon.awssdk.auth.signer.AwsSignerExecutionAttribute;
 import software.amazon.awssdk.awscore.client.config.AwsAdvancedClientOption;
 import software.amazon.awssdk.awscore.client.config.AwsClientOption;
 import software.amazon.awssdk.awscore.defaultsmode.DefaultsMode;
@@ -40,6 +41,7 @@ import software.amazon.awssdk.awscore.endpoint.FipsEnabledProvider;
 import software.amazon.awssdk.awscore.eventstream.EventStreamInitialRequestInterceptor;
 import software.amazon.awssdk.awscore.interceptor.HelpfulUnknownHostExceptionInterceptor;
 import software.amazon.awssdk.awscore.interceptor.TraceIdExecutionInterceptor;
+import software.amazon.awssdk.awscore.internal.AwsInternalClientOption;
 import software.amazon.awssdk.awscore.internal.auth.Sigv4aSigningRegionSetProvider;
 import software.amazon.awssdk.awscore.internal.defaultsmode.AutoDefaultsModeDiscovery;
 import software.amazon.awssdk.awscore.internal.defaultsmode.DefaultsModeConfiguration;
@@ -47,12 +49,15 @@ import software.amazon.awssdk.awscore.internal.defaultsmode.DefaultsModeResolver
 import software.amazon.awssdk.awscore.retry.AwsRetryPolicy;
 import software.amazon.awssdk.awscore.retry.AwsRetryStrategy;
 import software.amazon.awssdk.core.ClientEndpointProvider;
+import software.amazon.awssdk.core.SelectedAuthScheme;
 import software.amazon.awssdk.core.client.builder.SdkDefaultClientBuilder;
 import software.amazon.awssdk.core.client.config.SdkAdvancedClientOption;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
 import software.amazon.awssdk.core.http.EnableDefaultSocketTimeout2026Resolver;
+import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.ExecutionInterceptor;
+import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.core.internal.SdkInternalTestAdvancedClientOption;
 import software.amazon.awssdk.core.internal.retry.SdkDefaultRetryStrategy;
 import software.amazon.awssdk.core.retry.RetryMode;
@@ -198,6 +203,7 @@ public abstract class AwsDefaultClientBuilder<BuilderT extends AwsClientBuilder<
                             .lazyOptionIfAbsent(SdkClientOption.ENDPOINT, this::resolveEndpoint)
                             .lazyOptionIfAbsent(SdkClientOption.ENDPOINT_OVERRIDDEN, this::resolveEndpointOverridden)
                             .lazyOptionIfAbsent(AwsClientOption.SIGNING_REGION, this::resolveSigningRegion)
+                            .lazyOption(AwsInternalClientOption.PLACEHOLDER_AUTH_SCHEME, this::resolvePlaceholderAuthScheme)
                             .lazyOption(SdkClientOption.HTTP_CLIENT_CONFIG, this::resolveHttpClientConfig)
                             .applyMutation(this::configureRetryPolicy)
                             .applyMutation(this::configureRetryStrategy)
@@ -375,6 +381,18 @@ public abstract class AwsDefaultClientBuilder<BuilderT extends AwsClientBuilder<
      * Resolve the client endpoint. This code is only needed by old SDK client versions. Newer SDK client versions resolve this
      * information from the client endpoint provider.
      */
+    /**
+     * Returns the auth scheme that writing this client's {@code SERVICE_SIGNING_NAME} and then its {@code SIGNING_REGION}
+     * execution attributes produces. It performs exactly those writes on empty execution attributes, so the result is
+     * what the attribute mappings produce on each call.
+     */
+    private SelectedAuthScheme<?> resolvePlaceholderAuthScheme(LazyValueSource config) {
+        ExecutionAttributes scratch = new ExecutionAttributes();
+        scratch.putAttribute(AwsSignerExecutionAttribute.SERVICE_SIGNING_NAME, config.get(AwsClientOption.SERVICE_SIGNING_NAME))
+               .putAttribute(AwsSignerExecutionAttribute.SIGNING_REGION, config.get(AwsClientOption.SIGNING_REGION));
+        return scratch.getAttribute(SdkInternalExecutionAttribute.SELECTED_AUTH_SCHEME);
+    }
+
     private URI resolveEndpoint(LazyValueSource config) {
         return requireClientEndpointProvider(config).clientEndpoint();
     }

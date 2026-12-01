@@ -95,15 +95,14 @@ public final class AwsExecutionContextBuilder {
 
         executionAttributes.putAttributeIfAbsent(SdkExecutionAttribute.API_CALL_METRIC_COLLECTOR, metricCollector);
 
+        putSigningNameAndRegion(executionAttributes, clientConfig);
+
         executionAttributes
             .putAttribute(InternalCoreExecutionAttribute.EXECUTION_ATTEMPT, 1)
             .putAttribute(SdkExecutionAttribute.SERVICE_CONFIG,
                           clientConfig.option(SdkClientOption.SERVICE_CONFIGURATION))
-            .putAttribute(AwsSignerExecutionAttribute.SERVICE_SIGNING_NAME,
-                          clientConfig.option(AwsClientOption.SERVICE_SIGNING_NAME))
             .putAttribute(AwsExecutionAttribute.AWS_REGION, clientConfig.option(AwsClientOption.AWS_REGION))
             .putAttribute(AwsExecutionAttribute.ENDPOINT_PREFIX, clientConfig.option(AwsClientOption.ENDPOINT_PREFIX))
-            .putAttribute(AwsSignerExecutionAttribute.SIGNING_REGION, clientConfig.option(AwsClientOption.SIGNING_REGION))
             .putAttribute(SdkInternalExecutionAttribute.IS_FULL_DUPLEX, executionParams.isFullDuplex())
             .putAttribute(SdkInternalExecutionAttribute.IS_LONG_POLLING, executionParams.isLongPolling())
             .putAttribute(SdkInternalExecutionAttribute.HAS_INITIAL_REQUEST_EVENT, executionParams.hasInitialRequestEvent())
@@ -290,6 +289,28 @@ public final class AwsExecutionContextBuilder {
         return SignerOverrideUtils.isSignerOverridden(request, attributes) &&
                selectedAuthScheme != null &&
                !NoAuthAuthScheme.SCHEME_ID.equals(selectedAuthScheme.authSchemeOption().schemeId());
+    }
+
+    /**
+     * Writes the client's signing name and region as the {@code SERVICE_SIGNING_NAME} and {@code SIGNING_REGION}
+     * execution attributes.
+     * <p>
+     * Both attributes are mapped onto {@code SELECTED_AUTH_SCHEME}. When the call's attributes hold no auth scheme yet,
+     * the two writes produce the client's {@link AwsInternalClientOption#PLACEHOLDER_AUTH_SCHEME}, so that is installed
+     * instead. When a request-level attribute already supplied an auth scheme, the writes layer onto it as before.
+     */
+    private static void putSigningNameAndRegion(ExecutionAttributes executionAttributes,
+                                                SdkClientConfiguration clientConfig) {
+        SelectedAuthScheme<?> placeholder = clientConfig.option(AwsInternalClientOption.PLACEHOLDER_AUTH_SCHEME);
+        if (placeholder != null
+            && executionAttributes.getAttribute(SdkInternalExecutionAttribute.SELECTED_AUTH_SCHEME) == null) {
+            executionAttributes.putAttribute(SdkInternalExecutionAttribute.SELECTED_AUTH_SCHEME, placeholder);
+            return;
+        }
+        executionAttributes
+            .putAttribute(AwsSignerExecutionAttribute.SERVICE_SIGNING_NAME,
+                          clientConfig.option(AwsClientOption.SERVICE_SIGNING_NAME))
+            .putAttribute(AwsSignerExecutionAttribute.SIGNING_REGION, clientConfig.option(AwsClientOption.SIGNING_REGION));
     }
 
     private static void putAuthSchemeResolutionAttributes(ExecutionAttributes executionAttributes,

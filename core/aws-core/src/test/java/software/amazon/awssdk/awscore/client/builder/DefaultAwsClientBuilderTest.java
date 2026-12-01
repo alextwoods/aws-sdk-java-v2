@@ -53,10 +53,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import software.amazon.awssdk.auth.credentials.AnonymousCredentialsProvider;
 import software.amazon.awssdk.auth.signer.Aws4Signer;
 import software.amazon.awssdk.awscore.client.config.AwsClientOption;
+import software.amazon.awssdk.awscore.internal.AwsInternalClientOption;
 import software.amazon.awssdk.awscore.internal.defaultsmode.AutoDefaultsModeDiscovery;
 import software.amazon.awssdk.awscore.retry.AwsRetryStrategy;
 import software.amazon.awssdk.core.ClientEndpointProvider;
 import software.amazon.awssdk.core.SdkSystemSetting;
+import software.amazon.awssdk.core.SelectedAuthScheme;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
@@ -66,6 +68,8 @@ import software.amazon.awssdk.core.signer.Signer;
 import software.amazon.awssdk.http.SdkHttpClient;
 import software.amazon.awssdk.http.SdkHttpConfigurationOption;
 import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
+import software.amazon.awssdk.http.auth.aws.signer.AwsV4FamilyHttpSigner;
+import software.amazon.awssdk.http.auth.aws.signer.AwsV4HttpSigner;
 import software.amazon.awssdk.profiles.ProfileFile;
 import software.amazon.awssdk.profiles.ProfileFileSystemSetting;
 import software.amazon.awssdk.regions.Region;
@@ -135,6 +139,36 @@ public class DefaultAwsClientBuilderTest {
             .isEqualTo(false);
         assertThat(client.clientConfiguration.option(SIGNING_REGION)).isEqualTo(Region.US_WEST_1);
         assertThat(client.clientConfiguration.option(SERVICE_SIGNING_NAME)).isEqualTo(SIGNING_NAME);
+    }
+
+    @Test
+    void build_whenConfigured_placeholderAuthSchemeCarriesSigningNameAndRegion() {
+        TestClient client = testClientBuilder().region(Region.US_WEST_1).build();
+
+        SelectedAuthScheme<?> placeholder =
+            client.clientConfiguration.option(AwsInternalClientOption.PLACEHOLDER_AUTH_SCHEME);
+
+        assertThat(placeholder.authSchemeOption().schemeId()).isEqualTo("unset");
+        assertThat(placeholder.authSchemeOption().signerProperty(AwsV4FamilyHttpSigner.SERVICE_SIGNING_NAME))
+            .isEqualTo(SIGNING_NAME);
+        assertThat(placeholder.authSchemeOption().signerProperty(AwsV4HttpSigner.REGION_NAME)).isEqualTo("us-west-1");
+        assertThat(client.clientConfiguration.option(AwsInternalClientOption.PLACEHOLDER_AUTH_SCHEME))
+            .isSameAs(placeholder);
+    }
+
+    @Test
+    void build_whenSigningRegionChangesAfterBuild_placeholderAuthSchemeIsRederived() {
+        TestClient client = testClientBuilder().region(Region.US_WEST_1).build();
+
+        SdkClientConfiguration updated = client.clientConfiguration.toBuilder()
+                                                                   .option(SIGNING_REGION, Region.EU_WEST_2)
+                                                                   .option(SERVICE_SIGNING_NAME, "other")
+                                                                   .build();
+
+        SelectedAuthScheme<?> placeholder = updated.option(AwsInternalClientOption.PLACEHOLDER_AUTH_SCHEME);
+        assertThat(placeholder.authSchemeOption().signerProperty(AwsV4FamilyHttpSigner.SERVICE_SIGNING_NAME))
+            .isEqualTo("other");
+        assertThat(placeholder.authSchemeOption().signerProperty(AwsV4HttpSigner.REGION_NAME)).isEqualTo("eu-west-2");
     }
 
     @Test
