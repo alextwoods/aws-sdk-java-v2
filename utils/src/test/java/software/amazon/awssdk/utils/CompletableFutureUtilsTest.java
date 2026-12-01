@@ -61,6 +61,18 @@ public class CompletableFutureUtilsTest {
     }
 
     @Test(timeout = 1000)
+    public void forwardExceptionTo_srcIsDst_registersNoStageAndKeepsFailure() {
+        CompletableFuture<Void> future = new CompletableFuture<>();
+        RuntimeException failure = new RuntimeException("failure");
+
+        assertThat(CompletableFutureUtils.forwardExceptionTo(future, future)).isSameAs(future);
+        assertThat(future.getNumberOfDependents()).isZero();
+
+        future.completeExceptionally(failure);
+        assertThatThrownBy(future::join).hasCause(failure);
+    }
+
+    @Test(timeout = 1000)
     public void forwardResultTo_srcCompletesSuccessfully_shouldCompleteDstFuture() {
         CompletableFuture<String> src = new CompletableFuture<>();
         CompletableFuture<String> dst = new CompletableFuture<>();

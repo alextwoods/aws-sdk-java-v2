@@ -465,10 +465,14 @@ final class DefaultEndpointDiscoveryTestAsyncClient implements EndpointDiscovery
     }
 
     /**
-     * Publishes the collected API call metrics once {@code future} completes, normally or exceptionally.
+     * Publishes the collected API call metrics once {@code future} completes, normally or exceptionally. Returns
+     * {@code future} itself when there is no publisher.
      */
     private static <T> CompletableFuture<T> publishMetricsWhenComplete(CompletableFuture<T> future,
             List<MetricPublisher> metricPublishers, MetricCollector apiCallMetricCollector) {
+        if (metricPublishers.isEmpty()) {
+            return future;
+        }
         return future.whenComplete((r, e) -> publishMetrics(metricPublishers, apiCallMetricCollector));
     }
 
