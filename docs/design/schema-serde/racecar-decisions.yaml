@@ -316,7 +316,9 @@
   optimization: "Interceptor chain built once; per-hook target arrays; checksum validation as a direct call"
   decision: "Deferred (later individual optimization)"
   component: "`ExecutionInterceptorChain`"
-  reason: "Changes interceptor list membership; needs its own API review. The new path keeps the legacy interceptor list and order (task 3.29)"
+  reason: "Changes interceptor list membership; needs its own API review. The new path keeps the legacy interceptor list and order (task 3.29). v1-parity step 8 experiment on the parts that keep membership (chain built once per client, per-hook target arrays): v2-sync small-get app_cpu_us_per_op -3.9% (floor 1.8%, 11/12); v2-sync small-put app_cpu_us_per_op -6.0% (floor 3.0%, 12/12); v2-async small-get app_cpu_us_per_op -4.2% (floor 3.2%, 11/12); v2-async small-put app_cpu_us_per_op -3.2% (floor 3.8%, 12/12); alloc_bytes_per_op inside its floors except v2-sync small-put -0.7% (floor 0.4%, 10/12)"
+  ab_record: "optimizations/V1P-step8.md"
+  note: "measured on the c6g.metal host, 6 pinned lanes, 12 reps (feature/pov/v1-parity bf276bb09ac, 1debceb63a1, bd7dfdef09b against 648ff4872ba): KEEP by the keep rule, so the chain built once per client (`SdkInternalClientOption.EXECUTION_INTERCEPTOR_CHAIN`) and per-hook dispatch (`ExecutionInterceptorChain` target arrays, `DeclaredInterceptorHooks`, skipping only SDK interceptor classes) are applied on that branch. The row stays Deferred because checksum validation as a direct call and the Lambda-only trace-ID interceptor change `EXECUTION_INTERCEPTORS` membership and still need their API review"
 
 - id: "H6"
   optimization: "BDD endpoints and result cache"
