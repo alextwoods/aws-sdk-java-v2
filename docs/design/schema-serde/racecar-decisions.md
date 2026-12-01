@@ -15,9 +15,9 @@ Edit `racecar-decisions.yaml` and regenerate this file with `python3 scripts/sch
 
 | Decision | Rows |
 |---|---:|
-| Applied (re-implemented here) | 6 |
+| Applied (re-implemented here) | 7 |
 | Superseded | 8 |
-| Deferred (later individual optimization) | 20 |
+| Deferred (later individual optimization) | 19 |
 | Rejected | 10 |
 | Total | 44 |
 
@@ -68,7 +68,7 @@ Edit `racecar-decisions.yaml` and regenerate this file with `python3 scripts/sch
 | H8 | Skip measurement with no metric publisher | Rejected ([A/B record](optimizations/V1P-step6.md)) | — | Fewer per-call allocations; v1-parity step 6 experiment (targets v2-sync only): v2-sync small-get app_cpu_us_per_op -1.8% (floor 1.8%, 8/12); v2-sync small-put app_cpu_us_per_op -0.4% (floor 3.0%, 7/12); the equal-op profiles show about 1.5 µs/op of sync metric work removed, below both floors | 3.25, 3.28 |
 | H9 | Cached User-Agent; fewer future links | Deferred (later individual optimization) | The shared pipeline builds the User-Agent header per call, unchanged | Fewer per-call allocations | 3.25, 3.27 |
 | H10 | Execution attributes seeded from a template | Deferred (later individual optimization) | The aws-core context factory (`AwsExecutionContextBuilder`) writes the client-level execution attributes per call | A per-client template saves nothing per call until the context factory stops writing the values it would seed, which needs a change to `AwsExecutionContextBuilder` in aws-core | — |
-| H11 | Stage graph built once per configuration (`PipelineCache`) | Deferred (later individual optimization) | The shared pipeline builds its stage graph per call, unchanged | Requirement 37.4 | 3.28, 3.30 |
+| H11 | Stage graph built once per configuration (`PipelineCache`) | Applied (re-implemented here) ([A/B record](optimizations/V1P-step7.md)) | `PipelineCache` (sdk-core, held by `AmazonSyncHttpClient` and `AmazonAsyncHttpClient`: the stage graph for the last `SdkClientConfiguration` seen, keyed by identity through `SingleEntryIdentityCache`), with the response handler and the async abort signal moved onto `RequestExecutionContext` | Requirement 37.4; removes the per-call `RequestPipelineBuilder` graph build (5.7-6.3 µs/op and 2.1-2.4 KB/op on v2-sync in the equal-op profiles); v1-parity step 7 experiment: v2-sync small-get app_cpu_us_per_op -10.6% (floor 1.8%, 12/12); v2-sync small-put app_cpu_us_per_op -11.1% (floor 3.0%, 12/12); v2-async small-get app_cpu_us_per_op -2.8% (floor 3.2%, 9/12); v2-async small-put app_cpu_us_per_op -3.9% (floor 3.8%, 11/12); alloc_bytes_per_op -3.3% to -6.7% on every V2 cell (12/12) | Phase 5 (3.28, 3.30) |
 
 ## Differences from the design D.6 table
 
@@ -88,7 +88,6 @@ Where the implementation differs from D.6, the table above records the implement
 | H8 | Applied (re-implemented here) | Rejected |
 | H9 | Applied (re-implemented here) | Deferred (later individual optimization) |
 | H10 | Applied (re-implemented here) | Deferred (later individual optimization) |
-| H11 | Applied (re-implemented here) | Deferred (later individual optimization) |
 
 Notes:
 
@@ -114,7 +113,7 @@ Notes:
 - **H8**: measured on the c6g.metal host, 6 pinned lanes, 12 reps (feature/pov/v1-parity 2662510ceb4, dabb4fb9029, e866e7e0e44 against 3a2aefbe1f0): REVERT, because neither v2-sync target gained beyond its floor; reverted on the branch. The guard v2-async gained -4.1% and -4.4% (11/12, beyond its floors), B/op fell 1.8-3.0% on every V2 cell, and with a publisher attached nothing changed (+0.6%, inside the floors). Task 3.25's earlier version on the duplicate schema-serde request pipeline was removed with that pipeline.
 - **H9**: Implemented on the duplicate schema-serde request pipeline, which the shared request pipeline replaced; removed with it. Can be proposed later as a change to the shared pipeline.
 - **H10**: D.6 records H10 as Applied. Task 3.26 applied a template (`ExecutionAttributesTemplate`) in the duplicate request pipeline, without trimming the context factory; it was removed with that pipeline.
-- **H11**: Implemented on the duplicate schema-serde request pipeline, which the shared request pipeline replaced; removed with it. Can be proposed later as a change to the shared pipeline.
+- **H11**: measured on the c6g.metal host, 6 pinned lanes, 12 reps (feature/pov/v1-parity 648ff4872ba against 3a2aefbe1f0): KEEP by the keep rule. Task 3.28's earlier version on the duplicate schema-serde request pipeline was removed with that pipeline.
 
 ## Racecar public-behavior changes
 
