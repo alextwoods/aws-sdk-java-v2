@@ -17,7 +17,9 @@ package software.amazon.awssdk.core.internal.useragent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -91,6 +93,44 @@ class BusinessMetricsUtilsTest {
         testRequest.putHeader("x-amz-checksum-foo", "my-checksum");
 
         assertThat(BusinessMetricsUtils.resolveChecksumAlgorithmFeatureIds(null, testRequest)).isEmpty();
+    }
+
+    @Test
+    void addChecksumAlgorithmFeatureIds_whenHeadersAndAlgorithmPresent_passesHeaderIdsThenTheAlgorithmId() {
+        testRequest.putHeader("x-amz-checksum-sha256", "my-checksum");
+        testRequest.putHeader("x-amz-checksum-crc32", "my-checksum");
+        List<String> ids = new ArrayList<>();
+
+        BusinessMetricsUtils.addChecksumAlgorithmFeatureIds(DefaultChecksumAlgorithm.XXHASH128, testRequest, ids::add);
+
+        // Header ids in the request's header iteration order (sorted by name), then the algorithm's.
+        assertThat(ids).containsExactly(BusinessMetricFeatureId.FLEXIBLE_CHECKSUMS_REQ_CRC32.value(),
+                                        BusinessMetricFeatureId.FLEXIBLE_CHECKSUMS_REQ_SHA256.value(),
+                                        BusinessMetricFeatureId.FLEXIBLE_CHECKSUMS_REQ_XXHASH128.value());
+    }
+
+    @Test
+    void addChecksumAlgorithmFeatureIds_whenAlgorithmMatchesAHeader_passesTheIdOnce() {
+        testRequest.putHeader("x-amz-checksum-crc32", "my-checksum");
+        List<String> ids = new ArrayList<>();
+
+        BusinessMetricsUtils.addChecksumAlgorithmFeatureIds(DefaultChecksumAlgorithm.CRC32, testRequest, ids::add);
+
+        assertThat(ids).containsExactly(BusinessMetricFeatureId.FLEXIBLE_CHECKSUMS_REQ_CRC32.value());
+    }
+
+    @Test
+    void addChecksumAlgorithmFeatureIds_whenEveryKnownHeaderIsPresent_passesEachId() {
+        List<String> expected = new ArrayList<>();
+        checksumFeatureIdInput().forEach(args -> {
+            testRequest.putHeader((String) args.get()[1], "my-checksum");
+            expected.add(((BusinessMetricFeatureId) args.get()[0]).value());
+        });
+        List<String> ids = new ArrayList<>();
+
+        BusinessMetricsUtils.addChecksumAlgorithmFeatureIds(null, testRequest, ids::add);
+
+        assertThat(ids).containsExactlyInAnyOrderElementsOf(expected);
     }
 
     private static Stream<Arguments> retryModeMetricInput() {

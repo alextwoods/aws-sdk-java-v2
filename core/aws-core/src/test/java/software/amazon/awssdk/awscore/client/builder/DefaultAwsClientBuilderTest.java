@@ -68,6 +68,7 @@ import software.amazon.awssdk.core.internal.interceptor.ExecutionAttributesTempl
 import software.amazon.awssdk.core.internal.retry.SdkDefaultRetryStrategy;
 import software.amazon.awssdk.core.retry.RetryMode;
 import software.amazon.awssdk.core.signer.Signer;
+import software.amazon.awssdk.core.useragent.BusinessMetricFeatureId;
 import software.amazon.awssdk.http.SdkHttpClient;
 import software.amazon.awssdk.http.SdkHttpConfigurationOption;
 import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
@@ -171,6 +172,16 @@ public class DefaultAwsClientBuilderTest {
         assertThat(attributes.getAttribute(AwsExecutionAttribute.AWS_REGION)).isEqualTo(Region.US_WEST_1);
         assertThat(client.clientConfiguration.option(AwsInternalClientOption.CLIENT_EXECUTION_ATTRIBUTES))
             .isSameAs(template);
+    }
+
+    @Test
+    void build_whenRetryModeConfigured_retryModeBusinessMetricMatchesIt() {
+        TestClient client = testClientBuilder().region(Region.US_WEST_1)
+                                               .overrideConfiguration(c -> c.retryStrategy(RetryMode.ADAPTIVE_V2))
+                                               .build();
+
+        assertThat(client.clientConfiguration.option(AwsInternalClientOption.RETRY_MODE_BUSINESS_METRIC))
+            .isEqualTo(BusinessMetricFeatureId.RETRY_MODE_ADAPTIVE.value());
     }
 
     @Test

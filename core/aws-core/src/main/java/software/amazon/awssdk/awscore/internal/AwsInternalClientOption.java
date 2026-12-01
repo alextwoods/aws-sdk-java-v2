@@ -50,6 +50,13 @@ public final class AwsInternalClientOption<T> extends ClientOption<T> {
     public static final AwsInternalClientOption<ExecutionAttributesTemplate> CLIENT_EXECUTION_ATTRIBUTES =
         new AwsInternalClientOption<>(new UnsafeValueType(ExecutionAttributesTemplate.class));
 
+    /**
+     * The retry mode business metric that {@code BusinessMetricsUtils.resolveRetryMode} derives from the client's retry
+     * policy and retry strategy, or the empty string if they map to none.
+     */
+    public static final AwsInternalClientOption<String> RETRY_MODE_BUSINESS_METRIC =
+        new AwsInternalClientOption<>(new UnsafeValueType(String.class));
+
     private AwsInternalClientOption(UnsafeValueType unsafeValueType) {
         super(unsafeValueType);
     }

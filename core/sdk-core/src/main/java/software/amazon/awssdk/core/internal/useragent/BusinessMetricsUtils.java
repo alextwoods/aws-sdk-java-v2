@@ -16,8 +16,11 @@
 package software.amazon.awssdk.core.internal.useragent;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.checksums.DefaultChecksumAlgorithm;
 import software.amazon.awssdk.checksums.spi.ChecksumAlgorithm;
@@ -96,16 +99,59 @@ public final class BusinessMetricsUtils {
     public static Set<String> resolveChecksumAlgorithmFeatureIds(ChecksumAlgorithm algorithm,
                                                                  SdkHttpFullRequest.Builder request) {
         Set<String> ids = new HashSet<>(8);
-        request.forEachHeader((header, values) -> {
+        addChecksumAlgorithmFeatureIds(algorithm, request, ids::add);
+        return ids;
+    }
+
+    /**
+     * Passes each checksum feature id of this request to {@code sink} once: one for each {@code x-amz-checksum-*} header
+     * the request carries, in the request's header iteration order, then the one for {@code algorithm} if it is not
+     * among them. The ids are the same as {@link #resolveChecksumAlgorithmFeatureIds} returns, without collecting them
+     * in a set.
+     */
+    public static void addChecksumAlgorithmFeatureIds(ChecksumAlgorithm algorithm,
+                                                      SdkHttpFullRequest.Builder request,
+                                                      Consumer<String> sink) {
+        ChecksumHeaderScan scan = new ChecksumHeaderScan(sink);
+        request.forEachHeader(scan);
+        resolveChecksumAlgorithmMetric(algorithm).ifPresent(scan::acceptId);
+    }
+
+    /**
+     * Hands each checksum feature id to the sink once. The ids are the closed set {@link #headerToChecksumFeatureId}
+     * maps to, so the ids already seen fit in a small array, allocated when the first id is found.
+     */
+    private static final class ChecksumHeaderScan implements BiConsumer<String, List<String>> {
+        private static final int DISTINCT_CHECKSUM_FEATURE_IDS = 10;
+
+        private final Consumer<String> sink;
+        private String[] seen;
+        private int count;
+
+        private ChecksumHeaderScan(Consumer<String> sink) {
+            this.sink = sink;
+        }
+
+        @Override
+        public void accept(String header, List<String> values) {
             String id = headerToChecksumFeatureId(header);
             if (id != null) {
-                ids.add(id);
+                acceptId(id);
             }
-        });
+        }
 
-        resolveChecksumAlgorithmMetric(algorithm).ifPresent(ids::add);
-
-        return ids;
+        private void acceptId(String id) {
+            if (seen == null) {
+                seen = new String[DISTINCT_CHECKSUM_FEATURE_IDS];
+            }
+            for (int i = 0; i < count; i++) {
+                if (seen[i].equals(id)) {
+                    return;
+                }
+            }
+            seen[count++] = id;
+            sink.accept(id);
+        }
     }
 
     private static Optional<String> resolveChecksumAlgorithmMetric(ChecksumAlgorithm algorithm) {

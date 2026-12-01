@@ -207,6 +207,8 @@ public abstract class AwsDefaultClientBuilder<BuilderT extends AwsClientBuilder<
                             .lazyOption(AwsInternalClientOption.PLACEHOLDER_AUTH_SCHEME, this::resolvePlaceholderAuthScheme)
                             .lazyOption(AwsInternalClientOption.CLIENT_EXECUTION_ATTRIBUTES,
                                         AwsExecutionContextBuilder::clientConstantExecutionAttributes)
+                            .lazyOption(AwsInternalClientOption.RETRY_MODE_BUSINESS_METRIC,
+                                        AwsExecutionContextBuilder::resolveRetryModeBusinessMetric)
                             .lazyOption(SdkClientOption.HTTP_CLIENT_CONFIG, this::resolveHttpClientConfig)
                             .applyMutation(this::configureRetryPolicy)
                             .applyMutation(this::configureRetryStrategy)

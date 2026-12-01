@@ -428,15 +428,30 @@ public final class AwsExecutionContextBuilder {
         resolveUserAgentBusinessMetrics(SdkClientConfiguration clientConfig,
                                         ClientExecutionParams<InputT, OutputT> executionParams) {
         BusinessMetricCollection businessMetrics = new BusinessMetricCollection();
-        Optional<String> retryModeMetric = resolveRetryMode(clientConfig.option(RETRY_POLICY),
-                                                            clientConfig.option(RETRY_STRATEGY));
-        retryModeMetric.ifPresent(businessMetrics::addMetric);
+        String retryModeMetric = clientConfig.option(AwsInternalClientOption.RETRY_MODE_BUSINESS_METRIC);
+        if (retryModeMetric == null) {
+            // A configuration that was not built by AwsDefaultClientBuilder.
+            retryModeMetric = resolveRetryMode(clientConfig.option(RETRY_POLICY), clientConfig.option(RETRY_STRATEGY))
+                .orElse("");
+        }
+        if (!retryModeMetric.isEmpty()) {
+            businessMetrics.addMetric(retryModeMetric);
+        }
 
         if (isRpcV2CborProtocol(executionParams.getProtocolMetadata())) {
             businessMetrics.addMetric(BusinessMetricFeatureId.PROTOCOL_RPC_V2_CBOR.value());
         }
         
         return businessMetrics;
+    }
+
+    /**
+     * Returns the retry mode business metric for the retry policy and retry strategy in {@code config}, or the empty
+     * string if they map to none. {@code AwsDefaultClientBuilder} registers this as the lazy option
+     * {@link AwsInternalClientOption#RETRY_MODE_BUSINESS_METRIC}.
+     */
+    public static String resolveRetryModeBusinessMetric(LazyValueSource config) {
+        return resolveRetryMode(config.get(RETRY_POLICY), config.get(RETRY_STRATEGY)).orElse("");
     }
 
     private static boolean isRpcV2CborProtocol(SdkProtocolMetadata protocolMetadata) {

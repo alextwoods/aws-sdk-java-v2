@@ -1,0 +1,6 @@
+{
+    "type": "perf-improvement",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "Resolve the retry mode business metric once per client, and record checksum business metrics without building a set on every request."
+}
