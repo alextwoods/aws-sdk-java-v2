@@ -1,6 +1,0 @@
-{
-    "type": "perf-improvement",
-    "category": "AWS SDK for Java v2",
-    "contributor": "",
-    "description": "The request pipeline no longer times, counts bytes, or wraps streams for metrics when no metric publisher is configured."
-}

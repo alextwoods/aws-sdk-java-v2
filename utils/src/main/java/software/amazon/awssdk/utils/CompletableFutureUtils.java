@@ -73,9 +73,6 @@ public final class CompletableFutureUtils {
      * @return {@code src}.
      */
     public static <T> CompletableFuture<T> forwardExceptionTo(CompletableFuture<T> src, CompletableFuture<?> dst) {
-        if (src == dst) {
-            return src;
-        }
         src.whenComplete((r, e) -> {
             if (e != null) {
                 dst.completeExceptionally(e);

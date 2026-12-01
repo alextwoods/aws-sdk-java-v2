@@ -1,6 +1,0 @@
-{
-    "type": "perf-improvement",
-    "category": "Apache 5 HTTP Client",
-    "contributor": "",
-    "description": "The Apache 5 HTTP client no longer reads the clock around each connection lease when no metric publisher is configured."
-}

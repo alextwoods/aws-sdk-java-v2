@@ -16,6 +16,7 @@
 package software.amazon.awssdk.core.internal.handler;
 
 import java.net.URI;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import software.amazon.awssdk.annotations.SdkInternalApi;
@@ -46,6 +47,7 @@ import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.http.SdkHttpRequest;
 import software.amazon.awssdk.metrics.MetricCollector;
+import software.amazon.awssdk.utils.Pair;
 import software.amazon.awssdk.utils.StringUtils;
 
 @SdkInternalApi
@@ -67,9 +69,12 @@ public abstract class BaseClientHandler {
 
         runBeforeMarshallingInterceptors(executionContext);
 
-        SdkHttpFullRequest request = MetricUtils.measureAndReport(() -> executionParams.getMarshaller().marshall(inputT),
-                                                                   executionContext.metricCollector(),
-                                                                   CoreMetric.MARSHALLING_DURATION);
+        Pair<SdkHttpFullRequest, Duration> measuredMarshall = MetricUtils.measureDuration(() ->
+                executionParams.getMarshaller().marshall(inputT));
+
+        executionContext.metricCollector().reportMetric(CoreMetric.MARSHALLING_DURATION, measuredMarshall.right());
+
+        SdkHttpFullRequest request = measuredMarshall.left();
 
         request = modifyEndpointHostIfNeeded(request, clientConfiguration, executionParams);
 

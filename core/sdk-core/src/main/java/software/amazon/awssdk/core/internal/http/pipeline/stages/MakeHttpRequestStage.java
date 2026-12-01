@@ -76,9 +76,8 @@ public class MakeHttpRequestStage
         MetricCollector attemptMetricCollector = context.attemptMetricCollector();
 
         MetricCollector httpMetricCollector = MetricUtils.createHttpMetricsCollector(context);
-        boolean collectsMetrics = MetricUtils.collectsMetrics(attemptMetricCollector);
 
-        TrackingContentStreamProvider body = wrapRequestContentStream(request, context, collectsMetrics);
+        TrackingContentStreamProvider body = wrapRequestContentStream(request, context);
         if (body != null) {
             request = request.toBuilder().contentStreamProvider(body).build();
         }
@@ -92,10 +91,6 @@ public class MakeHttpRequestStage
 
         context.apiCallTimeoutTracker().abortable(requestCallable);
         context.apiCallAttemptTimeoutTracker().abortable(requestCallable);
-
-        if (!collectsMetrics) {
-            return requestCallable.call();
-        }
 
         long start = updateMetricCollectionAttributes(context);
         Pair<HttpExecuteResponse, Duration> measuredExecute = MetricUtils.measureDurationUnsafe(requestCallable, start);
@@ -115,17 +110,14 @@ public class MakeHttpRequestStage
     }
 
     private TrackingContentStreamProvider wrapRequestContentStream(SdkHttpFullRequest request,
-                                                                   RequestExecutionContext context,
-                                                                   boolean collectsMetrics) {
+                                                                   RequestExecutionContext context) {
         Optional<ContentStreamProvider> contentStreamProvider = request.contentStreamProvider();
         if (!contentStreamProvider.isPresent()) {
             return null;
         }
 
-        RequestBodyMetrics metrics = collectsMetrics
-                                     ? context.executionAttributes()
-                                              .getAttribute(InternalCoreExecutionAttribute.REQUEST_BODY_METRICS)
-                                     : null;
+        RequestBodyMetrics metrics = context.executionAttributes()
+                                            .getAttribute(InternalCoreExecutionAttribute.REQUEST_BODY_METRICS);
         return new TrackingContentStreamProvider(request, contentStreamProvider.get(), contentLength(request).orElse(null),
                                                  metrics);
     }
@@ -153,11 +145,11 @@ public class MakeHttpRequestStage
     /**
      * The request body given to the HTTP client.
      *
-     * <p>{@link #newStream()} counts the bytes the HTTP client reads (only when metrics are collected) and fails the
-     * request if the body is shorter than its {@code Content-Length}. {@link #contentAsByteBufferOrNull()} returns the
-     * delegate's buffer only when it holds exactly {@code Content-Length} bytes (or the request has no
-     * {@code Content-Length}), so an HTTP client that sends the buffer without a copy sends the bytes the stream would. A
-     * buffer of any other length is not returned, so the body is read through the stream and its length check.
+     * <p>{@link #newStream()} counts the bytes the HTTP client reads and fails the request if the body is shorter than
+     * its {@code Content-Length}. {@link #contentAsByteBufferOrNull()} returns the delegate's buffer only when it holds
+     * exactly {@code Content-Length} bytes (or the request has no {@code Content-Length}), so an HTTP client that sends
+     * the buffer without a copy sends the bytes the stream would. A buffer of any other length is not returned, so the
+     * body is read through the stream and its length check.
      */
     private static final class TrackingContentStreamProvider implements ContentStreamProvider {
         private final SdkHttpFullRequest request;
@@ -179,9 +171,7 @@ public class MakeHttpRequestStage
         @Override
         public InputStream newStream() {
             InputStream stream = delegate.newStream();
-            if (metrics != null) {
-                stream = new BytesWrittenTrackingInputStream(stream, metrics);
-            }
+            stream = new BytesWrittenTrackingInputStream(stream, metrics);
 
             if (contentLength == null) {
                 LOG.debug(() -> String.format("Request contains a body but does not have a Content-Length header. Not validating "

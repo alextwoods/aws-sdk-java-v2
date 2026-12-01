@@ -46,7 +46,6 @@ import software.amazon.awssdk.http.SdkHttpClient;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
 import software.amazon.awssdk.http.SdkHttpMethod;
-import software.amazon.awssdk.metrics.MetricCollector;
 import software.amazon.awssdk.metrics.NoOpMetricCollector;
 import software.amazon.awssdk.utils.IoUtils;
 import utils.ValidSdkObjects;
@@ -143,30 +142,6 @@ class MakeHttpRequestStageZeroCopyTest {
         assertThat(metrics(context).firstByteWrittenNanoTime()).hasValue(0);
     }
 
-    @Test
-    void bufferBody_noOpMetricCollector_isForwardedAndNotCounted() throws Exception {
-        RecordingHttpClient client = new RecordingHttpClient(ContentStreamProvider::contentAsByteBufferOrNull);
-        RequestExecutionContext context = context(NoOpMetricCollector.create());
-        execute(client, request(ContentStreamProvider.fromByteArrayUnsafe(BODY), (long) BODY.length), context);
-
-        assertThat(client.buffer.get().array()).isSameAs(BODY);
-        assertThat(metrics(context).bytesWritten()).hasValue(0);
-        assertThat(context.executionAttributes().getAttribute(SdkInternalExecutionAttribute.HEADERS_READ_END_NANO_TIME))
-            .isNull();
-    }
-
-    @Test
-    void bufferBody_noOpMetricCollectorWithAnotherContentLength_isHiddenAndTheStreamChecksTheLength() throws Exception {
-        RecordingHttpClient client = new RecordingHttpClient(ContentStreamProvider::contentAsByteBufferOrNull);
-        RequestExecutionContext context = context(NoOpMetricCollector.create());
-        execute(client, request(ContentStreamProvider.fromByteArrayUnsafe(BODY), BODY.length + 1L), context);
-
-        assertThat(client.buffer.get()).isNull();
-        assertThatThrownBy(() -> read(client.provider.get())).isInstanceOf(IllegalStateException.class)
-                                                              .hasMessageContaining("fewer bytes");
-        assertThat(metrics(context).bytesWritten()).hasValue(0);
-    }
-
     private static void execute(SdkHttpClient client, SdkHttpFullRequest request, RequestExecutionContext context)
         throws Exception {
         SdkClientConfiguration config = SdkClientConfiguration.builder().option(SYNC_HTTP_CLIENT, client).build();
@@ -187,10 +162,6 @@ class MakeHttpRequestStageZeroCopyTest {
     }
 
     private static RequestExecutionContext context() {
-        return context(MetricCollector.create("ApiCallAttempt"));
-    }
-
-    private static RequestExecutionContext context(MetricCollector attemptMetricCollector) {
         ExecutionAttributes attributes = new ExecutionAttributes();
         attributes.putAttribute(InternalCoreExecutionAttribute.REQUEST_BODY_METRICS, new RequestBodyMetrics());
         ExecutionContext executionContext = ExecutionContext.builder().executionAttributes(attributes).build();
@@ -198,7 +169,7 @@ class MakeHttpRequestStageZeroCopyTest {
                                                                  .originalRequest(ValidSdkObjects.sdkRequest())
                                                                  .executionContext(executionContext)
                                                                  .build();
-        context.attemptMetricCollector(attemptMetricCollector);
+        context.attemptMetricCollector(NoOpMetricCollector.create());
         context.apiCallAttemptTimeoutTracker(mock(TimeoutTracker.class));
         context.apiCallTimeoutTracker(mock(TimeoutTracker.class));
         return context;

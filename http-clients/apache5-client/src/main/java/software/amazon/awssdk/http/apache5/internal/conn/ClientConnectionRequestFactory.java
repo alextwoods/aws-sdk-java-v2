@@ -27,7 +27,6 @@ import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.http.HttpMetric;
 import software.amazon.awssdk.http.apache5.Apache5HttpClient;
 import software.amazon.awssdk.metrics.MetricCollector;
-import software.amazon.awssdk.metrics.NoOpMetricCollector;
 
 @SdkInternalApi
 public final class ClientConnectionRequestFactory {
@@ -54,8 +53,7 @@ public final class ClientConnectionRequestFactory {
     }
 
     /**
-     * Measures the latency of {@link LeaseRequest#get(Timeout)} when the request has a metric collector that is not a
-     * no-op.
+     * Measures the latency of {@link LeaseRequest#get(Timeout)}.
      */
     private static final class InstrumentedConnectionRequest extends DelegatingConnectionRequest {
 
@@ -66,15 +64,12 @@ public final class ClientConnectionRequestFactory {
 
         @Override
         public ConnectionEndpoint get(Timeout timeout) throws InterruptedException, ExecutionException, TimeoutException {
-            MetricCollector metricCollector = THREAD_LOCAL_REQUEST_METRIC_COLLECTOR.get();
-            if (metricCollector == null || metricCollector instanceof NoOpMetricCollector) {
-                return super.get(timeout);
-            }
             Instant startTime = Instant.now();
             try {
                 return super.get(timeout);
             } finally {
                 Duration elapsed = Duration.between(startTime, Instant.now());
+                MetricCollector metricCollector = THREAD_LOCAL_REQUEST_METRIC_COLLECTOR.get();
                 metricCollector.reportMetric(HttpMetric.CONCURRENCY_ACQUIRE_DURATION, elapsed);
             }
         }

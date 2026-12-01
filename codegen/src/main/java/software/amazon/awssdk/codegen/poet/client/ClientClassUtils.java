@@ -724,16 +724,13 @@ public final class ClientClassUtils {
 
         return MethodSpec.methodBuilder("publishMetricsWhenComplete")
                          .addJavadoc("Publishes the collected API call metrics once {@code future} completes, normally or "
-                                     + "exceptionally. Returns {@code future} itself when there is no publisher.\n")
+                                     + "exceptionally.\n")
                          .addModifiers(PRIVATE, STATIC)
                          .addTypeVariable(typeVariable)
                          .returns(futureType)
                          .addParameter(futureType, "future")
                          .addParameter(ParameterizedTypeName.get(List.class, MetricPublisher.class), "metricPublishers")
                          .addParameter(MetricCollector.class, "apiCallMetricCollector")
-                         .beginControlFlow("if (metricPublishers.isEmpty())")
-                         .addStatement("return future")
-                         .endControlFlow()
                          .addStatement("return future.whenComplete((r, e) -> publishMetrics(metricPublishers, "
                                        + "apiCallMetricCollector))")
                          .build();

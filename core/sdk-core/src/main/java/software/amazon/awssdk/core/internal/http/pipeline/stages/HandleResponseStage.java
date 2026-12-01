@@ -47,11 +47,6 @@ public class HandleResponseStage<OutputT> implements RequestPipeline<SdkHttpFull
 
     @Override
     public Response<OutputT> execute(SdkHttpFullResponse httpResponse, RequestExecutionContext context) throws Exception {
-        if (!MetricUtils.collectsMetrics(context.attemptMetricCollector())) {
-            // The attempt stage made the same check and did not create the byte counters that collectMetrics reads.
-            return responseHandler.handle(httpResponse, context.executionAttributes());
-        }
-
         SdkHttpFullResponse bytesReadTracking = trackBytesRead(httpResponse, context);
 
         Response<OutputT> response = responseHandler.handle(bytesReadTracking, context.executionAttributes());

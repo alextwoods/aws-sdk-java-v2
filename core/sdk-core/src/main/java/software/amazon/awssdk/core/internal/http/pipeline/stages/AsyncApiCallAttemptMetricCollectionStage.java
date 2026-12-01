@@ -57,10 +57,6 @@ public final class AsyncApiCallAttemptMetricCollectionStage<OutputT> implements 
 
         MetricCollector apiCallAttemptMetrics = createAttemptMetricsCollector(context);
         context.attemptMetricCollector(apiCallAttemptMetrics);
-        if (!MetricUtils.collectsMetrics(apiCallAttemptMetrics)) {
-            // The stages that read the per-attempt counters make the same check, so the counters are not created.
-            return wrapped.execute(input, context);
-        }
         reportBackoffDelay(context);
 
         resetBytesRead(context);

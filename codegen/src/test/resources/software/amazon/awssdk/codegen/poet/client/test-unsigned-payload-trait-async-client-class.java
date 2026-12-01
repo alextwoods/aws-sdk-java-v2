@@ -891,14 +891,10 @@ final class DefaultDatabaseAsyncClient implements DatabaseAsyncClient {
     }
 
     /**
-     * Publishes the collected API call metrics once {@code future} completes, normally or exceptionally. Returns
-     * {@code future} itself when there is no publisher.
+     * Publishes the collected API call metrics once {@code future} completes, normally or exceptionally.
      */
     private static <T> CompletableFuture<T> publishMetricsWhenComplete(CompletableFuture<T> future,
             List<MetricPublisher> metricPublishers, MetricCollector apiCallMetricCollector) {
-        if (metricPublishers.isEmpty()) {
-            return future;
-        }
         return future.whenComplete((r, e) -> publishMetrics(metricPublishers, apiCallMetricCollector));
     }
 

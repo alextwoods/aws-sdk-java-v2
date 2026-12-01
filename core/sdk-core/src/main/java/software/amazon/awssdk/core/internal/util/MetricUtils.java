@@ -52,41 +52,6 @@ public final class MetricUtils {
     }
 
     /**
-     * Returns whether metrics reported to the given collector can be observed.
-     * <p>
-     * The generated clients use a {@link NoOpMetricCollector} when neither the client nor the request has a metric
-     * publisher, and every child of a no-op collector is the same no-op instance, so this check gives the same answer
-     * for every collector of one call. Callers skip the work that only feeds metrics, such as clock reads and
-     * byte-counting decorators, when this returns false.
-     *
-     * @param metricCollector The collector to check, may be null.
-     * @return {@code false} if the collector is null or a {@link NoOpMetricCollector}, {@code true} otherwise.
-     */
-    public static boolean collectsMetrics(MetricCollector metricCollector) {
-        return metricCollector != null && !(metricCollector instanceof NoOpMetricCollector);
-    }
-
-    /**
-     * Returns the result of the given supplier and reports how long it took to the collector.
-     * <p>
-     * When {@link #collectsMetrics(MetricCollector)} is false for the collector, the supplier runs without being timed.
-     *
-     * @param c The supplier to measure.
-     * @param metricCollector The MetricCollector where the metric is to be reported.
-     * @param metric The metric to be reported.
-     * @return The result of {@code c}.
-     */
-    public static <T> T measureAndReport(Supplier<T> c, MetricCollector metricCollector, SdkMetric<Duration> metric) {
-        if (!collectsMetrics(metricCollector)) {
-            return c.get();
-        }
-        long start = System.nanoTime();
-        T result = c.get();
-        metricCollector.reportMetric(metric, Duration.ofNanos(System.nanoTime() - start));
-        return result;
-    }
-
-    /**
      * Measure the duration of the given callable.
      *
      * @param c The callable to measure.
@@ -110,9 +75,6 @@ public final class MetricUtils {
     public static <T> CompletableFuture<T> reportDuration(Supplier<CompletableFuture<T>> c,
                                                           MetricCollector metricCollector,
                                                           SdkMetric<Duration> metric) {
-        if (!collectsMetrics(metricCollector)) {
-            return c.get();
-        }
         long start = System.nanoTime();
         CompletableFuture<T> result = c.get();
         result.whenComplete((r, t) -> {
