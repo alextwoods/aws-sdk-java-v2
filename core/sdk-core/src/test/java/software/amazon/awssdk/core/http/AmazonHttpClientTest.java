@@ -208,6 +208,63 @@ public class AmazonHttpClientTest {
         verify(executor).shutdown();
     }
 
+    @Test
+    public void execute_callsShareClientConfiguration_eachCallUsesItsOwnResponseHandler() throws Exception {
+        SdkClientConfiguration config = HttpTestUtils.testClientConfiguration().toBuilder()
+                                                     .option(SdkClientOption.SYNC_HTTP_CLIENT, sdkHttpClient)
+                                                     .build();
+        AmazonSyncHttpClient client = new AmazonSyncHttpClient(config);
+        // A generated client passes its own configuration instance, the same one on every call.
+        SdkClientConfiguration perCall = config.toBuilder().option(SdkClientOption.SERVICE_NAME, "svc").build();
+
+        HttpResponseHandler<String> first = (response, attrs) -> "first";
+        HttpResponseHandler<String> second = (response, attrs) -> "second";
+
+        Assert.assertEquals("first", executeWith(client, perCall, first));
+        Assert.assertEquals("second", executeWith(client, perCall, second));
+        verify(sdkHttpClient, times(2)).prepareRequest(any());
+    }
+
+    @Test
+    public void execute_callsWithDifferentClientConfigurations_eachCallUsesItsOwnConfiguration() throws Exception {
+        SdkClientConfiguration config = HttpTestUtils.testClientConfiguration().toBuilder()
+                                                     .option(SdkClientOption.SYNC_HTTP_CLIENT, sdkHttpClient)
+                                                     .build();
+        AmazonSyncHttpClient client = new AmazonSyncHttpClient(config);
+        // What requests with and without plugins produce: distinct configuration instances.
+        SdkClientConfiguration configA = config.toBuilder()
+                                                .option(SdkAdvancedClientOption.USER_AGENT_SUFFIX, "suffix-a")
+                                                .build();
+        SdkClientConfiguration configB = config.toBuilder()
+                                                .option(SdkAdvancedClientOption.USER_AGENT_SUFFIX, "suffix-b")
+                                                .build();
+        HttpResponseHandler<String> handler = (response, attrs) -> "ok";
+
+        executeWith(client, configA, handler);
+        executeWith(client, configB, handler);
+        executeWith(client, configA, handler);
+
+        ArgumentCaptor<HttpExecuteRequest> httpRequestCaptor = ArgumentCaptor.forClass(HttpExecuteRequest.class);
+        verify(sdkHttpClient, times(3)).prepareRequest(httpRequestCaptor.capture());
+        String[] expectedSuffixes = {"suffix-a", "suffix-b", "suffix-a"};
+        for (int i = 0; i < expectedSuffixes.length; i++) {
+            String userAgent = httpRequestCaptor.getAllValues().get(i).httpRequest().firstMatchingHeader("User-Agent")
+                                                .orElseThrow(() -> new AssertionError("User-Agent header was not found"));
+            Assert.assertTrue(userAgent, userAgent.endsWith(expectedSuffixes[i]));
+        }
+    }
+
+    private String executeWith(AmazonSyncHttpClient client,
+                               SdkClientConfiguration clientConfiguration,
+                               HttpResponseHandler<String> handler) {
+        return client.requestExecutionBuilder()
+                     .request(ValidSdkObjects.sdkHttpFullRequest().build())
+                     .originalRequest(NoopTestRequest.builder().build())
+                     .executionContext(executionContext())
+                     .clientConfiguration(clientConfiguration)
+                     .execute(combinedSyncResponseHandler(handler, null));
+    }
+
     private ExecutionContext executionContext() {
         return ClientExecutionAndRequestTimerTestUtils.executionContext(null);
     }

@@ -39,14 +39,16 @@ import software.amazon.awssdk.metrics.MetricCollector;
  */
 @SdkInternalApi
 public class HandleResponseStage<OutputT> implements RequestPipeline<SdkHttpFullResponse, Response<OutputT>> {
-    private final HttpResponseHandler<Response<OutputT>> responseHandler;
-
-    public HandleResponseStage(HttpResponseHandler<Response<OutputT>> responseHandler) {
-        this.responseHandler = responseHandler;
+    /**
+     * Creates a stage that handles each call's response with the handler on that call's {@link RequestExecutionContext},
+     * so one instance serves every call of a client.
+     */
+    public HandleResponseStage() {
     }
 
     @Override
     public Response<OutputT> execute(SdkHttpFullResponse httpResponse, RequestExecutionContext context) throws Exception {
+        HttpResponseHandler<Response<OutputT>> responseHandler = context.responseHandler();
         SdkHttpFullResponse bytesReadTracking = trackBytesRead(httpResponse, context);
 
         Response<OutputT> response = responseHandler.handle(bytesReadTracking, context.executionAttributes());

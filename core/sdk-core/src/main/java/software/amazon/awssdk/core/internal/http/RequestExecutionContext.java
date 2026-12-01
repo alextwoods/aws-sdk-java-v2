@@ -15,6 +15,7 @@
 
 package software.amazon.awssdk.core.internal.http;
 
+import java.util.concurrent.CompletableFuture;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.core.RequestOverrideConfiguration;
 import software.amazon.awssdk.core.SdkRequest;
@@ -41,6 +42,8 @@ public final class RequestExecutionContext {
     private AsyncRequestBody requestProvider;
     private final SdkRequest originalRequest;
     private final ExecutionContext executionContext;
+    private final Object responseHandler;
+    private final CompletableFuture<Void> abortSignal;
     private TimeoutTracker apiCallTimeoutTracker;
     private TimeoutTracker apiCallAttemptTimeoutTracker;
     private MetricCollector attemptMetricCollector;
@@ -49,6 +52,8 @@ public final class RequestExecutionContext {
         this.requestProvider = builder.requestProvider;
         this.originalRequest = Validate.paramNotNull(builder.originalRequest, "originalRequest");
         this.executionContext = Validate.paramNotNull(builder.executionContext, "executionContext");
+        this.responseHandler = builder.responseHandler;
+        this.abortSignal = builder.abortSignal;
     }
 
     /**
@@ -79,6 +84,26 @@ public final class RequestExecutionContext {
 
     public SdkRequest originalRequest() {
         return originalRequest;
+    }
+
+    /**
+     * Returns the handler that turns this call's HTTP response into its result: an
+     * {@link software.amazon.awssdk.core.http.HttpResponseHandler} of {@code Response<OutputT>} on the sync pipeline, a
+     * {@link TransformingAsyncResponseHandler} of {@code Response<OutputT>} on the async one. It travels on the per-call
+     * context so that the stage graph can be built once per client configuration and shared by every call; the stage
+     * that reads it knows which of the two it is.
+     */
+    @SuppressWarnings("unchecked")
+    public <T> T responseHandler() {
+        return (T) responseHandler;
+    }
+
+    /**
+     * Returns the future that {@link AmazonAsyncHttpClient} completes exceptionally or cancels when this call fails or
+     * is cancelled, so that the async HTTP request still in flight is aborted. It is null on the sync pipeline.
+     */
+    public CompletableFuture<Void> abortSignal() {
+        return abortSignal;
     }
 
     public RequestOverrideConfiguration requestConfig() {
@@ -144,6 +169,8 @@ public final class RequestExecutionContext {
         private AsyncRequestBody requestProvider;
         private SdkRequest originalRequest;
         private ExecutionContext executionContext;
+        private Object responseHandler;
+        private CompletableFuture<Void> abortSignal;
 
         public Builder requestProvider(AsyncRequestBody requestProvider) {
             this.requestProvider = requestProvider;
@@ -157,6 +184,22 @@ public final class RequestExecutionContext {
 
         public Builder executionContext(ExecutionContext executionContext) {
             this.executionContext = executionContext;
+            return this;
+        }
+
+        /**
+         * Sets this call's response handler; see {@link RequestExecutionContext#responseHandler()}.
+         */
+        public Builder responseHandler(Object responseHandler) {
+            this.responseHandler = responseHandler;
+            return this;
+        }
+
+        /**
+         * Sets this call's abort signal; see {@link RequestExecutionContext#abortSignal()}.
+         */
+        public Builder abortSignal(CompletableFuture<Void> abortSignal) {
+            this.abortSignal = abortSignal;
             return this;
         }
 

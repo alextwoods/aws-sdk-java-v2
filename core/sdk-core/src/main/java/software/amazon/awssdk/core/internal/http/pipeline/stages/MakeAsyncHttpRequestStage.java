@@ -75,22 +75,20 @@ public final class MakeAsyncHttpRequestStage<OutputT>
     private static final Logger log = Logger.loggerFor(MakeAsyncHttpRequestStage.class);
 
     private final SdkAsyncHttpClient sdkAsyncHttpClient;
-    private final TransformingAsyncResponseHandler<Response<OutputT>> responseHandler;
     private final Executor futureCompletionExecutor;
     private final ScheduledExecutorService timeoutExecutor;
     private final Duration apiCallAttemptTimeout;
-    private final CompletableFuture<Void> abortSignal;
 
-    public MakeAsyncHttpRequestStage(TransformingAsyncResponseHandler<Response<OutputT>> responseHandler,
-                                     HttpClientDependencies dependencies,
-                                     CompletableFuture<Void> abortSignal) {
-        this.responseHandler = responseHandler;
+    /**
+     * Creates a stage that reads each call's response handler and abort signal from that call's
+     * {@link RequestExecutionContext}, so one instance serves every call of a client.
+     */
+    public MakeAsyncHttpRequestStage(HttpClientDependencies dependencies) {
         this.futureCompletionExecutor =
                 dependencies.clientConfiguration().option(SdkAdvancedAsyncClientOption.FUTURE_COMPLETION_EXECUTOR);
         this.sdkAsyncHttpClient = dependencies.clientConfiguration().option(SdkClientOption.ASYNC_HTTP_CLIENT);
         this.apiCallAttemptTimeout = dependencies.clientConfiguration().option(SdkClientOption.API_CALL_ATTEMPT_TIMEOUT);
         this.timeoutExecutor = dependencies.clientConfiguration().option(SdkClientOption.SCHEDULED_EXECUTOR_SERVICE);
-        this.abortSignal = abortSignal;
     }
 
     @Override
@@ -136,6 +134,7 @@ public final class MakeAsyncHttpRequestStage<OutputT>
 
         CompletableFuture<Response<OutputT>> responseFuture = new CompletableFuture<>();
 
+        TransformingAsyncResponseHandler<Response<OutputT>> responseHandler = context.responseHandler();
         CompletableFuture<Response<OutputT>> responseHandlerFuture = responseHandler.prepare();
 
         SdkHttpContentPublisher basePublisher = context.requestProvider() == null
@@ -214,6 +213,7 @@ public final class MakeAsyncHttpRequestStage<OutputT>
 
         long startTime = MetricUtils.resetApiCallAttemptStartNanoTime(context);
         CompletableFuture<Void> httpClientFuture = sdkAsyncHttpClient.execute(executeRequest);
+        CompletableFuture<Void> abortSignal = context.abortSignal();
         abortSignal.whenComplete((ignored, cause) -> {
             if (responseBodyComplete.get()) {
                 return;

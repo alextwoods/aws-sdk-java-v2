@@ -28,6 +28,7 @@ import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.http.ExecutionContext;
+import software.amazon.awssdk.core.internal.http.pipeline.RequestPipeline;
 import software.amazon.awssdk.core.internal.http.pipeline.RequestPipelineBuilder;
 import software.amazon.awssdk.core.internal.http.pipeline.stages.AfterExecutionInterceptorsStage;
 import software.amazon.awssdk.core.internal.http.pipeline.stages.ApplyTransactionIdStage;
@@ -59,11 +60,13 @@ import software.amazon.awssdk.utils.SdkAutoCloseable;
 //TODO: come up with better name
 public final class AmazonAsyncHttpClient implements SdkAutoCloseable {
     private final HttpClientDependencies httpClientDependencies;
+    private final PipelineCache<RequestPipeline<SdkHttpFullRequest, ? extends CompletableFuture<?>>> pipelines;
 
     public AmazonAsyncHttpClient(SdkClientConfiguration clientConfiguration) {
         this.httpClientDependencies = HttpClientDependencies.builder()
                                                             .clientConfiguration(clientConfiguration)
                                                             .build();
+        this.pipelines = new PipelineCache<>(httpClientDependencies, AmazonAsyncHttpClient::buildPipeline);
     }
 
     /**
@@ -81,8 +84,36 @@ public final class AmazonAsyncHttpClient implements SdkAutoCloseable {
      * @return A builder used to configure and execute a HTTP request.
      */
     public RequestExecutionBuilder requestExecutionBuilder() {
-        return new RequestExecutionBuilderImpl()
-            .httpClientDependencies(httpClientDependencies);
+        return new RequestExecutionBuilderImpl(this);
+    }
+
+    private static RequestPipeline<SdkHttpFullRequest, ? extends CompletableFuture<?>> buildPipeline(
+        HttpClientDependencies dependencies) {
+        return RequestPipelineBuilder
+            .first(RequestPipelineBuilder
+                       .first(MakeRequestMutableStage::new)
+                       .then(ApplyTransactionIdStage::new)
+                       .then(MergeCustomHeadersStage::new)
+                       .then(MergeCustomQueryParamsStage::new)
+                       .then(QueryParametersToBodyStage::new)
+                       .then(() -> new CompressRequestStage(dependencies))
+                       .then(AuthSchemeResolutionStage::new)
+                       .then(EndpointResolutionStage::new)
+                       .then(() -> new HttpChecksumStage(ClientType.ASYNC))
+                       .then(ApplyUserAgentStage::new)
+                       .then(MakeRequestImmutableStage::new)
+                       .then(RequestPipelineBuilder
+                                 .first(AsyncSigningStage::new)
+                                 .then(AsyncBeforeTransmissionExecutionInterceptorsStage::new)
+                                 .then(d -> new MakeAsyncHttpRequestStage<>(d))
+                                 .wrappedWith(AsyncApiCallAttemptMetricCollectionStage::new)
+                                 .wrappedWith((deps, wrapped) -> new AsyncRetryableStage<>(deps, wrapped))
+                                 .then(async(() -> new UnwrapResponseContainer<>()))
+                                 .then(async(() -> new AfterExecutionInterceptorsStage<>()))
+                                 .wrappedWith(AsyncExecutionFailureExceptionReportingStage::new)
+                                 // Note: API_CALL_DURATION is measured by BaseAsyncClientHandler
+                                 .wrappedWith(AsyncApiCallTimeoutTrackingStage::new)::build)::build)
+            .build(dependencies);
     }
 
     /**
@@ -121,6 +152,17 @@ public final class AmazonAsyncHttpClient implements SdkAutoCloseable {
          */
         RequestExecutionBuilder originalRequest(SdkRequest originalRequest);
 
+        /**
+         * Sets the client configuration for this call: the client's own, or the one a request's plugins produced. The
+         * stage graph built for a configuration instance is reused by later calls with the same instance, which
+         * supplying {@link #httpClientDependencies(HttpClientDependencies)} does not do. Of the two, the one set last
+         * applies.
+         *
+         * @param clientConfiguration Client configuration for this call
+         * @return This builder for method chaining.
+         */
+        RequestExecutionBuilder clientConfiguration(SdkClientConfiguration clientConfiguration);
+
         RequestExecutionBuilder httpClientDependencies(HttpClientDependencies httpClientDependencies);
 
         HttpClientDependencies httpClientDependencies();
@@ -144,15 +186,29 @@ public final class AmazonAsyncHttpClient implements SdkAutoCloseable {
 
     private static class RequestExecutionBuilderImpl implements RequestExecutionBuilder {
 
+        private final AmazonAsyncHttpClient client;
         private HttpClientDependencies httpClientDependencies;
+        private SdkClientConfiguration clientConfiguration;
         private AsyncRequestBody requestProvider;
         private SdkHttpFullRequest request;
         private SdkRequest originalRequest;
         private ExecutionContext executionContext;
 
+        RequestExecutionBuilderImpl(AmazonAsyncHttpClient client) {
+            this.client = client;
+            this.httpClientDependencies = client.httpClientDependencies;
+        }
+
+        @Override
+        public RequestExecutionBuilder clientConfiguration(SdkClientConfiguration clientConfiguration) {
+            this.clientConfiguration = clientConfiguration;
+            return this;
+        }
+
         @Override
         public RequestExecutionBuilder httpClientDependencies(HttpClientDependencies httpClientDependencies) {
             this.httpClientDependencies = httpClientDependencies;
+            this.clientConfiguration = null;
             return this;
         }
 
@@ -193,34 +249,11 @@ public final class AmazonAsyncHttpClient implements SdkAutoCloseable {
             CompletableFuture<Void> abortSignal = new CompletableFuture<>();
 
             try {
-                CompletableFuture<OutputT> result = RequestPipelineBuilder
-                        .first(RequestPipelineBuilder
-                                .first(MakeRequestMutableStage::new)
-                                .then(ApplyTransactionIdStage::new)
-                                .then(MergeCustomHeadersStage::new)
-                                .then(MergeCustomQueryParamsStage::new)
-                                .then(QueryParametersToBodyStage::new)
-                                .then(() -> new CompressRequestStage(httpClientDependencies))
-                                .then(AuthSchemeResolutionStage::new)
-                                .then(EndpointResolutionStage::new)
-                                .then(() -> new HttpChecksumStage(ClientType.ASYNC))
-                                .then(ApplyUserAgentStage::new)
-                                .then(MakeRequestImmutableStage::new)
-                                .then(RequestPipelineBuilder
-                                        .first(AsyncSigningStage::new)
-                                        .then(AsyncBeforeTransmissionExecutionInterceptorsStage::new)
-                                        .then(d -> new MakeAsyncHttpRequestStage<>(responseHandler, d, abortSignal))
-                                        .wrappedWith(AsyncApiCallAttemptMetricCollectionStage::new)
-                                        .wrappedWith((deps, wrapped) -> new AsyncRetryableStage<>(responseHandler, deps,
-                                                                                                  wrapped))
-                                        .then(async(() -> new UnwrapResponseContainer<>()))
-                                        .then(async(() -> new AfterExecutionInterceptorsStage<>()))
-                                        .wrappedWith(AsyncExecutionFailureExceptionReportingStage::new)
-                                        // Note: API_CALL_DURATION is measured by BaseAsyncClientHandler
-                                        .wrappedWith(AsyncApiCallTimeoutTrackingStage::new)::build)::build)
-                        .build(httpClientDependencies)
-                        .execute(request, createRequestExecutionDependencies());
-
+                @SuppressWarnings("unchecked")
+                RequestPipeline<SdkHttpFullRequest, CompletableFuture<OutputT>> pipeline =
+                    (RequestPipeline<SdkHttpFullRequest, CompletableFuture<OutputT>>) pipeline();
+                CompletableFuture<OutputT> result =
+                    pipeline.execute(request, createRequestExecutionDependencies(responseHandler, abortSignal));
                 // A pipeline can fail after the HTTP layer has succeeded, before a streaming body is subscribed to.
                 // Forward that failure to the active HTTP request so the transport releases its resources.
                 return CompletableFutureUtils.forwardExceptionTo(result, abortSignal);
@@ -231,11 +264,21 @@ public final class AmazonAsyncHttpClient implements SdkAutoCloseable {
             }
         }
 
-        private RequestExecutionContext createRequestExecutionDependencies() {
+        private RequestPipeline<SdkHttpFullRequest, ? extends CompletableFuture<?>> pipeline() {
+            if (clientConfiguration != null) {
+                return client.pipelines.forConfiguration(clientConfiguration);
+            }
+            return client.pipelines.forDependencies(httpClientDependencies);
+        }
+
+        private RequestExecutionContext createRequestExecutionDependencies(Object responseHandler,
+                                                                           CompletableFuture<Void> abortSignal) {
             return RequestExecutionContext.builder()
                                           .requestProvider(requestProvider)
                                           .originalRequest(originalRequest)
                                           .executionContext(executionContext)
+                                          .responseHandler(responseHandler)
+                                          .abortSignal(abortSignal)
                                           .build();
         }
     }

@@ -88,6 +88,8 @@ public class MakeAsyncHttpRequestStageTest {
     private CompletableFuture<Void> clientExecuteFuture = CompletableFuture.completedFuture(null);
     private CompletableFuture<Void> abortSignal;
 
+    private TransformingAsyncResponseHandler<?> responseHandler;
+
     @Mock
     private ScheduledFuture future;
 
@@ -96,17 +98,15 @@ public class MakeAsyncHttpRequestStageTest {
     @Before
     public void setup() {
         abortSignal = new CompletableFuture<>();
+        responseHandler = combinedAsyncResponseHandler(AsyncResponseHandlerTestUtils.noOpResponseHandler(),
+                                                       AsyncResponseHandlerTestUtils.noOpResponseHandler());
         when(sdkAsyncHttpClient.execute(any())).thenReturn(clientExecuteFuture);
         when(timeoutExecutor.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class))).thenReturn(future);
     }
 
     @Test
     public void apiCallAttemptTimeoutEnabled_shouldInvokeExecutor() throws Exception {
-        stage = new MakeAsyncHttpRequestStage<>(
-            combinedAsyncResponseHandler(AsyncResponseHandlerTestUtils.noOpResponseHandler(),
-                                         AsyncResponseHandlerTestUtils.noOpResponseHandler()),
-            clientDependencies(Duration.ofMillis(1000)),
-            abortSignal);
+        stage = new MakeAsyncHttpRequestStage<>(clientDependencies(Duration.ofMillis(1000)));
 
         CompletableFuture<SdkHttpFullRequest> requestFuture = CompletableFuture.completedFuture(
                 ValidSdkObjects.sdkHttpFullRequest().build());
@@ -117,11 +117,7 @@ public class MakeAsyncHttpRequestStageTest {
 
     @Test
     public void apiCallAttemptTimeoutNotEnabled_shouldNotInvokeExecutor() throws Exception {
-        stage = new MakeAsyncHttpRequestStage<>(
-            combinedAsyncResponseHandler(AsyncResponseHandlerTestUtils.noOpResponseHandler(),
-                                         AsyncResponseHandlerTestUtils.noOpResponseHandler()),
-            clientDependencies(null),
-            abortSignal);
+        stage = new MakeAsyncHttpRequestStage<>(clientDependencies(null));
 
         CompletableFuture<SdkHttpFullRequest> requestFuture = CompletableFuture.completedFuture(
                 ValidSdkObjects.sdkHttpFullRequest().build());
@@ -135,11 +131,7 @@ public class MakeAsyncHttpRequestStageTest {
     public void execute_abortSignalFails_abortsHttpRequestWithContext() throws Exception {
         clientExecuteFuture = new CompletableFuture<>();
         when(sdkAsyncHttpClient.execute(any())).thenReturn(clientExecuteFuture);
-        stage = new MakeAsyncHttpRequestStage<>(
-            combinedAsyncResponseHandler(AsyncResponseHandlerTestUtils.noOpResponseHandler(),
-                                         AsyncResponseHandlerTestUtils.noOpResponseHandler()),
-            clientDependencies(null),
-            abortSignal);
+        stage = new MakeAsyncHttpRequestStage<>(clientDependencies(null));
         RuntimeException requestFailure = new RuntimeException("request failure");
 
         stage.execute(CompletableFuture.completedFuture(ValidSdkObjects.sdkHttpFullRequest().build()),
@@ -156,11 +148,7 @@ public class MakeAsyncHttpRequestStageTest {
     public void execute_abortSignalCancelled_cancelsHttpRequest() throws Exception {
         clientExecuteFuture = new CompletableFuture<>();
         when(sdkAsyncHttpClient.execute(any())).thenReturn(clientExecuteFuture);
-        stage = new MakeAsyncHttpRequestStage<>(
-            combinedAsyncResponseHandler(AsyncResponseHandlerTestUtils.noOpResponseHandler(),
-                                         AsyncResponseHandlerTestUtils.noOpResponseHandler()),
-            clientDependencies(null),
-            abortSignal);
+        stage = new MakeAsyncHttpRequestStage<>(clientDependencies(null));
 
         stage.execute(CompletableFuture.completedFuture(ValidSdkObjects.sdkHttpFullRequest().build()),
                       requestContext());
@@ -199,11 +187,7 @@ public class MakeAsyncHttpRequestStageTest {
 
     @Test
     public void testExecute_contextContainsMetricCollector_addsChildToExecuteRequest() {
-        stage = new MakeAsyncHttpRequestStage<>(
-                combinedAsyncResponseHandler(AsyncResponseHandlerTestUtils.noOpResponseHandler(),
-                        AsyncResponseHandlerTestUtils.noOpResponseHandler()),
-                clientDependencies(null),
-                abortSignal);
+        stage = new MakeAsyncHttpRequestStage<>(clientDependencies(null));
 
         SdkHttpFullRequest sdkHttpRequest = SdkHttpFullRequest.builder()
                 .method(SdkHttpMethod.GET)
@@ -223,6 +207,8 @@ public class MakeAsyncHttpRequestStageTest {
         RequestExecutionContext context = RequestExecutionContext.builder()
                 .originalRequest(ValidSdkObjects.sdkRequest())
                 .executionContext(executionContext)
+                .responseHandler(responseHandler)
+                .abortSignal(abortSignal)
                 .build();
 
         context.attemptMetricCollector(mockCollector);
@@ -259,7 +245,8 @@ public class MakeAsyncHttpRequestStageTest {
         CompletableFuture prepareFuture = new CompletableFuture();
         when(mockHandler.prepare()).thenReturn(prepareFuture);
 
-        stage = new MakeAsyncHttpRequestStage<>(mockHandler, dependencies, abortSignal);
+        responseHandler = mockHandler;
+        stage = new MakeAsyncHttpRequestStage<>(dependencies);
 
         CompletableFuture<SdkHttpFullRequest> requestFuture = CompletableFuture.completedFuture(
             ValidSdkObjects.sdkHttpFullRequest().build());
@@ -294,7 +281,8 @@ public class MakeAsyncHttpRequestStageTest {
         CompletableFuture prepareFuture = spy(new CompletableFuture());
         when(mockHandler.prepare()).thenReturn(prepareFuture);
 
-        stage = new MakeAsyncHttpRequestStage<>(mockHandler, dependencies, abortSignal);
+        responseHandler = mockHandler;
+        stage = new MakeAsyncHttpRequestStage<>(dependencies);
 
         CompletableFuture<SdkHttpFullRequest> requestFuture = CompletableFuture.completedFuture(
             ValidSdkObjects.sdkHttpFullRequest().build());
@@ -321,11 +309,7 @@ public class MakeAsyncHttpRequestStageTest {
 
     @Test
     public void execute_requestHasTransferEncodingHeader_doesNotAddContentLength() {
-        stage = new MakeAsyncHttpRequestStage<>(
-            combinedAsyncResponseHandler(AsyncResponseHandlerTestUtils.noOpResponseHandler(),
-                                         AsyncResponseHandlerTestUtils.noOpResponseHandler()),
-            clientDependencies(null),
-            abortSignal);
+        stage = new MakeAsyncHttpRequestStage<>(clientDependencies(null));
 
         SdkHttpFullRequest sdkHttpRequest = SdkHttpFullRequest.builder()
                 .method(SdkHttpMethod.POST)
@@ -344,6 +328,8 @@ public class MakeAsyncHttpRequestStageTest {
                 .originalRequest(ValidSdkObjects.sdkRequest())
                 .executionContext(executionContext)
                 .requestProvider(requestBody)
+                .responseHandler(responseHandler)
+                .abortSignal(abortSignal)
                 .build();
 
         CompletableFuture<SdkHttpFullRequest> requestFuture = CompletableFuture.completedFuture(sdkHttpRequest);
@@ -380,17 +366,15 @@ public class MakeAsyncHttpRequestStageTest {
         return RequestExecutionContext.builder()
                                       .executionContext(executionContext)
                                       .originalRequest(NoopTestRequest.builder().build())
+                                      .responseHandler(responseHandler)
+                                      .abortSignal(abortSignal)
                                       .build();
     }
 
     private SdkAsyncHttpResponseHandler executeWithPendingHttpRequest() {
         clientExecuteFuture = new CompletableFuture<>();
         when(sdkAsyncHttpClient.execute(any())).thenReturn(clientExecuteFuture);
-        stage = new MakeAsyncHttpRequestStage<>(
-            combinedAsyncResponseHandler(AsyncResponseHandlerTestUtils.noOpResponseHandler(),
-                                         AsyncResponseHandlerTestUtils.noOpResponseHandler()),
-            clientDependencies(null),
-            abortSignal);
+        stage = new MakeAsyncHttpRequestStage<>(clientDependencies(null));
         RequestExecutionContext context = requestContext();
         context.attemptMetricCollector(NoOpMetricCollector.create());
         context.executionAttributes().putAttribute(SdkInternalExecutionAttribute.RESPONSE_BYTES_READ, new AtomicLong());

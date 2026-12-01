@@ -25,6 +25,7 @@ import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.http.ExecutionContext;
 import software.amazon.awssdk.core.http.HttpResponseHandler;
+import software.amazon.awssdk.core.internal.http.pipeline.RequestPipeline;
 import software.amazon.awssdk.core.internal.http.pipeline.RequestPipelineBuilder;
 import software.amazon.awssdk.core.internal.http.pipeline.stages.AfterExecutionInterceptorsStage;
 import software.amazon.awssdk.core.internal.http.pipeline.stages.AfterTransmissionExecutionInterceptorsStage;
@@ -60,11 +61,13 @@ import software.amazon.awssdk.utils.SdkAutoCloseable;
 // TODO come up with better name
 public final class AmazonSyncHttpClient implements SdkAutoCloseable {
     private final HttpClientDependencies httpClientDependencies;
+    private final PipelineCache<RequestPipeline<SdkHttpFullRequest, ?>> pipelines;
 
     public AmazonSyncHttpClient(SdkClientConfiguration clientConfiguration) {
         this.httpClientDependencies = HttpClientDependencies.builder()
                                                             .clientConfiguration(clientConfiguration)
                                                             .build();
+        this.pipelines = new PipelineCache<>(httpClientDependencies, AmazonSyncHttpClient::buildPipeline);
     }
 
     /**
@@ -82,8 +85,44 @@ public final class AmazonSyncHttpClient implements SdkAutoCloseable {
      * @return A builder used to configure and execute a HTTP request.
      */
     public RequestExecutionBuilder requestExecutionBuilder() {
-        return new RequestExecutionBuilderImpl()
-            .httpClientDependencies(httpClientDependencies);
+        return new RequestExecutionBuilderImpl(this);
+    }
+
+    private static RequestPipeline<SdkHttpFullRequest, ?> buildPipeline(HttpClientDependencies dependencies) {
+        return RequestPipelineBuilder
+            // Start of mutating request
+            .first(RequestPipelineBuilder
+                       .first(MakeRequestMutableStage::new)
+                       .then(ApplyTransactionIdStage::new)
+                       .then(MergeCustomHeadersStage::new)
+                       .then(MergeCustomQueryParamsStage::new)
+                       .then(QueryParametersToBodyStage::new)
+                       .then(() -> new CompressRequestStage(dependencies))
+                       .then(AuthSchemeResolutionStage::new)
+                       .then(EndpointResolutionStage::new)
+                       .then(() -> new HttpChecksumStage(ClientType.SYNC))
+                       .then(ApplyUserAgentStage::new)
+                       .then(MakeRequestImmutableStage::new)
+                       // End of mutating request
+                       .then(RequestPipelineBuilder
+                                 .first(SigningStage::new)
+                                 .then(BeforeTransmissionExecutionInterceptorsStage::new)
+                                 .then(MakeHttpRequestStage::new)
+                                 .then(AfterTransmissionExecutionInterceptorsStage::new)
+                                 .then(ModifyHttpResponseExecutionInterceptorsStage::new)
+                                 .then(BeforeUnmarshallingExecutionInterceptorsStage::new)
+                                 .then(() -> new HandleResponseStage<>())
+                                 .wrappedWith(ApiCallAttemptTimeoutTrackingStage::new)
+                                 .wrappedWith(TimeoutExceptionHandlingStage::new)
+                                 .wrappedWith((deps, wrapped) -> new ApiCallAttemptMetricCollectionStage<>(wrapped))
+                                 .wrappedWith(RetryableStage::new)::build)
+                       .wrappedWith(StreamManagingStage::new)
+                       .wrappedWith(ApiCallTimeoutTrackingStage::new)::build)
+            // Note: API_CALL_DURATION is measured by BaseSyncClientHandler
+            .then(() -> new UnwrapResponseContainer<>())
+            .then(() -> new AfterExecutionInterceptorsStage<>())
+            .wrappedWith(ExecutionFailureExceptionReportingStage::new)
+            .build(dependencies);
     }
 
     /**
@@ -109,6 +148,17 @@ public final class AmazonSyncHttpClient implements SdkAutoCloseable {
          */
         RequestExecutionBuilder executionContext(ExecutionContext executionContext);
 
+        /**
+         * Sets the client configuration for this call: the client's own, or the one a request's plugins produced. The
+         * stage graph built for a configuration instance is reused by later calls with the same instance, which
+         * supplying {@link #httpClientDependencies(HttpClientDependencies)} does not do. Of the two, the one set last
+         * applies.
+         *
+         * @param clientConfiguration Client configuration for this call
+         * @return This builder for method chaining.
+         */
+        RequestExecutionBuilder clientConfiguration(SdkClientConfiguration clientConfiguration);
+
         RequestExecutionBuilder httpClientDependencies(HttpClientDependencies httpClientDependencies);
 
         HttpClientDependencies httpClientDependencies();
@@ -132,10 +182,17 @@ public final class AmazonSyncHttpClient implements SdkAutoCloseable {
 
     private static class RequestExecutionBuilderImpl implements RequestExecutionBuilder {
 
+        private final AmazonSyncHttpClient client;
         private HttpClientDependencies httpClientDependencies;
+        private SdkClientConfiguration clientConfiguration;
         private SdkHttpFullRequest request;
         private SdkRequest originalRequest;
         private ExecutionContext executionContext;
+
+        RequestExecutionBuilderImpl(AmazonSyncHttpClient client) {
+            this.client = client;
+            this.httpClientDependencies = client.httpClientDependencies;
+        }
 
         @Override
         // This is duplicating information in the interceptor context. Can they be consolidated?
@@ -157,8 +214,15 @@ public final class AmazonSyncHttpClient implements SdkAutoCloseable {
         }
 
         @Override
+        public RequestExecutionBuilder clientConfiguration(SdkClientConfiguration clientConfiguration) {
+            this.clientConfiguration = clientConfiguration;
+            return this;
+        }
+
+        @Override
         public RequestExecutionBuilder httpClientDependencies(HttpClientDependencies httpClientDependencies) {
             this.httpClientDependencies = httpClientDependencies;
+            this.clientConfiguration = null;
             return this;
         }
 
@@ -178,41 +242,10 @@ public final class AmazonSyncHttpClient implements SdkAutoCloseable {
             }
 
             try {
-                return RequestPipelineBuilder
-                    // Start of mutating request
-                    .first(RequestPipelineBuilder
-                               .first(MakeRequestMutableStage::new)
-                               .then(ApplyTransactionIdStage::new)
-                               .then(MergeCustomHeadersStage::new)
-                               .then(MergeCustomQueryParamsStage::new)
-                               .then(QueryParametersToBodyStage::new)
-                               .then(() -> new CompressRequestStage(httpClientDependencies))
-                               .then(AuthSchemeResolutionStage::new)
-                               .then(EndpointResolutionStage::new)
-                               .then(() -> new HttpChecksumStage(ClientType.SYNC))
-                               .then(ApplyUserAgentStage::new)
-                               .then(MakeRequestImmutableStage::new)
-                               // End of mutating request
-                               .then(RequestPipelineBuilder
-                                         .first(SigningStage::new)
-                                         .then(BeforeTransmissionExecutionInterceptorsStage::new)
-                                         .then(MakeHttpRequestStage::new)
-                                         .then(AfterTransmissionExecutionInterceptorsStage::new)
-                                         .then(ModifyHttpResponseExecutionInterceptorsStage::new)
-                                         .then(BeforeUnmarshallingExecutionInterceptorsStage::new)
-                                         .then(() -> new HandleResponseStage<>(responseHandler))
-                                         .wrappedWith(ApiCallAttemptTimeoutTrackingStage::new)
-                                         .wrappedWith(TimeoutExceptionHandlingStage::new)
-                                         .wrappedWith((deps, wrapped) -> new ApiCallAttemptMetricCollectionStage<>(wrapped))
-                                         .wrappedWith(RetryableStage::new)::build)
-                               .wrappedWith(StreamManagingStage::new)
-                               .wrappedWith(ApiCallTimeoutTrackingStage::new)::build)
-                    // Note: API_CALL_DURATION is measured by BaseSyncClientHandler
-                    .then(() -> new UnwrapResponseContainer<>())
-                    .then(() -> new AfterExecutionInterceptorsStage<>())
-                    .wrappedWith(ExecutionFailureExceptionReportingStage::new)
-                    .build(httpClientDependencies)
-                    .execute(request, createRequestExecutionDependencies());
+                @SuppressWarnings("unchecked")
+                RequestPipeline<SdkHttpFullRequest, OutputT> pipeline =
+                    (RequestPipeline<SdkHttpFullRequest, OutputT>) pipeline();
+                return pipeline.execute(request, createRequestExecutionDependencies(responseHandler));
             } catch (RuntimeException e) {
                 throw e;
             } catch (Exception e) {
@@ -220,10 +253,18 @@ public final class AmazonSyncHttpClient implements SdkAutoCloseable {
             }
         }
 
-        private RequestExecutionContext createRequestExecutionDependencies() {
+        private RequestPipeline<SdkHttpFullRequest, ?> pipeline() {
+            if (clientConfiguration != null) {
+                return client.pipelines.forConfiguration(clientConfiguration);
+            }
+            return client.pipelines.forDependencies(httpClientDependencies);
+        }
+
+        private RequestExecutionContext createRequestExecutionDependencies(Object responseHandler) {
             return RequestExecutionContext.builder()
                                           .originalRequest(originalRequest)
                                           .executionContext(executionContext)
+                                          .responseHandler(responseHandler)
                                           .build();
         }
     }

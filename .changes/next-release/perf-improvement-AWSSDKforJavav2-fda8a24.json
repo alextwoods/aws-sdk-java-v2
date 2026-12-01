@@ -1,0 +1,6 @@
+{
+    "type": "perf-improvement",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "Sync and async clients now build their request pipeline stages once per client configuration and reuse them across requests, instead of rebuilding them on every request."
+}

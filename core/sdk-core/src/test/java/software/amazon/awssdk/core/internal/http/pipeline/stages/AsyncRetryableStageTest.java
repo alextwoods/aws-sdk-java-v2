@@ -442,6 +442,42 @@ public class AsyncRetryableStageTest extends BaseRetryableStageTest {
     }
 
     @Test
+    void execute_isRetryAttempt_notifiesResponseHandlerFromContext() throws Exception {
+        AsyncRetryableStage<SdkResponse> retryableStage = createRetryableStage(mockRetryStrategy, executorService);
+        TransformingAsyncResponseHandler<?> responseHandler = mock(TransformingAsyncResponseHandler.class);
+        RequestExecutionContext ctx = createRequestExecutionContext(responseHandler);
+
+        SdkException serviceFailure = SdkException.builder().message("service failure").build();
+        Response<SdkResponse> response = Response.<SdkResponse>builder()
+                                                 .httpResponse(SdkHttpFullResponse.builder().statusCode(502).build())
+                                                 .isSuccess(false)
+                                                 .exception(serviceFailure)
+                                                 .build();
+        when(mockDelegatePipeline.execute(any(), any())).thenReturn(CompletableFuture.completedFuture(response));
+
+        // only retry once
+        AtomicBoolean first = new AtomicBoolean();
+        when(mockRetryStrategy.refreshRetryTokenAsync(any())).thenAnswer(i -> {
+            if (first.compareAndSet(false, true)) {
+                return CompletableFuture.completedFuture(RefreshRetryTokenResponse.create(mockRetryToken, Duration.ZERO));
+            }
+            return CompletableFutureUtils.failedFuture(new TokenAcquisitionFailedException("Acquire failed",
+                                                                                           mockRetryToken,
+                                                                                           null,
+                                                                                           Duration.ZERO));
+        });
+
+        SdkHttpFullRequest httpRequest = SdkHttpFullRequest.builder()
+                                                           .method(SdkHttpMethod.GET)
+                                                           .uri(URI.create("https://my-service.amazonaws.com"))
+                                                           .build();
+        CompletableFuture<Response<SdkResponse>> execute = retryableStage.execute(httpRequest, ctx);
+
+        assertThatThrownBy(execute::join).hasMessageContaining("service failure");
+        verify(responseHandler).onError(serviceFailure);
+    }
+
+    @Test
     void execute_retryDisallowed_delayNonZero_scheduleFails_completesExceptionally() throws Exception {
         ScheduledExecutorService mockExecutor = mock(ScheduledExecutorService.class);
 
@@ -542,11 +578,14 @@ public class AsyncRetryableStageTest extends BaseRetryableStageTest {
                                                             .clientConfiguration(clientConfig)
                                                             .build();
 
-        return new AsyncRetryableStage<>(mock(TransformingAsyncResponseHandler.class),
-                                         deps, mockDelegatePipeline);
+        return new AsyncRetryableStage<>(deps, mockDelegatePipeline);
     }
 
     private RequestExecutionContext createRequestExecutionContext() {
+        return createRequestExecutionContext(mock(TransformingAsyncResponseHandler.class));
+    }
+
+    private RequestExecutionContext createRequestExecutionContext(TransformingAsyncResponseHandler<?> responseHandler) {
         ExecutionAttributes execAttrs = ExecutionAttributes.builder().build();
 
         ExecutionContext execCtx = ExecutionContext.builder()
@@ -555,8 +594,9 @@ public class AsyncRetryableStageTest extends BaseRetryableStageTest {
                                                    .build();
 
         return RequestExecutionContext.builder()
-                                                             .originalRequest(mock(SdkRequest.class))
-                                                             .executionContext(execCtx)
-                                                             .build();
+                                      .originalRequest(mock(SdkRequest.class))
+                                      .executionContext(execCtx)
+                                      .responseHandler(responseHandler)
+                                      .build();
     }
 }
