@@ -19,44 +19,42 @@ import static software.amazon.awssdk.core.internal.useragent.UserAgentConstant.B
 import static software.amazon.awssdk.core.internal.useragent.UserAgentConstant.SLASH;
 import static software.amazon.awssdk.core.internal.useragent.UserAgentConstant.SPACE;
 import static software.amazon.awssdk.core.internal.useragent.UserAgentConstant.appendSpaceAndField;
-import static software.amazon.awssdk.utils.StringUtils.trim;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.core.ApiName;
-import software.amazon.awssdk.core.client.config.SdkAdvancedClientOption;
-import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
-import software.amazon.awssdk.core.client.config.SdkClientOption;
+import software.amazon.awssdk.core.SelectedAuthScheme;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.core.internal.http.HttpClientDependencies;
 import software.amazon.awssdk.core.internal.http.RequestExecutionContext;
 import software.amazon.awssdk.core.internal.http.pipeline.MutableRequestToRequestPipeline;
+import software.amazon.awssdk.core.internal.useragent.UserAgentHeaderCache;
 import software.amazon.awssdk.core.useragent.AdditionalMetadata;
 import software.amazon.awssdk.core.useragent.BusinessMetricCollection;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.identity.spi.Identity;
 import software.amazon.awssdk.utils.CompletableFutureUtils;
-import software.amazon.awssdk.utils.Logger;
 import software.amazon.awssdk.utils.Pair;
 import software.amazon.awssdk.utils.StringUtils;
 
 /**
  * A stage for adding the user agent header to the request, after retrieving the current string
  * from execution attributes and adding any additional information.
+ *
+ * <p>The per-configuration parts of the header and the last value built come from the client's
+ * {@link UserAgentHeaderCache}. A request without its own {@link ApiName}s whose metadata and business metrics equal the
+ * previous request's reuses that value.
  */
 @SdkInternalApi
 public class ApplyUserAgentStage implements MutableRequestToRequestPipeline {
 
-    public static final String HEADER_USER_AGENT = "User-Agent";
+    public static final String HEADER_USER_AGENT = UserAgentHeaderCache.HEADER_USER_AGENT;
     public static final String SDK_METRICS = "sdk-metrics";
-
-    private static final Logger log = Logger.loggerFor(ApplyUserAgentStage.class);
 
     private static final Pair<List<ApiName>, Collection<String>> NO_API_NAMES =
         Pair.of(Collections.emptyList(), Collections.emptyList());
@@ -64,51 +62,21 @@ public class ApplyUserAgentStage implements MutableRequestToRequestPipeline {
     // Room for the per-request additions (metadata, business metrics, suffix) so the builder does not grow.
     private static final int PER_REQUEST_CAPACITY = 64;
 
-    private final SdkClientConfiguration clientConfig;
-
-    // The optional user prefix followed by the client user agent; both come from the client configuration.
-    private final String clientUserAgentPrefix;
+    private final UserAgentHeaderCache.Snapshot userAgent;
 
     public ApplyUserAgentStage(HttpClientDependencies dependencies) {
-        this.clientConfig = dependencies.clientConfiguration();
-        this.clientUserAgentPrefix = buildClientUserAgentPrefix(clientConfig);
-    }
-
-    private static String buildClientUserAgentPrefix(SdkClientConfiguration clientConfig) {
-        String clientUserAgent = clientConfig.option(SdkClientOption.CLIENT_USER_AGENT);
-        if (clientUserAgent == null) {
-            log.warn(() -> "Client user agent configuration is missing, so request user agent will be incomplete.");
-            clientUserAgent = "";
-        }
-
-        String userPrefix = trim(clientConfig.option(SdkAdvancedClientOption.USER_AGENT_PREFIX));
-        if (StringUtils.isEmpty(userPrefix)) {
-            return clientUserAgent;
-        }
-        return userPrefix + SPACE + clientUserAgent;
+        this.userAgent = dependencies.userAgentHeaderCache().forConfiguration(dependencies.clientConfiguration());
     }
 
     @Override
     public SdkHttpFullRequest.Builder execute(SdkHttpFullRequest.Builder request,
                                               RequestExecutionContext context) throws Exception {
 
-        if (hasUserAgentInAdditionalHeaders() || hasUserAgentInRequestConfig(context)) {
+        if (userAgent.userAgentInAdditionalHeaders() || hasUserAgentInRequestConfig(context)) {
             return request;
         }
         String headerValue = finalizeUserAgent(context);
         return request.putHeader(HEADER_USER_AGENT, headerValue);
-    }
-
-    /**
-     * Checks if User-Agent header is present in ADDITIONAL_HTTP_HEADERS configuration.
-     * We skip adding user-agent in the ApplyUserAgentStage if user has set "User-Agent" header in additional header of client
-     */
-    private boolean hasUserAgentInAdditionalHeaders() {
-        Map<String, List<String>> additionalHeaders = clientConfig.option(SdkClientOption.ADDITIONAL_HTTP_HEADERS);
-        if (additionalHeaders == null) {
-            return false;
-        }
-        return additionalHeaders.containsKey(HEADER_USER_AGENT);
     }
 
     /**
@@ -139,31 +107,54 @@ public class ApplyUserAgentStage implements MutableRequestToRequestPipeline {
      * values. This method adds request level values directly after the retrieved SDK client user agent string.
      */
     private String finalizeUserAgent(RequestExecutionContext context) {
+        ExecutionAttributes executionAttributes = context.executionAttributes();
+
         //separate apiNames into opaque customer added values and known values added internally as metrics
         Pair<List<ApiName>, Collection<String>> groupedApiNames = groupApiNames(context.requestConfig().apiNames());
+        List<ApiName> customApiNames = groupedApiNames.left();
+
+        List<AdditionalMetadata> userAgentMetadata =
+            executionAttributes.getAttribute(SdkInternalExecutionAttribute.USER_AGENT_METADATA);
+        BusinessMetricCollection businessMetrics = businessMetrics(executionAttributes, groupedApiNames.right());
+
+        // Request-level api names are per request, so a header that carries them is never reused.
+        if (!customApiNames.isEmpty()) {
+            return buildUserAgent(userAgentMetadata, businessMetrics, customApiNames);
+        }
+        List<String> recordedMetrics = businessMetrics.recordedMetrics();
+        String headerValue = userAgent.headerValue(recordedMetrics, userAgentMetadata);
+        if (headerValue == null) {
+            headerValue = buildUserAgent(userAgentMetadata, businessMetrics, customApiNames);
+            userAgent.retainHeaderValue(recordedMetrics, userAgentMetadata, headerValue);
+        }
+        return headerValue;
+    }
+
+    private String buildUserAgent(List<AdditionalMetadata> userAgentMetadata,
+                                  BusinessMetricCollection businessMetrics,
+                                  List<ApiName> customApiNames) {
+        String prefix = userAgent.prefix();
 
         //create builder for the user agent string
-        StringBuilder javaUserAgent = new StringBuilder(clientUserAgentPrefix.length() + PER_REQUEST_CAPACITY);
-        javaUserAgent.append(clientUserAgentPrefix);
+        StringBuilder javaUserAgent = new StringBuilder(prefix.length() + PER_REQUEST_CAPACITY);
+        javaUserAgent.append(prefix);
 
         //add useragent metadata from execution context
-        List<AdditionalMetadata> userAgentMetadata =
-            context.executionAttributes().getAttribute(SdkInternalExecutionAttribute.USER_AGENT_METADATA);
         if (userAgentMetadata != null) {
-            userAgentMetadata.forEach(s -> javaUserAgent.append(SPACE).append(s));
+            for (AdditionalMetadata metadata : userAgentMetadata) {
+                javaUserAgent.append(SPACE).append(metadata);
+            }
         }
 
-        Optional<String> businessMetrics = getBusinessMetricsString(context.executionAttributes(), groupedApiNames.right());
-        businessMetrics.ifPresent(
-            metrics -> appendSpaceAndField(javaUserAgent, BUSINESS_METADATA, metrics)
-        );
+        if (!businessMetrics.recordedMetrics().isEmpty()) {
+            appendSpaceAndField(javaUserAgent, BUSINESS_METADATA, businessMetrics.asBoundedString());
+        }
 
         //Any ApiName value that isn't known is added to the end of the user agent
-        Optional<String> apiNames = requestApiNames(groupedApiNames.left());
-        apiNames.ifPresent(javaUserAgent::append);
+        appendRequestApiNames(javaUserAgent, customApiNames);
 
-        String userSuffix = trim(clientConfig.option(SdkAdvancedClientOption.USER_AGENT_SUFFIX));
-        if (!StringUtils.isEmpty(userSuffix)) {
+        String userSuffix = userAgent.suffix();
+        if (userSuffix != null) {
             javaUserAgent.append(SPACE).append(userSuffix);
         }
 
@@ -186,8 +177,12 @@ public class ApplyUserAgentStage implements MutableRequestToRequestPipeline {
         return Pair.of(customApiNames, metricsFromApiNames);
     }
 
-    private static Optional<String> getBusinessMetricsString(ExecutionAttributes executionAttributes,
-                                                             Collection<String> metricsFromApiNames) {
+    /**
+     * Returns the business metrics for this call: those collected along the pipeline, then any supplied as
+     * {@code sdk-metrics} api names, then the credentials provider's name.
+     */
+    private static BusinessMetricCollection businessMetrics(ExecutionAttributes executionAttributes,
+                                                            Collection<String> metricsFromApiNames) {
         BusinessMetricCollection businessMetrics =
             executionAttributes.getAttribute(SdkInternalExecutionAttribute.BUSINESS_METRICS);
         if (businessMetrics == null) {
@@ -195,28 +190,17 @@ public class ApplyUserAgentStage implements MutableRequestToRequestPipeline {
         }
         businessMetrics.merge(metricsFromApiNames);
 
-        credentialProviderBusinessMetrics(executionAttributes).ifPresent(businessMetrics::merge);
-
-        if (businessMetrics.recordedMetrics().isEmpty()) {
-            return Optional.empty();
+        SelectedAuthScheme<?> selectedAuthScheme =
+            executionAttributes.getAttribute(SdkInternalExecutionAttribute.SELECTED_AUTH_SCHEME);
+        if (selectedAuthScheme != null) {
+            Identity identity = CompletableFutureUtils.joinLikeSync(selectedAuthScheme.identity());
+            String providerName = identity == null ? null : identity.providerName().orElse(null);
+            if (!StringUtils.isBlank(providerName)) {
+                businessMetrics.addMetric(providerName);
+            }
         }
 
-        return Optional.of(businessMetrics.asBoundedString());
-    }
-
-    private static Optional<Collection<String>> credentialProviderBusinessMetrics(
-        ExecutionAttributes executionAttributes) {
-        return Optional.ofNullable(
-                           executionAttributes.getAttribute(SdkInternalExecutionAttribute.SELECTED_AUTH_SCHEME))
-                       .map(selectedAuthScheme ->
-                                CompletableFutureUtils.joinLikeSync(selectedAuthScheme.identity()))
-                       .flatMap(Identity::providerName)
-                       .map(providerName -> {
-                           if (StringUtils.isBlank(providerName)) {
-                               return Collections.emptyList();
-                           }
-                           return Collections.singletonList(providerName);
-                       });
+        return businessMetrics;
     }
 
     /**
@@ -228,15 +212,12 @@ public class ApplyUserAgentStage implements MutableRequestToRequestPipeline {
      * Currently tracking these SDK values (remove from list as they're migrated):
      * PAGINATED/sdk-version, hll/s3Multipart, hll/ddb-enh, hll/cw-mp, hll/waiter, hll/cross-region, ft/s3-transfer
      */
-    private Optional<String> requestApiNames(List<ApiName> requestApiNames) {
-        if (requestApiNames.isEmpty()) {
-            return Optional.empty();
+    private static void appendRequestApiNames(StringBuilder javaUserAgent, List<ApiName> requestApiNames) {
+        for (ApiName apiName : requestApiNames) {
+            javaUserAgent.append(SPACE)
+                         .append(apiName.name())
+                         .append(SLASH)
+                         .append(apiName.version());
         }
-        StringBuilder concatenatedNames = new StringBuilder();
-        requestApiNames.forEach(apiName -> concatenatedNames.append(SPACE)
-                                                            .append(apiName.name())
-                                                            .append(SLASH)
-                                                            .append(apiName.version()));
-        return Optional.of(concatenatedNames.toString());
     }
 }

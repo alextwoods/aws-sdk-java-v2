@@ -1,0 +1,6 @@
+{
+    "type": "perf-improvement",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "Reuse the assembled User-Agent header across requests of a client when its metadata and business metrics are unchanged, instead of rebuilding it on every request."
+}
