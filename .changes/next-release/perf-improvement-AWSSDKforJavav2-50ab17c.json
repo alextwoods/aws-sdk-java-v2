@@ -1,0 +1,6 @@
+{
+    "type": "perf-improvement",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "Skip registering an exception-forwarding stage on futures that have already completed normally, and run the async response unwrap and after-execution interceptors in one stage."
+}

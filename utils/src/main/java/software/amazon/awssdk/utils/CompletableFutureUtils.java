@@ -73,6 +73,10 @@ public final class CompletableFutureUtils {
      * @return {@code src}.
      */
     public static <T> CompletableFuture<T> forwardExceptionTo(CompletableFuture<T> src, CompletableFuture<?> dst) {
+        if (src.isDone() && !src.isCompletedExceptionally()) {
+            // A future that completed normally has no exception to forward, so skip registering a dependent stage.
+            return src;
+        }
         src.whenComplete((r, e) -> {
             if (e != null) {
                 dst.completeExceptionally(e);

@@ -108,8 +108,10 @@ public final class AmazonAsyncHttpClient implements SdkAutoCloseable {
                                  .then(d -> new MakeAsyncHttpRequestStage<>(d))
                                  .wrappedWith(AsyncApiCallAttemptMetricCollectionStage::new)
                                  .wrappedWith((deps, wrapped) -> new AsyncRetryableStage<>(deps, wrapped))
-                                 .then(async(() -> new UnwrapResponseContainer<>()))
-                                 .then(async(() -> new AfterExecutionInterceptorsStage<>()))
+                                 // One dependent stage for both synchronous steps, linked back to the response future.
+                                 .then(async(RequestPipelineBuilder.first(() -> new UnwrapResponseContainer<>())
+                                                                   .then(() -> new AfterExecutionInterceptorsStage<>())
+                                               ::build))
                                  .wrappedWith(AsyncExecutionFailureExceptionReportingStage::new)
                                  // Note: API_CALL_DURATION is measured by BaseAsyncClientHandler
                                  .wrappedWith(AsyncApiCallTimeoutTrackingStage::new)::build)::build)

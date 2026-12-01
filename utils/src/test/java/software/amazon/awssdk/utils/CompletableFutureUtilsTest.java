@@ -24,6 +24,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -58,6 +60,51 @@ public class CompletableFutureUtilsTest {
         } catch (Throwable t) {
             assertThat(t.getCause()).isEqualTo(e);
         }
+    }
+
+    @Test(timeout = 1000)
+    public void forwardExceptionTo_srcAlreadySucceeded_returnsSrcWithoutRegisteringAStage() {
+        AtomicInteger stagesRegistered = new AtomicInteger();
+        CompletableFuture<String> src = new CompletableFuture<String>() {
+            @Override
+            public CompletableFuture<String> whenComplete(BiConsumer<? super String, ? super Throwable> action) {
+                stagesRegistered.incrementAndGet();
+                return super.whenComplete(action);
+            }
+        };
+        src.complete("ok");
+        CompletableFuture<String> dst = new CompletableFuture<>();
+
+        CompletableFuture<String> returned = CompletableFutureUtils.forwardExceptionTo(src, dst);
+
+        assertThat(returned).isSameAs(src);
+        assertThat(stagesRegistered).hasValue(0);
+        assertThat(dst.isDone()).isFalse();
+    }
+
+    @Test(timeout = 1000)
+    public void forwardExceptionTo_srcAlreadyFailed_failsDst() {
+        CompletableFuture<String> src = new CompletableFuture<>();
+        CompletableFuture<String> dst = new CompletableFuture<>();
+        Exception e = new RuntimeException("BOOM");
+        src.completeExceptionally(e);
+
+        CompletableFutureUtils.forwardExceptionTo(src, dst);
+
+        assertThatThrownBy(dst::join).hasCause(e);
+    }
+
+    @Test(timeout = 1000)
+    public void forwardExceptionTo_srcPending_registersAStageThatIgnoresSuccess() {
+        CompletableFuture<String> src = new CompletableFuture<>();
+        CompletableFuture<String> dst = new CompletableFuture<>();
+
+        CompletableFuture<String> returned = CompletableFutureUtils.forwardExceptionTo(src, dst);
+        assertThat(returned).isSameAs(src);
+        assertThat(src.getNumberOfDependents()).isEqualTo(1);
+        src.complete("ok");
+
+        assertThat(dst.isDone()).isFalse();
     }
 
     @Test(timeout = 1000)
