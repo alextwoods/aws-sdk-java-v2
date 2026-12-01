@@ -52,6 +52,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import software.amazon.awssdk.auth.credentials.AnonymousCredentialsProvider;
 import software.amazon.awssdk.auth.signer.Aws4Signer;
+import software.amazon.awssdk.awscore.AwsExecutionAttribute;
 import software.amazon.awssdk.awscore.client.config.AwsClientOption;
 import software.amazon.awssdk.awscore.internal.AwsInternalClientOption;
 import software.amazon.awssdk.awscore.internal.defaultsmode.AutoDefaultsModeDiscovery;
@@ -62,6 +63,8 @@ import software.amazon.awssdk.core.SelectedAuthScheme;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
+import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
+import software.amazon.awssdk.core.internal.interceptor.ExecutionAttributesTemplate;
 import software.amazon.awssdk.core.internal.retry.SdkDefaultRetryStrategy;
 import software.amazon.awssdk.core.retry.RetryMode;
 import software.amazon.awssdk.core.signer.Signer;
@@ -154,6 +157,20 @@ public class DefaultAwsClientBuilderTest {
         assertThat(placeholder.authSchemeOption().signerProperty(AwsV4HttpSigner.REGION_NAME)).isEqualTo("us-west-1");
         assertThat(client.clientConfiguration.option(AwsInternalClientOption.PLACEHOLDER_AUTH_SCHEME))
             .isSameAs(placeholder);
+    }
+
+    @Test
+    void build_whenConfigured_clientExecutionAttributesHoldTheClientRegion() {
+        TestClient client = testClientBuilder().region(Region.US_WEST_1).build();
+
+        ExecutionAttributesTemplate template =
+            client.clientConfiguration.option(AwsInternalClientOption.CLIENT_EXECUTION_ATTRIBUTES);
+        ExecutionAttributes attributes = new ExecutionAttributes();
+        template.applyTo(attributes);
+
+        assertThat(attributes.getAttribute(AwsExecutionAttribute.AWS_REGION)).isEqualTo(Region.US_WEST_1);
+        assertThat(client.clientConfiguration.option(AwsInternalClientOption.CLIENT_EXECUTION_ATTRIBUTES))
+            .isSameAs(template);
     }
 
     @Test

@@ -19,6 +19,7 @@ import software.amazon.awssdk.annotations.SdkInternalApi;
 import software.amazon.awssdk.auth.signer.AwsSignerExecutionAttribute;
 import software.amazon.awssdk.core.SelectedAuthScheme;
 import software.amazon.awssdk.core.client.config.ClientOption;
+import software.amazon.awssdk.core.internal.interceptor.ExecutionAttributesTemplate;
 
 /**
  * Client options that the AWS request pipeline computes once per client configuration and reads on every call. They are
@@ -38,6 +39,16 @@ public final class AwsInternalClientOption<T> extends ClientOption<T> {
      */
     public static final AwsInternalClientOption<SelectedAuthScheme<?>> PLACEHOLDER_AUTH_SCHEME =
         new AwsInternalClientOption<>(new UnsafeValueType(SelectedAuthScheme.class));
+
+    /**
+     * The execution attributes that {@link AwsExecutionContextBuilder} seeds on every call and that depend only on the
+     * client configuration (region, service name, endpoint and auth scheme settings, checksum preferences and the like),
+     * captured once. The client builder derives it with
+     * {@link AwsExecutionContextBuilder#clientConstantExecutionAttributes}, so a configuration change to any option it
+     * reads derives a new one.
+     */
+    public static final AwsInternalClientOption<ExecutionAttributesTemplate> CLIENT_EXECUTION_ATTRIBUTES =
+        new AwsInternalClientOption<>(new UnsafeValueType(ExecutionAttributesTemplate.class));
 
     private AwsInternalClientOption(UnsafeValueType unsafeValueType) {
         super(unsafeValueType);

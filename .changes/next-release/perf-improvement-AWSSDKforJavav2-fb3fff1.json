@@ -1,0 +1,6 @@
+{
+    "type": "perf-improvement",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "Seed the execution attributes that depend only on the client configuration from a template computed once per client, instead of reading each client option on every request."
+}
