@@ -317,6 +317,35 @@ public class AsyncSigningStageTest {
     }
 
     @Test
+    public void execute_selectedAuthScheme_asyncRequestBody_optionMapsSigningClockToNull_signRequestSeesNullClock()
+        throws Exception {
+        AsyncRequestBody asyncPayload = AsyncRequestBody.fromString("async request body");
+        SelectedAuthScheme<Identity> selectedAuthScheme = new SelectedAuthScheme<>(
+            CompletableFuture.completedFuture(identity),
+            httpSigner,
+            AuthSchemeOption.builder()
+                            .schemeId("my.auth#myAuth")
+                            .putSignerProperty(SIGNER_PROPERTY, "value")
+                            .putSignerProperty(HttpSigner.SIGNING_CLOCK, null)
+                            .build());
+        RequestExecutionContext context = createContext(selectedAuthScheme, asyncPayload, null);
+        when(httpSigner.signAsync(ArgumentMatchers.<AsyncSignRequest<? extends Identity>>any()))
+            .thenReturn(CompletableFuture.completedFuture(
+                AsyncSignedRequest.builder()
+                                  .request(ValidSdkObjects.sdkHttpFullRequest().build())
+                                  .payload(AsyncRequestBody.fromString("signed async request body"))
+                                  .build()));
+
+        stage.execute(ValidSdkObjects.sdkHttpFullRequest().build(), context).join();
+
+        verify(httpSigner).signAsync(asyncSignRequestCaptor.capture());
+        AsyncSignRequest<? extends Identity> signRequest = asyncSignRequestCaptor.getValue();
+        assertThat(signRequest.property(HttpSigner.SIGNING_CLOCK)).isNull();
+        assertThat(signRequest.property(SIGNER_PROPERTY)).isEqualTo("value");
+        assertThat(signRequest.toBuilder().build().property(HttpSigner.SIGNING_CLOCK)).isNull();
+    }
+
+    @Test
     public void execute_selectedNoAuthAuthScheme_nullSigner_doesSraSign() throws Exception {
         AsyncRequestBody asyncPayload = AsyncRequestBody.fromString("async request body");
         // Set up a scheme with smithy.api#noAuth

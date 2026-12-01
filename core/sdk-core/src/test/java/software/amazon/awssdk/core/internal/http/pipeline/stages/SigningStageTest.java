@@ -404,6 +404,31 @@ public class SigningStageTest {
         assertThat(signRequestCaptor.getValue().property(SdkInternalHttpSignerProperty.CHECKSUM_STORE)).isSameAs(cache);
     }
 
+    @Test
+    public void execute_selectedAuthScheme_optionMapsSigningClockToNull_signRequestSeesNullClock() throws Exception {
+        SelectedAuthScheme<Identity> selectedAuthScheme = new SelectedAuthScheme<>(
+            CompletableFuture.completedFuture(identity),
+            httpSigner,
+            AuthSchemeOption.builder()
+                            .schemeId("my.auth#myAuth")
+                            .putSignerProperty(SIGNER_PROPERTY, "value")
+                            .putSignerProperty(HttpSigner.SIGNING_CLOCK, null)
+                            .build());
+        RequestExecutionContext context = createContext(selectedAuthScheme, null);
+        when(httpSigner.sign(ArgumentMatchers.<SignRequest<? extends Identity>>any()))
+            .thenReturn(SignedRequest.builder()
+                                     .request(ValidSdkObjects.sdkHttpFullRequest().build())
+                                     .build());
+
+        stage.execute(ValidSdkObjects.sdkHttpFullRequest().build(), context);
+
+        verify(httpSigner).sign(signRequestCaptor.capture());
+        SignRequest<? extends Identity> signRequest = signRequestCaptor.getValue();
+        assertThat(signRequest.property(HttpSigner.SIGNING_CLOCK)).isNull();
+        assertThat(signRequest.property(SIGNER_PROPERTY)).isEqualTo("value");
+        assertThat(signRequest.toBuilder().build().property(HttpSigner.SIGNING_CLOCK)).isNull();
+    }
+
     private RequestExecutionContext createContext(SelectedAuthScheme<Identity> selectedAuthScheme, Signer oldSigner) {
         SdkRequest sdkRequest = ValidSdkObjects.sdkRequest();
         InterceptorContext interceptorContext =

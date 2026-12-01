@@ -40,6 +40,7 @@ import software.amazon.awssdk.core.signer.Signer;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpRequest;
 import software.amazon.awssdk.http.async.SdkHttpContentPublisher;
+import software.amazon.awssdk.http.auth.spi.internal.signer.DefaultBaseSignRequest;
 import software.amazon.awssdk.http.auth.spi.scheme.AuthSchemeOption;
 import software.amazon.awssdk.http.auth.spi.signer.AsyncSignRequest;
 import software.amazon.awssdk.http.auth.spi.signer.AsyncSignedRequest;
@@ -126,7 +127,7 @@ public class AsyncSigningStage implements RequestPipeline<SdkHttpFullRequest,
                 .putProperty(SdkInternalHttpSignerProperty.CHECKSUM_STORE, payloadChecksumStore)
                 .request(request)
                 .payload(request.contentStreamProvider().orElse(null));
-            authSchemeOption.forEachSignerProperty(signRequestBuilder::putProperty);
+            DefaultBaseSignRequest.putSignerProperties(signRequestBuilder, authSchemeOption);
 
             SignedRequest signedRequest = signer.sign(signRequestBuilder.build());
             return CompletableFuture.completedFuture(toSdkHttpFullRequest(signedRequest));
@@ -139,7 +140,7 @@ public class AsyncSigningStage implements RequestPipeline<SdkHttpFullRequest,
             .request(request)
             .payload(context.requestProvider());
 
-        authSchemeOption.forEachSignerProperty(signRequestBuilder::putProperty);
+        DefaultBaseSignRequest.putSignerProperties(signRequestBuilder, authSchemeOption);
 
         CompletableFuture<AsyncSignedRequest> signedRequestFuture = signer.signAsync(signRequestBuilder.build());
         return signedRequestFuture.thenCompose(signedRequest -> {

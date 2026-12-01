@@ -33,6 +33,7 @@ import software.amazon.awssdk.core.metrics.CoreMetric;
 import software.amazon.awssdk.core.signer.Signer;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpRequest;
+import software.amazon.awssdk.http.auth.spi.internal.signer.DefaultBaseSignRequest;
 import software.amazon.awssdk.http.auth.spi.scheme.AuthSchemeOption;
 import software.amazon.awssdk.http.auth.spi.signer.HttpSigner;
 import software.amazon.awssdk.http.auth.spi.signer.PayloadChecksumStore;
@@ -115,7 +116,7 @@ public class SigningStage implements RequestToRequestPipeline {
             .request(request)
             .payload(request.contentStreamProvider().orElse(null));
         AuthSchemeOption authSchemeOption = selectedAuthScheme.authSchemeOption();
-        authSchemeOption.forEachSignerProperty(signRequestBuilder::putProperty);
+        DefaultBaseSignRequest.putSignerProperties(signRequestBuilder, authSchemeOption);
 
         HttpSigner<T> signer = selectedAuthScheme.signer();
         SignedRequest signedRequest = signer.sign(signRequestBuilder.build());

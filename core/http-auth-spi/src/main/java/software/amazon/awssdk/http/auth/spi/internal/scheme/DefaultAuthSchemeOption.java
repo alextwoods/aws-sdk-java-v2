@@ -60,6 +60,13 @@ public final class DefaultAuthSchemeOption implements AuthSchemeOption {
         return (T) signerProperties.get(property);
     }
 
+    /**
+     * Returns true if this option holds {@code property}, even with a null value.
+     */
+    public boolean containsSignerProperty(SignerProperty<?> property) {
+        return signerProperties.containsKey(property);
+    }
+
     @Override
     public void forEachIdentityProperty(IdentityPropertyConsumer consumer) {
         identityProperties.keySet().forEach(property -> consumeProperty(property, consumer));
