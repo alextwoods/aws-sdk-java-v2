@@ -17,8 +17,8 @@ Edit `racecar-decisions.yaml` and regenerate this file with `python3 scripts/sch
 |---|---:|
 | Applied (re-implemented here) | 6 |
 | Superseded | 8 |
-| Deferred (later individual optimization) | 21 |
-| Rejected | 9 |
+| Deferred (later individual optimization) | 20 |
+| Rejected | 10 |
 | Total | 44 |
 
 ## Decisions
@@ -65,7 +65,7 @@ Edit `racecar-decisions.yaml` and regenerate this file with `python3 scripts/sch
 | H5 | Interceptor chain built once; per-hook target arrays; checksum validation as a direct call | Deferred (later individual optimization) | `ExecutionInterceptorChain` | Changes interceptor list membership; needs its own API review. The new path keeps the legacy interceptor list and order (task 3.29) | — |
 | H6 | BDD endpoints and result cache | Deferred (later individual optimization) | Generated endpoint provider (unchanged) | Independent of the new path | — |
 | H7 | Auth resolution cached per client | Deferred (later individual optimization) | The shared pipeline resolves the auth scheme per call, unchanged | Per-client configuration computed once | 3.25 |
-| H8 | Skip measurement with no metric publisher | Deferred (later individual optimization) | The shared pipeline measures and reports metrics as before (`MetricUtils`, unchanged) | Fewer per-call allocations | 3.25, 3.28 |
+| H8 | Skip measurement with no metric publisher | Rejected ([A/B record](optimizations/V1P-step6.md)) | — | Fewer per-call allocations; v1-parity step 6 experiment (targets v2-sync only): v2-sync small-get app_cpu_us_per_op -1.8% (floor 1.8%, 8/12); v2-sync small-put app_cpu_us_per_op -0.4% (floor 3.0%, 7/12); the equal-op profiles show about 1.5 µs/op of sync metric work removed, below both floors | 3.25, 3.28 |
 | H9 | Cached User-Agent; fewer future links | Deferred (later individual optimization) | The shared pipeline builds the User-Agent header per call, unchanged | Fewer per-call allocations | 3.25, 3.27 |
 | H10 | Execution attributes seeded from a template | Deferred (later individual optimization) | The aws-core context factory (`AwsExecutionContextBuilder`) writes the client-level execution attributes per call | A per-client template saves nothing per call until the context factory stops writing the values it would seed, which needs a change to `AwsExecutionContextBuilder` in aws-core | — |
 | H11 | Stage graph built once per configuration (`PipelineCache`) | Deferred (later individual optimization) | The shared pipeline builds its stage graph per call, unchanged | Requirement 37.4 | 3.28, 3.30 |
@@ -85,7 +85,7 @@ Where the implementation differs from D.6, the table above records the implement
 | E11 | Applied (re-implemented here) | Deferred (later individual optimization) |
 | E14 | Superseded | Deferred (later individual optimization) |
 | H7 | Applied (re-implemented here) | Deferred (later individual optimization) |
-| H8 | Applied (re-implemented here) | Deferred (later individual optimization) |
+| H8 | Applied (re-implemented here) | Rejected |
 | H9 | Applied (re-implemented here) | Deferred (later individual optimization) |
 | H10 | Applied (re-implemented here) | Deferred (later individual optimization) |
 | H11 | Applied (re-implemented here) | Deferred (later individual optimization) |
@@ -111,7 +111,7 @@ Notes:
 - **E14**: D.6 records E14 as Superseded by a union `ShapeBuilder` whose `InnerDeserializer` calls the direct `fromX` factory with no `EnumSet`. Task 3.7 generated the builder-based reader instead (golden file `codegen/src/test/resources/.../poet/model/schemaserde/choice.java`), so the optimization is not in the code.
 - **H4**: measured on the c6g.metal host, 6 pinned lanes, 12 reps (feature/pov/v1-parity 34055c05b90, b6222fa86cb, 3a2aefbe1f0 against 28de6e318a0): the keep rule returned REVERT because v2-async small-put fell 0.37 pp short of its floor; KEPT by user decision because v2-sync is the parity gate and gained beyond its floors at 12/12. Task 3.25's earlier per-client placeholder on the duplicate request pipeline was never called and was removed with that pipeline.
 - **H7**: Implemented on the duplicate schema-serde request pipeline, which the shared request pipeline replaced; removed with it. Can be proposed later as a change to the shared pipeline.
-- **H8**: Implemented on the duplicate schema-serde request pipeline, which the shared request pipeline replaced; removed with it. Can be proposed later as a change to the shared pipeline.
+- **H8**: measured on the c6g.metal host, 6 pinned lanes, 12 reps (feature/pov/v1-parity 2662510ceb4, dabb4fb9029, e866e7e0e44 against 3a2aefbe1f0): REVERT, because neither v2-sync target gained beyond its floor; reverted on the branch. The guard v2-async gained -4.1% and -4.4% (11/12, beyond its floors), B/op fell 1.8-3.0% on every V2 cell, and with a publisher attached nothing changed (+0.6%, inside the floors). Task 3.25's earlier version on the duplicate schema-serde request pipeline was removed with that pipeline.
 - **H9**: Implemented on the duplicate schema-serde request pipeline, which the shared request pipeline replaced; removed with it. Can be proposed later as a change to the shared pipeline.
 - **H10**: D.6 records H10 as Applied. Task 3.26 applied a template (`ExecutionAttributesTemplate`) in the duplicate request pipeline, without trimming the context factory; it was removed with that pipeline.
 - **H11**: Implemented on the duplicate schema-serde request pipeline, which the shared request pipeline replaced; removed with it. Can be proposed later as a change to the shared pipeline.
