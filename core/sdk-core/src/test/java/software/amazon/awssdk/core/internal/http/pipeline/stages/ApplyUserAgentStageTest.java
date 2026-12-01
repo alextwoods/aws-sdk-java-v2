@@ -242,6 +242,41 @@ public class ApplyUserAgentStageTest {
     }
 
 
+    @Test
+    public void when_prefixSuffixAndApiNamePresent_userAgentIsAssembledInOrder() throws Exception {
+        String clientUserAgent = clientUserAgent();
+        ApplyUserAgentStage stage = new ApplyUserAgentStage(dependencies(clientUserAgent, "  my-prefix  ", " my-suffix "));
+
+        RequestExecutionContext ctx = requestExecutionContext(executionAttributes(IDENTITY_WITHOUT_SOURCE),
+                                                              requestWithApiName("myLib", "1.0"));
+        SdkHttpFullRequest.Builder request = stage.execute(SdkHttpFullRequest.builder(), ctx);
+
+        assertThat(request.headers().get(HEADER_USER_AGENT))
+            .containsExactly("my-prefix " + clientUserAgent + " myLib/1.0 my-suffix");
+    }
+
+    @Test
+    public void when_clientUserAgentMissing_userAgentHasOnlyPrefix() throws Exception {
+        ApplyUserAgentStage stage = new ApplyUserAgentStage(dependencies(null, "my-prefix", null));
+
+        RequestExecutionContext ctx = requestExecutionContext(executionAttributes(IDENTITY_WITHOUT_SOURCE), noOpRequest());
+        SdkHttpFullRequest.Builder request = stage.execute(SdkHttpFullRequest.builder(), ctx);
+
+        assertThat(request.headers().get(HEADER_USER_AGENT)).containsExactly("my-prefix ");
+    }
+
+    @Test
+    public void when_requestContainsSdkMetricsApiName_itIsReportedAsBusinessMetric() throws Exception {
+        String clientUserAgent = clientUserAgent();
+        ApplyUserAgentStage stage = new ApplyUserAgentStage(dependencies(clientUserAgent));
+
+        RequestExecutionContext ctx = requestExecutionContext(executionAttributes(IDENTITY_WITHOUT_SOURCE),
+                                                              requestWithApiName(ApplyUserAgentStage.SDK_METRICS, "A"));
+        SdkHttpFullRequest.Builder request = stage.execute(SdkHttpFullRequest.builder(), ctx);
+
+        assertThat(request.headers().get(HEADER_USER_AGENT)).containsExactly(clientUserAgent + " m/A");
+    }
+
     private static HttpClientDependencies dependencies(String clientUserAgent) {
         return dependencies(clientUserAgent, null, null);
     }

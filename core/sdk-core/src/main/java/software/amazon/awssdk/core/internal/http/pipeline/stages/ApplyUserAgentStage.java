@@ -58,10 +58,34 @@ public class ApplyUserAgentStage implements MutableRequestToRequestPipeline {
 
     private static final Logger log = Logger.loggerFor(ApplyUserAgentStage.class);
 
+    private static final Pair<List<ApiName>, Collection<String>> NO_API_NAMES =
+        Pair.of(Collections.emptyList(), Collections.emptyList());
+
+    // Room for the per-request additions (metadata, business metrics, suffix) so the builder does not grow.
+    private static final int PER_REQUEST_CAPACITY = 64;
+
     private final SdkClientConfiguration clientConfig;
+
+    // The optional user prefix followed by the client user agent; both come from the client configuration.
+    private final String clientUserAgentPrefix;
 
     public ApplyUserAgentStage(HttpClientDependencies dependencies) {
         this.clientConfig = dependencies.clientConfiguration();
+        this.clientUserAgentPrefix = buildClientUserAgentPrefix(clientConfig);
+    }
+
+    private static String buildClientUserAgentPrefix(SdkClientConfiguration clientConfig) {
+        String clientUserAgent = clientConfig.option(SdkClientOption.CLIENT_USER_AGENT);
+        if (clientUserAgent == null) {
+            log.warn(() -> "Client user agent configuration is missing, so request user agent will be incomplete.");
+            clientUserAgent = "";
+        }
+
+        String userPrefix = trim(clientConfig.option(SdkAdvancedClientOption.USER_AGENT_PREFIX));
+        if (StringUtils.isEmpty(userPrefix)) {
+            return clientUserAgent;
+        }
+        return userPrefix + SPACE + clientUserAgent;
     }
 
     @Override
@@ -115,24 +139,12 @@ public class ApplyUserAgentStage implements MutableRequestToRequestPipeline {
      * values. This method adds request level values directly after the retrieved SDK client user agent string.
      */
     private String finalizeUserAgent(RequestExecutionContext context) {
-        String clientUserAgent = clientConfig.option(SdkClientOption.CLIENT_USER_AGENT);
-        if (clientUserAgent == null) {
-            log.warn(() -> "Client user agent configuration is missing, so request user agent will be incomplete.");
-            clientUserAgent = "";
-        }
-
         //separate apiNames into opaque customer added values and known values added internally as metrics
         Pair<List<ApiName>, Collection<String>> groupedApiNames = groupApiNames(context.requestConfig().apiNames());
 
         //create builder for the user agent string
-        StringBuilder javaUserAgent = new StringBuilder();
-
-        String userPrefix = trim(clientConfig.option(SdkAdvancedClientOption.USER_AGENT_PREFIX));
-        if (!StringUtils.isEmpty(userPrefix)) {
-            javaUserAgent.append(userPrefix).append(SPACE);
-        }
-
-        javaUserAgent.append(clientUserAgent);
+        StringBuilder javaUserAgent = new StringBuilder(clientUserAgentPrefix.length() + PER_REQUEST_CAPACITY);
+        javaUserAgent.append(clientUserAgentPrefix);
 
         //add useragent metadata from execution context
         List<AdditionalMetadata> userAgentMetadata =
@@ -159,6 +171,9 @@ public class ApplyUserAgentStage implements MutableRequestToRequestPipeline {
     }
 
     private static Pair<List<ApiName>, Collection<String>> groupApiNames(List<ApiName> input) {
+        if (input.isEmpty()) {
+            return NO_API_NAMES;
+        }
         List<ApiName> customApiNames = new ArrayList<>();
         Collection<String> metricsFromApiNames = new ArrayList<>();
         for (ApiName requestApiName : input) {
