@@ -1,0 +1,6 @@
+{
+    "type": "bugfix",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "Place generated `ClientContextParams` source files in the directory that matches their package, so IDEs can find them in the sources jars of Amazon S3, AWS S3 Control, Amazon SQS and AWS Certificate Manager."
+}

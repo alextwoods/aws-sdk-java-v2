@@ -61,6 +61,89 @@
                         <skip>true</skip>
                     </configuration>
                 </plugin>
+                <!-- Keep the shaded jar file of a no-clean build when its content did not change, so the compiler plugin
+                     does not treat it as a changed dependency of every downstream module. Activated by declaring the
+                     plugin right after maven-shade-plugin in a shaded module. -Dmaven.antrun.skip=true turns it off. -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-antrun-plugin</artifactId>
+                    <version>${maven-antrun-plugin.version}</version>
+                    <executions>
+                        <!-- Move the previous shaded jar away so the jar plugin builds a fresh unshaded jar for shade. -->
+                        <execution>
+                            <id>stash-previous-shaded-jar</id>
+                            <phase>prepare-package</phase>
+                            <goals>
+                                <goal>run</goal>
+                            </goals>
+                            <configuration>
+                                <target>
+                                    <delete dir="${project.build.directory}/shaded-jar-previous" quiet="true"/>
+                                    <move file="${project.build.directory}/${project.build.finalName}.jar"
+                                          todir="${project.build.directory}/shaded-jar-previous"
+                                          failonerror="false" quiet="true" preservelastmodified="true"/>
+                                </target>
+                            </configuration>
+                        </execution>
+                        <!-- After shade: put the previous jar file back if the new one has the same entries and bytes. -->
+                        <execution>
+                            <id>keep-unchanged-shaded-jar</id>
+                            <phase>package</phase>
+                            <goals>
+                                <goal>run</goal>
+                            </goals>
+                            <configuration>
+                                <target xmlns:if="ant:if">
+                                    <property name="shadedjar.new" value="${project.build.directory}/${project.build.finalName}.jar"/>
+                                    <property name="shadedjar.previous" value="${project.build.directory}/shaded-jar-previous/${project.build.finalName}.jar"/>
+                                    <property name="shadedjar.compare" value="${project.build.directory}/shaded-jar-compare"/>
+                                    <delete dir="${shadedjar.compare}" quiet="true"/>
+                                    <condition property="shadedjar.previous.exists"><available file="${shadedjar.previous}"/></condition>
+                                    <sequential if:set="shadedjar.previous.exists">
+                                        <!-- 1. Case-sensitive, sorted list of file entry names in each jar. -->
+                                        <pathconvert property="shadedjar.new.names" pathsep="&#10;">
+                                            <sort><zipfileset src="${shadedjar.new}" defaultexcludes="no"/></sort>
+                                            <regexpmapper from="^.*?\.jar:(.*)$" to="\1"/>
+                                        </pathconvert>
+                                        <pathconvert property="shadedjar.previous.names" pathsep="&#10;">
+                                            <sort><zipfileset src="${shadedjar.previous}" defaultexcludes="no"/></sort>
+                                            <regexpmapper from="^.*?\.jar:(.*)$" to="\1"/>
+                                        </pathconvert>
+                                        <condition property="shadedjar.names.equal">
+                                            <equals arg1="${shadedjar.new.names}" arg2="${shadedjar.previous.names}" casesensitive="true"/>
+                                        </condition>
+                                        <sequential if:set="shadedjar.names.equal">
+                                            <!-- 2. Byte comparison of every extracted file, plus directories present on one side only. -->
+                                            <unzip src="${shadedjar.new}" dest="${shadedjar.compare}/new"/>
+                                            <unzip src="${shadedjar.previous}" dest="${shadedjar.compare}/previous"/>
+                                            <resourcecount property="shadedjar.new.entries"><zipfileset src="${shadedjar.new}" defaultexcludes="no"/></resourcecount>
+                                            <resourcecount property="shadedjar.new.extracted"><fileset dir="${shadedjar.compare}/new" defaultexcludes="no"/></resourcecount>
+                                            <resourcecount property="shadedjar.differences">
+                                                <union>
+                                                    <fileset dir="${shadedjar.compare}/new" defaultexcludes="no"><different targetdir="${shadedjar.compare}/previous" ignoreFileTimes="true"/></fileset>
+                                                    <fileset dir="${shadedjar.compare}/previous" defaultexcludes="no"><present present="srconly" targetdir="${shadedjar.compare}/new"/></fileset>
+                                                    <dirset dir="${shadedjar.compare}/new" defaultexcludes="no"><present present="srconly" targetdir="${shadedjar.compare}/previous"/></dirset>
+                                                    <dirset dir="${shadedjar.compare}/previous" defaultexcludes="no"><present present="srconly" targetdir="${shadedjar.compare}/new"/></dirset>
+                                                </union>
+                                            </resourcecount>
+                                            <!-- 3. Restore only if nothing differs and no two entries collapsed into one file on extraction. -->
+                                            <condition property="shadedjar.unchanged">
+                                                <and>
+                                                    <equals arg1="${shadedjar.differences}" arg2="0"/>
+                                                    <equals arg1="${shadedjar.new.entries}" arg2="${shadedjar.new.extracted}"/>
+                                                </and>
+                                            </condition>
+                                            <copy if:set="shadedjar.unchanged" file="${shadedjar.previous}" tofile="${shadedjar.new}" overwrite="true" preservelastmodified="true"/>
+                                            <echo if:set="shadedjar.unchanged" level="info" message="Shaded jar content is unchanged; kept the previous file so dependent modules are not recompiled."/>
+                                        </sequential>
+                                    </sequential>
+                                    <delete dir="${shadedjar.compare}" quiet="true"/>
+                                    <delete dir="${project.build.directory}/shaded-jar-previous" quiet="true"/>
+                                </target>
+                            </configuration>
+                        </execution>
+                    </executions>
+                </plugin>
             </plugins>
         </pluginManagement>
     </build>
