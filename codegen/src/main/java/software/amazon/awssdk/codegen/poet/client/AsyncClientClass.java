@@ -169,6 +169,7 @@ public final class AsyncClientClass extends AsyncClientInterface {
             o -> type.addField(EndpointDiscoveryRefreshCache.class, "endpointDiscoveryCache", PRIVATE));
 
         ClientClassUtils.authSchemeCacheField(authSchemeSpecUtils).ifPresent(type::addField);
+        type.addFields(ClientClassUtils.resolverFields());
     }
 
     @Override

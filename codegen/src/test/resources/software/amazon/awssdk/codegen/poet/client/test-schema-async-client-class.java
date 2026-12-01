@@ -36,6 +36,7 @@ import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
 import software.amazon.awssdk.core.client.handler.AsyncClientHandler;
 import software.amazon.awssdk.core.client.handler.ClientExecutionParams;
+import software.amazon.awssdk.core.endpoint.EndpointResolver;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.http.HttpResponseHandler;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
@@ -45,6 +46,7 @@ import software.amazon.awssdk.core.interceptor.trait.HttpChecksumRequired;
 import software.amazon.awssdk.core.internal.interceptor.trait.RequestCompression;
 import software.amazon.awssdk.core.metrics.CoreMetric;
 import software.amazon.awssdk.core.retry.RetryMode;
+import software.amazon.awssdk.core.spi.identity.AuthSchemeOptionsResolver;
 import software.amazon.awssdk.endpoints.Endpoint;
 import software.amazon.awssdk.http.auth.spi.scheme.AuthSchemeOption;
 import software.amazon.awssdk.metrics.MetricCollector;
@@ -135,6 +137,10 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
 
     private final ConcurrentHashMap<String, List<AuthSchemeOption>> authSchemeCache = new ConcurrentHashMap<>();
 
+    private final AuthSchemeOptionsResolver authSchemeOptionsResolver = this::resolveAuthSchemeOptions;
+
+    private final EndpointResolver endpointResolver = this::resolveEndpoint;
+
     protected DefaultDemoAsyncClient(SdkClientConfiguration clientConfiguration) {
         this.clientHandler = new AwsAsyncClientHandler(clientConfiguration);
         this.clientConfiguration = clientConfiguration.toBuilder().option(SdkClientOption.SDK_CLIENT, this)
@@ -187,8 +193,8 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
                             .withRequestConfiguration(clientConfiguration)
                             .withInput(chatThingsRequest)
                             .withMetricCollector(apiCallMetricCollector)
-                            .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
-                            .withEndpointResolver(this::resolveEndpoint)
+                            .withAuthSchemeOptionsResolver(authSchemeOptionsResolver)
+                            .withEndpointResolver(endpointResolver)
                             .withAsyncRequestBody(
                                     AsyncRequestBody.fromPublisher(clientProtocol.encodeEvents(DemoOperations.chatThings(),
                                             thingInputsBindings(), requestStream))).withFullDuplex(true),
@@ -258,8 +264,8 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
                             .withMarshaller(new CountThingsRequestMarshaller(protocolFactory))
                             .withResponseHandler(responseHandler).withErrorResponseHandler(errorResponseHandler)
                             .withRequestConfiguration(clientConfiguration).withMetricCollector(apiCallMetricCollector)
-                            .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
-                            .withEndpointResolver(this::resolveEndpoint).withInput(countThingsRequest));
+                            .withAuthSchemeOptionsResolver(authSchemeOptionsResolver)
+                            .withEndpointResolver(endpointResolver).withInput(countThingsRequest));
             CompletableFuture<CountThingsResponse> whenCompleted = publishMetricsWhenComplete(executeFuture, metricPublishers,
                     apiCallMetricCollector);
             executeFuture = CompletableFutureUtils.forwardExceptionTo(whenCompleted, executeFuture);
@@ -309,7 +315,7 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
                     .executionParams(DemoOperations.getThing()).withProtocolMetadata(protocolMetadata)
                     .hostPrefixExpression(resolvedHostExpression).withRequestConfiguration(clientConfiguration)
                     .withInput(getThingRequest).withMetricCollector(apiCallMetricCollector)
-                    .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions).withEndpointResolver(this::resolveEndpoint));
+                    .withAuthSchemeOptionsResolver(authSchemeOptionsResolver).withEndpointResolver(endpointResolver));
             CompletableFuture<GetThingResponse> whenCompleted = publishMetricsWhenComplete(executeFuture, metricPublishers,
                     apiCallMetricCollector);
             executeFuture = CompletableFutureUtils.forwardExceptionTo(whenCompleted, executeFuture);
@@ -355,8 +361,8 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
             CompletableFuture<ListThingsResponse> executeFuture = clientHandler.execute(clientProtocol
                     .executionParams(DemoOperations.listThings()).withProtocolMetadata(protocolMetadata)
                     .withRequestConfiguration(clientConfiguration).withInput(listThingsRequest)
-                    .withMetricCollector(apiCallMetricCollector).withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
-                    .withEndpointResolver(this::resolveEndpoint));
+                    .withMetricCollector(apiCallMetricCollector).withAuthSchemeOptionsResolver(authSchemeOptionsResolver)
+                    .withEndpointResolver(endpointResolver));
             CompletableFuture<ListThingsResponse> whenCompleted = publishMetricsWhenComplete(executeFuture, metricPublishers,
                     apiCallMetricCollector);
             executeFuture = CompletableFutureUtils.forwardExceptionTo(whenCompleted, executeFuture);
@@ -405,8 +411,8 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
                     .withRequestConfiguration(clientConfiguration)
                     .withInput(putThingRequest)
                     .withMetricCollector(apiCallMetricCollector)
-                    .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
-                    .withEndpointResolver(this::resolveEndpoint)
+                    .withAuthSchemeOptionsResolver(authSchemeOptionsResolver)
+                    .withEndpointResolver(endpointResolver)
                     .putExecutionAttribute(SdkInternalExecutionAttribute.HTTP_CHECKSUM_REQUIRED, HttpChecksumRequired.create())
                     .putExecutionAttribute(SdkInternalExecutionAttribute.REQUEST_COMPRESSION,
                             RequestCompression.builder().encodings("gzip").isStreaming(false).build()));
@@ -459,8 +465,8 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
                     .withRequestConfiguration(clientConfiguration)
                     .withInput(sendThingsRequest)
                     .withMetricCollector(apiCallMetricCollector)
-                    .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
-                    .withEndpointResolver(this::resolveEndpoint)
+                    .withAuthSchemeOptionsResolver(authSchemeOptionsResolver)
+                    .withEndpointResolver(endpointResolver)
                     .withAsyncRequestBody(
                             AsyncRequestBody.fromPublisher(clientProtocol.encodeEvents(DemoOperations.sendThings(),
                                     thingInputsBindings(), requestStream)))
@@ -515,8 +521,8 @@ final class DefaultDemoAsyncClient implements DemoAsyncClient {
                     clientProtocol.eventStreamExecutionParams(DemoOperations.watchThings())
                             .withProtocolMetadata(protocolMetadata).withRequestConfiguration(clientConfiguration)
                             .withInput(watchThingsRequest).withMetricCollector(apiCallMetricCollector)
-                            .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
-                            .withEndpointResolver(this::resolveEndpoint), asyncResponseTransformer);
+                            .withAuthSchemeOptionsResolver(authSchemeOptionsResolver)
+                            .withEndpointResolver(endpointResolver), asyncResponseTransformer);
             CompletableFuture<Void> whenCompleted = executeFuture.whenComplete((r, e) -> {
                 if (e != null) {
                     try {

@@ -146,6 +146,7 @@ public class SyncClientClass extends SyncClientInterface {
             .addFields(protocolSpec.additionalFields());
         protocolSpec.errorResponseMapperField().ifPresent(type::addField);
         ClientClassUtils.authSchemeCacheField(authSchemeSpecUtils).ifPresent(type::addField);
+        type.addFields(ClientClassUtils.resolverFields());
     }
 
     @Override

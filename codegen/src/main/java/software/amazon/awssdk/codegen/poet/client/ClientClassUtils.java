@@ -29,6 +29,7 @@ import com.squareup.javapoet.TypeName;
 import com.squareup.javapoet.TypeVariableName;
 import com.squareup.javapoet.WildcardTypeName;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -65,12 +66,14 @@ import software.amazon.awssdk.core.SelectedAuthScheme;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
+import software.amazon.awssdk.core.endpoint.EndpointResolver;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.core.retry.RetryMode;
 import software.amazon.awssdk.core.signer.Signer;
+import software.amazon.awssdk.core.spi.identity.AuthSchemeOptionsResolver;
 import software.amazon.awssdk.endpoints.Endpoint;
 import software.amazon.awssdk.http.auth.spi.scheme.AuthSchemeOption;
 import software.amazon.awssdk.metrics.MetricCollector;
@@ -437,6 +440,21 @@ public final class ClientClassUtils {
         }
 
         return builder.build();
+    }
+
+    /**
+     * Returns the fields that hold the client's {@code resolveAuthSchemeOptions} and {@code resolveEndpoint} callbacks.
+     * Every operation passes both to its execution params, and a bound method reference is a new object each time it is
+     * evaluated, so the operations read these fields instead.
+     */
+    static List<FieldSpec> resolverFields() {
+        return Arrays.asList(
+            FieldSpec.builder(AuthSchemeOptionsResolver.class, "authSchemeOptionsResolver", PRIVATE, Modifier.FINAL)
+                     .initializer("this::resolveAuthSchemeOptions")
+                     .build(),
+            FieldSpec.builder(EndpointResolver.class, "endpointResolver", PRIVATE, Modifier.FINAL)
+                     .initializer("this::resolveEndpoint")
+                     .build());
     }
 
     /**

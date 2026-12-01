@@ -27,6 +27,7 @@ import software.amazon.awssdk.core.client.config.SdkClientConfiguration;
 import software.amazon.awssdk.core.client.config.SdkClientOption;
 import software.amazon.awssdk.core.client.handler.ClientExecutionParams;
 import software.amazon.awssdk.core.client.handler.SyncClientHandler;
+import software.amazon.awssdk.core.endpoint.EndpointResolver;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.http.HttpResponseHandler;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
@@ -36,6 +37,7 @@ import software.amazon.awssdk.core.interceptor.trait.HttpChecksumRequired;
 import software.amazon.awssdk.core.internal.interceptor.trait.RequestCompression;
 import software.amazon.awssdk.core.metrics.CoreMetric;
 import software.amazon.awssdk.core.retry.RetryMode;
+import software.amazon.awssdk.core.spi.identity.AuthSchemeOptionsResolver;
 import software.amazon.awssdk.endpoints.Endpoint;
 import software.amazon.awssdk.http.auth.spi.scheme.AuthSchemeOption;
 import software.amazon.awssdk.metrics.MetricCollector;
@@ -115,6 +117,10 @@ final class DefaultDemoClient implements DemoClient {
 
     private final ConcurrentHashMap<String, List<AuthSchemeOption>> authSchemeCache = new ConcurrentHashMap<>();
 
+    private final AuthSchemeOptionsResolver authSchemeOptionsResolver = this::resolveAuthSchemeOptions;
+
+    private final EndpointResolver endpointResolver = this::resolveEndpoint;
+
     protected DefaultDemoClient(SdkClientConfiguration clientConfiguration) {
         this.clientHandler = new AwsSyncClientHandler(clientConfiguration);
         this.clientConfiguration = clientConfiguration.toBuilder().option(SdkClientOption.SDK_CLIENT, this)
@@ -164,7 +170,7 @@ final class DefaultDemoClient implements DemoClient {
                     .withOperationName("CountThings").withProtocolMetadata(protocolMetadata).withResponseHandler(responseHandler)
                     .withErrorResponseHandler(errorResponseHandler).withRequestConfiguration(clientConfiguration)
                     .withInput(countThingsRequest).withMetricCollector(apiCallMetricCollector)
-                    .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions).withEndpointResolver(this::resolveEndpoint)
+                    .withAuthSchemeOptionsResolver(authSchemeOptionsResolver).withEndpointResolver(endpointResolver)
                     .withMarshaller(new CountThingsRequestMarshaller(protocolFactory)));
         } finally {
             publishMetrics(metricPublishers, apiCallMetricCollector);
@@ -206,8 +212,8 @@ final class DefaultDemoClient implements DemoClient {
             return clientHandler.execute(clientProtocol.executionParams(DemoOperations.getThing())
                     .withProtocolMetadata(protocolMetadata).hostPrefixExpression(resolvedHostExpression)
                     .withRequestConfiguration(clientConfiguration).withInput(getThingRequest)
-                    .withMetricCollector(apiCallMetricCollector).withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
-                    .withEndpointResolver(this::resolveEndpoint));
+                    .withMetricCollector(apiCallMetricCollector).withAuthSchemeOptionsResolver(authSchemeOptionsResolver)
+                    .withEndpointResolver(endpointResolver));
         } finally {
             publishMetrics(metricPublishers, apiCallMetricCollector);
         }
@@ -245,7 +251,7 @@ final class DefaultDemoClient implements DemoClient {
             return clientHandler.execute(clientProtocol.executionParams(DemoOperations.listThings())
                     .withProtocolMetadata(protocolMetadata).withRequestConfiguration(clientConfiguration)
                     .withInput(listThingsRequest).withMetricCollector(apiCallMetricCollector)
-                    .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions).withEndpointResolver(this::resolveEndpoint));
+                    .withAuthSchemeOptionsResolver(authSchemeOptionsResolver).withEndpointResolver(endpointResolver));
         } finally {
             publishMetrics(metricPublishers, apiCallMetricCollector);
         }
@@ -286,8 +292,8 @@ final class DefaultDemoClient implements DemoClient {
                     .withRequestConfiguration(clientConfiguration)
                     .withInput(putThingRequest)
                     .withMetricCollector(apiCallMetricCollector)
-                    .withAuthSchemeOptionsResolver(this::resolveAuthSchemeOptions)
-                    .withEndpointResolver(this::resolveEndpoint)
+                    .withAuthSchemeOptionsResolver(authSchemeOptionsResolver)
+                    .withEndpointResolver(endpointResolver)
                     .putExecutionAttribute(SdkInternalExecutionAttribute.HTTP_CHECKSUM_REQUIRED, HttpChecksumRequired.create())
                     .putExecutionAttribute(SdkInternalExecutionAttribute.REQUEST_COMPRESSION,
                             RequestCompression.builder().encodings("gzip").isStreaming(false).build()));

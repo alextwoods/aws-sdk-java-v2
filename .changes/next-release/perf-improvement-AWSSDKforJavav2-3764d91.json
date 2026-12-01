@@ -1,0 +1,6 @@
+{
+    "type": "perf-improvement",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "Generated clients hold their auth scheme options and endpoint resolver callbacks in fields instead of creating two method references on every operation call."
+}
