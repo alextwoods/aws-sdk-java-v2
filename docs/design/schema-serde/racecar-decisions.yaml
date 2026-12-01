@@ -304,11 +304,14 @@
 
 - id: "H4"
   optimization: "Placeholder auth scheme once per client; `withHttpRequest`"
-  decision: "Deferred (later individual optimization)"
-  component: "The aws-core context factory (`AwsExecutionContextBuilder`) writes `RESOLVED_CHECKSUM_SPECS`, which builds the placeholder auth scheme per call"
-  reason: "Needs a change to `AwsExecutionContextBuilder` in aws-core, which every client uses. Values are correct either way; only allocations differ"
-  d6_decision: "Applied (re-implemented here)"
-  note: "D.6 records H4 as Applied. Task 3.25 added a per-client placeholder (`AuthSchemeResolutionCache`) to the duplicate request pipeline, which was never called and was removed with that pipeline"
+  decision: "Applied (re-implemented here)"
+  component: "`AwsInternalClientOption.PLACEHOLDER_AUTH_SCHEME` (aws-core, built once per client configuration and installed by `AwsExecutionContextBuilder` when the call has no auth scheme), `DefaultBaseSignRequest.putSignerProperties` (http-auth-spi, sign requests read signer properties through the `AuthSchemeOption`), `InterceptorContext.withHttpRequest` (sdk-core)"
+  reason: "Removes the per-call auth-scheme option rebuilds of the signing-name and signing-region writes, the signer-property copy and the interceptor-context rebuild; v1-parity step 5 experiment: v2-sync small-get app_cpu_us_per_op -6.9% (floor 1.8%, 12/12); v2-sync small-put app_cpu_us_per_op -6.5% (floor 3.0%, 12/12); v2-async small-get app_cpu_us_per_op -3.4% (floor 3.2%, 11/12); v2-async small-put app_cpu_us_per_op -3.5% (floor 3.8%, 11/12); alloc_bytes_per_op -5.3% to -9.3% on every V2 cell (12/12)"
+  classes: ["software.amazon.awssdk.awscore.internal.AwsInternalClientOption", "software.amazon.awssdk.http.auth.spi.internal.signer.DefaultBaseSignRequest", "software.amazon.awssdk.core.interceptor.InterceptorContext"]
+  applied_in_phase: 5
+  ab_record: "optimizations/V1P-step5.md"
+  note: "measured on the c6g.metal host, 6 pinned lanes, 12 reps (feature/pov/v1-parity 34055c05b90, b6222fa86cb, 3a2aefbe1f0 against 28de6e318a0): the keep rule returned REVERT because v2-async small-put fell 0.37 pp short of its floor; KEPT by user decision because v2-sync is the parity gate and gained beyond its floors at 12/12. Task 3.25's earlier per-client placeholder on the duplicate request pipeline was never called and was removed with that pipeline"
+
 - id: "H5"
   optimization: "Interceptor chain built once; per-hook target arrays; checksum validation as a direct call"
   decision: "Deferred (later individual optimization)"

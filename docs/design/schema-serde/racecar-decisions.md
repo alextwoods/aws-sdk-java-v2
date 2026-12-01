@@ -15,9 +15,9 @@ Edit `racecar-decisions.yaml` and regenerate this file with `python3 scripts/sch
 
 | Decision | Rows |
 |---|---:|
-| Applied (re-implemented here) | 5 |
+| Applied (re-implemented here) | 6 |
 | Superseded | 8 |
-| Deferred (later individual optimization) | 22 |
+| Deferred (later individual optimization) | 21 |
 | Rejected | 9 |
 | Total | 44 |
 
@@ -61,7 +61,7 @@ Edit `racecar-decisions.yaml` and regenerate this file with `python3 scripts/sch
 | H1 | Flat strided-array request headers (`StridedHeaders`) | Deferred (later individual optimization) | `http-client-spi` request headers | Changes `Builder.headers()` to a snapshot; needs its own API review. The new path keeps today's behavior | — |
 | H2 | Per-entry header iteration (`FlatHeaderAccess`) | Deferred (later individual optimization) | Signer, Apache5 and CRT adapters | Depends on H1 | — |
 | H3 | One-object structure construction | Rejected | — | +0.7…+2.2% | — |
-| H4 | Placeholder auth scheme once per client; `withHttpRequest` | Deferred (later individual optimization) | The aws-core context factory (`AwsExecutionContextBuilder`) writes `RESOLVED_CHECKSUM_SPECS`, which builds the placeholder auth scheme per call | Needs a change to `AwsExecutionContextBuilder` in aws-core, which every client uses. Values are correct either way; only allocations differ | — |
+| H4 | Placeholder auth scheme once per client; `withHttpRequest` | Applied (re-implemented here) ([A/B record](optimizations/V1P-step5.md)) | `AwsInternalClientOption.PLACEHOLDER_AUTH_SCHEME` (aws-core, built once per client configuration and installed by `AwsExecutionContextBuilder` when the call has no auth scheme), `DefaultBaseSignRequest.putSignerProperties` (http-auth-spi, sign requests read signer properties through the `AuthSchemeOption`), `InterceptorContext.withHttpRequest` (sdk-core) | Removes the per-call auth-scheme option rebuilds of the signing-name and signing-region writes, the signer-property copy and the interceptor-context rebuild; v1-parity step 5 experiment: v2-sync small-get app_cpu_us_per_op -6.9% (floor 1.8%, 12/12); v2-sync small-put app_cpu_us_per_op -6.5% (floor 3.0%, 12/12); v2-async small-get app_cpu_us_per_op -3.4% (floor 3.2%, 11/12); v2-async small-put app_cpu_us_per_op -3.5% (floor 3.8%, 11/12); alloc_bytes_per_op -5.3% to -9.3% on every V2 cell (12/12) | Phase 5 |
 | H5 | Interceptor chain built once; per-hook target arrays; checksum validation as a direct call | Deferred (later individual optimization) | `ExecutionInterceptorChain` | Changes interceptor list membership; needs its own API review. The new path keeps the legacy interceptor list and order (task 3.29) | — |
 | H6 | BDD endpoints and result cache | Deferred (later individual optimization) | Generated endpoint provider (unchanged) | Independent of the new path | — |
 | H7 | Auth resolution cached per client | Deferred (later individual optimization) | The shared pipeline resolves the auth scheme per call, unchanged | Per-client configuration computed once | 3.25 |
@@ -84,7 +84,6 @@ Where the implementation differs from D.6, the table above records the implement
 | E10 | Applied (re-implemented here) | Deferred (later individual optimization) |
 | E11 | Applied (re-implemented here) | Deferred (later individual optimization) |
 | E14 | Superseded | Deferred (later individual optimization) |
-| H4 | Applied (re-implemented here) | Deferred (later individual optimization) |
 | H7 | Applied (re-implemented here) | Deferred (later individual optimization) |
 | H8 | Applied (re-implemented here) | Deferred (later individual optimization) |
 | H9 | Applied (re-implemented here) | Deferred (later individual optimization) |
@@ -110,7 +109,7 @@ Notes:
 - **E12**: measured on the m6g.metal host (cand/E12 7cd6a5db432, the cherry-pick of opt/E12 d5afded9407): KEEP, both CRT targets saved about 2.4 KB/op; merged.
 - **E13**: measured on the m6g.metal host (cand/E13 ead9adec9b1, the cherry-pick of opt/E13 d96199de214, which changes `AuthSchemeResolver.applyInterceptorModifiedProperties`, run on every call after endpoint resolution): REVERT, because the v2-sync targets saved 123 and 51 B/op, inside their 0.5% and 0.9% floors; not merged. Smithy-java 1f68318ce was not combined: the matching merge copies on every harness call either way (E13.md).
 - **E14**: D.6 records E14 as Superseded by a union `ShapeBuilder` whose `InnerDeserializer` calls the direct `fromX` factory with no `EnumSet`. Task 3.7 generated the builder-based reader instead (golden file `codegen/src/test/resources/.../poet/model/schemaserde/choice.java`), so the optimization is not in the code.
-- **H4**: D.6 records H4 as Applied. Task 3.25 added a per-client placeholder (`AuthSchemeResolutionCache`) to the duplicate request pipeline, which was never called and was removed with that pipeline.
+- **H4**: measured on the c6g.metal host, 6 pinned lanes, 12 reps (feature/pov/v1-parity 34055c05b90, b6222fa86cb, 3a2aefbe1f0 against 28de6e318a0): the keep rule returned REVERT because v2-async small-put fell 0.37 pp short of its floor; KEPT by user decision because v2-sync is the parity gate and gained beyond its floors at 12/12. Task 3.25's earlier per-client placeholder on the duplicate request pipeline was never called and was removed with that pipeline.
 - **H7**: Implemented on the duplicate schema-serde request pipeline, which the shared request pipeline replaced; removed with it. Can be proposed later as a change to the shared pipeline.
 - **H8**: Implemented on the duplicate schema-serde request pipeline, which the shared request pipeline replaced; removed with it. Can be proposed later as a change to the shared pipeline.
 - **H9**: Implemented on the duplicate schema-serde request pipeline, which the shared request pipeline replaced; removed with it. Can be proposed later as a change to the shared pipeline.
