@@ -29,6 +29,7 @@ import software.amazon.awssdk.core.interceptor.SdkExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.SdkInternalExecutionAttribute;
 import software.amazon.awssdk.core.internal.http.HttpClientDependencies;
 import software.amazon.awssdk.core.internal.http.RequestExecutionContext;
+import software.amazon.awssdk.core.internal.http.auth.AuthSchemeResolutionCache;
 import software.amazon.awssdk.core.internal.http.pipeline.MutableRequestToRequestPipeline;
 import software.amazon.awssdk.core.spi.identity.AuthSchemeOptionsResolver;
 import software.amazon.awssdk.core.spi.identity.RequestIdentityProviderResolver;
@@ -53,7 +54,11 @@ public final class AuthSchemeResolutionStage implements MutableRequestToRequestP
     private static final String SIGV4A_SCHEME_ID = "aws.auth#sigv4a";
     private static final String BEARER_SCHEME_ID = "smithy.api#httpBearerAuth";
 
+    private final AuthSchemeResolutionCache resolutionCache;
+
     public AuthSchemeResolutionStage(HttpClientDependencies dependencies) {
+        this.resolutionCache = dependencies != null ? dependencies.authSchemeResolutionCache()
+                                                    : new AuthSchemeResolutionCache();
     }
 
     @Override
@@ -87,13 +92,9 @@ public final class AuthSchemeResolutionStage implements MutableRequestToRequestP
             executionAttributes.getAttribute(SdkExecutionAttribute.API_CALL_METRIC_COLLECTOR);
 
         SelectedAuthScheme<? extends Identity> selectedAuthScheme =
-            AuthSchemeResolver.selectAuthScheme(authOptions, authSchemes, identityProviders, metricCollector);
+            selectAuthScheme(authOptions, authSchemes, identityProviders, existing, executionAttributes, metricCollector);
 
-        executionAttributes.putAttribute(SdkInternalExecutionAttribute.AUTH_SCHEME_SNAPSHOT_POST_INTERCEPTORS,
-                                         executionAttributes.getAttribute(SdkInternalExecutionAttribute.SELECTED_AUTH_SCHEME));
-
-        selectedAuthScheme = AuthSchemeResolver.mergePreExistingAuthSchemeProperties(selectedAuthScheme, executionAttributes);
-
+        executionAttributes.putAttribute(SdkInternalExecutionAttribute.AUTH_SCHEME_SNAPSHOT_POST_INTERCEPTORS, existing);
         executionAttributes.putAttribute(SdkInternalExecutionAttribute.SELECTED_AUTH_SCHEME, selectedAuthScheme);
 
         Consumer<ExecutionAttributes> signingMethodUpdater =
@@ -105,6 +106,44 @@ public final class AuthSchemeResolutionStage implements MutableRequestToRequestP
         recordBusinessMetrics(selectedAuthScheme, sdkRequest, executionAttributes);
 
         return request;
+    }
+
+    /**
+     * Does what {@link AuthSchemeResolver#selectAuthScheme} followed by
+     * {@link AuthSchemeResolver#mergePreExistingAuthSchemeProperties} does, taking the part that does not depend on the
+     * call from the client's cache when the inputs are the same instances as for the retained entry. The merge is only
+     * cached when no interceptor replaced the pre-existing auth scheme's option: otherwise it depends on what the
+     * interceptor changed, and is computed every time.
+     */
+    private SelectedAuthScheme<? extends Identity> selectAuthScheme(List<AuthSchemeOption> authOptions,
+                                                                    Map<String, AuthScheme<?>> authSchemes,
+                                                                    IdentityProviders identityProviders,
+                                                                    SelectedAuthScheme<?> existing,
+                                                                    ExecutionAttributes executionAttributes,
+                                                                    MetricCollector metricCollector) {
+        SelectedAuthScheme<?> beforeInterceptors =
+            executionAttributes.getAttribute(SdkInternalExecutionAttribute.AUTH_SCHEME_SNAPSHOT_PRE_INTERCEPTORS);
+        AuthSchemeOption existingOption = existing == null ? null : existing.authSchemeOption();
+        boolean cacheable = existing == null
+                            || (beforeInterceptors != null && beforeInterceptors.authSchemeOption() == existingOption);
+
+        if (cacheable) {
+            AuthSchemeResolver.Resolution<? extends Identity> cached =
+                resolutionCache.lookup(authOptions, authSchemes, identityProviders, existingOption);
+            if (cached != null) {
+                return cached.select(metricCollector);
+            }
+        }
+
+        AuthSchemeResolver.Resolution<? extends Identity> resolution =
+            AuthSchemeResolver.resolve(authOptions, authSchemes, identityProviders);
+        AuthSchemeOption merged =
+            AuthSchemeResolver.mergePreExistingProperties(resolution.authSchemeOption(), existing, beforeInterceptors);
+        resolution = resolution.withAuthSchemeOption(merged);
+        if (cacheable) {
+            resolutionCache.store(authOptions, authSchemes, identityProviders, existingOption, resolution);
+        }
+        return resolution.select(metricCollector);
     }
 
     private List<AuthSchemeOption> resolveAuthSchemeOptions(ExecutionAttributes executionAttributes, SdkRequest request) {

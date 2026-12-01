@@ -1,0 +1,6 @@
+{
+    "type": "perf-improvement",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "Reuse the selected auth scheme option, signer and identity provider across requests of a client when the auth scheme inputs are unchanged, resolving only the identity per request."
+}

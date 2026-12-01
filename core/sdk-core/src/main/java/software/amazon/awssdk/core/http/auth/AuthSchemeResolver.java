@@ -101,21 +101,42 @@ public final class AuthSchemeResolver {
             Map<String, AuthScheme<?>> authSchemes,
             IdentityProviders identityProviders,
             MetricCollector metricCollector) {
+        return resolve(authOptions, authSchemes, identityProviders).select(metricCollector);
+    }
+
+    /**
+     * Returns the part of {@link #selectAuthScheme} that does not depend on the call: the selected option, its signer,
+     * its identity provider and the identity request built from the option's identity properties. Calling
+     * {@link Resolution#select(MetricCollector)} on the result resolves the identity and returns what
+     * {@link #selectAuthScheme} returns.
+     * <p>
+     * The result depends only on the three arguments, so a caller that sees the same argument instances again may keep
+     * it and only call {@link Resolution#select(MetricCollector)} per call.
+     *
+     * @param authOptions List of auth scheme options to try in order
+     * @param authSchemes Map of available auth schemes
+     * @param identityProviders Identity providers to use for resolving identity
+     * @return The resolution for the first option that has an enabled scheme, an identity provider and a signer
+     * @throws SdkException if no auth scheme could be selected
+     */
+    public static Resolution<? extends Identity> resolve(List<AuthSchemeOption> authOptions,
+                                                         Map<String, AuthScheme<?>> authSchemes,
+                                                         IdentityProviders identityProviders) {
 
         List<Supplier<String>> discardedReasons = new ArrayList<>();
 
         for (AuthSchemeOption authOption : authOptions) {
             AuthScheme<?> authScheme = authSchemes.get(authOption.schemeId());
-            SelectedAuthScheme<? extends Identity> selectedAuthScheme = trySelectAuthScheme(
-                authOption, authScheme, identityProviders, discardedReasons, metricCollector);
+            Resolution<? extends Identity> resolution =
+                tryResolve(authOption, authScheme, identityProviders, discardedReasons);
 
-            if (selectedAuthScheme != null) {
+            if (resolution != null) {
                 if (!discardedReasons.isEmpty()) {
                     LOG.debug(() -> String.format("%s auth will be used, discarded: '%s'",
                         authOption.schemeId(),
                         discardedReasons.stream().map(Supplier::get).collect(Collectors.joining(", "))));
                 }
-                return selectedAuthScheme;
+                return resolution;
             }
         }
 
@@ -123,6 +144,57 @@ public final class AuthSchemeResolver {
             .message("Failed to determine how to authenticate the user: " +
                      discardedReasons.stream().map(Supplier::get).collect(Collectors.joining(", ")))
             .build();
+    }
+
+    /**
+     * An auth scheme selected by {@link #resolve} whose identity has not been resolved yet.
+     *
+     * @param <T> The identity type
+     */
+    public static final class Resolution<T extends Identity> {
+        private final AuthSchemeOption authSchemeOption;
+        private final HttpSigner<T> signer;
+        private final IdentityProvider<T> identityProvider;
+        private final ResolveIdentityRequest identityRequest;
+
+        private Resolution(AuthSchemeOption authSchemeOption,
+                           HttpSigner<T> signer,
+                           IdentityProvider<T> identityProvider,
+                           ResolveIdentityRequest identityRequest) {
+            this.authSchemeOption = authSchemeOption;
+            this.signer = signer;
+            this.identityProvider = identityProvider;
+            this.identityRequest = identityRequest;
+        }
+
+        /**
+         * Returns the auth scheme option that {@link #select(MetricCollector)} puts on the selected auth scheme.
+         */
+        public AuthSchemeOption authSchemeOption() {
+            return authSchemeOption;
+        }
+
+        /**
+         * Returns this resolution with a different auth scheme option, for example the selected option with a
+         * pre-existing scheme's properties merged in. The identity request is still the one built from the selected
+         * option, as when the merge runs after {@link #selectAuthScheme}.
+         */
+        public Resolution<T> withAuthSchemeOption(AuthSchemeOption option) {
+            if (option == authSchemeOption) {
+                return this;
+            }
+            return new Resolution<>(option, signer, identityProvider, identityRequest);
+        }
+
+        /**
+         * Resolves the identity and returns the selected auth scheme for this call.
+         *
+         * @param metricCollector Optional metric collector for recording identity fetch duration
+         */
+        public SelectedAuthScheme<T> select(MetricCollector metricCollector) {
+            CompletableFuture<? extends T> identity = resolveIdentity(identityProvider, identityRequest, metricCollector);
+            return new SelectedAuthScheme<>(identity, signer, authSchemeOption);
+        }
     }
 
     /**
@@ -147,23 +219,44 @@ public final class AuthSchemeResolver {
         SelectedAuthScheme<?> authSchemeBeforeInterceptors =
             executionAttributes.getAttribute(SdkInternalExecutionAttribute.AUTH_SCHEME_SNAPSHOT_PRE_INTERCEPTORS);
 
+        return new SelectedAuthScheme<>(
+            selectedAuthScheme.identity(),
+            selectedAuthScheme.signer(),
+            mergePreExistingProperties(selectedAuthScheme.authSchemeOption(), existingAuthScheme,
+                                       authSchemeBeforeInterceptors)
+        );
+    }
+
+    /**
+     * Returns {@code selectedOption} with the properties of a pre-existing auth scheme merged in, as
+     * {@link #mergePreExistingAuthSchemeProperties} does. The result depends only on the arguments.
+     *
+     * @param selectedOption The freshly resolved auth scheme option
+     * @param existingAuthScheme The auth scheme on the execution attributes before resolution, potentially modified by
+     * interceptors, or null
+     * @param authSchemeBeforeInterceptors The snapshot of that auth scheme taken before interceptors ran, or null
+     * @return The merged option, or {@code selectedOption} if there is no pre-existing auth scheme
+     */
+    public static AuthSchemeOption mergePreExistingProperties(AuthSchemeOption selectedOption,
+                                                              SelectedAuthScheme<?> existingAuthScheme,
+                                                              SelectedAuthScheme<?> authSchemeBeforeInterceptors) {
+        if (existingAuthScheme == null) {
+            return selectedOption;
+        }
+
         // If no interceptor modified the auth scheme option, skip the diff logic. Still merge existing properties with
         // putIfAbsent so that properties from the initial placeholder (e.g., REGION_NAME) carry over to the
         // freshly resolved scheme.
         if (authSchemeBeforeInterceptors != null &&
             authSchemeBeforeInterceptors.authSchemeOption() == existingAuthScheme.authSchemeOption()) {
-            AuthSchemeOption.Builder mergedOption = selectedAuthScheme.authSchemeOption().toBuilder();
+            AuthSchemeOption.Builder mergedOption = selectedOption.toBuilder();
             existingAuthScheme.authSchemeOption().forEachSignerProperty(mergedOption::putSignerPropertyIfAbsent);
             existingAuthScheme.authSchemeOption().forEachIdentityProperty(mergedOption::putIdentityPropertyIfAbsent);
-            return new SelectedAuthScheme<>(
-                selectedAuthScheme.identity(),
-                selectedAuthScheme.signer(),
-                mergedOption.build()
-            );
+            return mergedOption.build();
         }
 
         // Start with the freshly resolved auth scheme as the base.
-        AuthSchemeOption.Builder mergedOption = selectedAuthScheme.authSchemeOption().toBuilder();
+        AuthSchemeOption.Builder mergedOption = selectedOption.toBuilder();
 
         // For each signer property on the interceptor-modified scheme:
         // If the interceptor changed it (differs from pre-interceptor snapshot), apply interceptor override
@@ -181,11 +274,7 @@ public final class AuthSchemeResolver {
 
         existingAuthScheme.authSchemeOption().forEachIdentityProperty(mergedOption::putIdentityPropertyIfAbsent);
 
-        return new SelectedAuthScheme<>(
-            selectedAuthScheme.identity(),
-            selectedAuthScheme.signer(),
-            mergedOption.build()
-        );
+        return mergedOption.build();
     }
 
     /**
@@ -247,12 +336,11 @@ public final class AuthSchemeResolver {
         }
     }
 
-    private static <T extends Identity> SelectedAuthScheme<T> trySelectAuthScheme(
+    private static <T extends Identity> Resolution<T> tryResolve(
             AuthSchemeOption authOption,
             AuthScheme<T> authScheme,
             IdentityProviders identityProviders,
-            List<Supplier<String>> discardedReasons,
-            MetricCollector metricCollector) {
+            List<Supplier<String>> discardedReasons) {
 
         if (authScheme == null) {
             discardedReasons.add(() -> String.format("'%s' is not enabled for this request.", authOption.schemeId()));
@@ -278,10 +366,7 @@ public final class AuthSchemeResolver {
         ResolveIdentityRequest.Builder identityRequestBuilder = ResolveIdentityRequest.builder();
         authOption.forEachIdentityProperty(identityRequestBuilder::putProperty);
 
-        CompletableFuture<? extends T> identity = resolveIdentity(
-            identityProvider, identityRequestBuilder.build(), metricCollector);
-
-        return new SelectedAuthScheme<>(identity, signer, authOption);
+        return new Resolution<>(authOption, signer, identityProvider, identityRequestBuilder.build());
     }
 
     private static <T extends Identity> CompletableFuture<? extends T> resolveIdentity(
