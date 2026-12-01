@@ -64,6 +64,7 @@ import software.amazon.awssdk.http.async.SdkHttpContentPublisher;
 import software.amazon.awssdk.metrics.MetricCollector;
 import software.amazon.awssdk.utils.CompletableFutureUtils;
 import software.amazon.awssdk.utils.Logger;
+import software.amazon.awssdk.utils.Validate;
 
 /**
  * Delegate to the HTTP implementation to make an HTTP request and receive the response.
@@ -141,7 +142,9 @@ public final class MakeAsyncHttpRequestStage<OutputT>
         SdkHttpContentPublisher basePublisher = context.requestProvider() == null
                                                   ? new SimpleHttpContentPublisher(request)
                                                   : new SdkHttpContentPublisherAdapter(context.requestProvider());
-        SdkHttpContentPublisher requestProvider = wrapWithMetricsTracking(basePublisher, context);
+        SdkHttpContentPublisher requestProvider = MetricUtils.collectsMetrics(context.attemptMetricCollector())
+                                                  ? wrapWithMetricsTracking(basePublisher, context)
+                                                  : basePublisher;
         // Set content length if it hasn't been set already.
         SdkHttpFullRequest requestWithContentLength = getRequestWithContentLength(request, requestProvider);
 
@@ -204,15 +207,18 @@ public final class MakeAsyncHttpRequestStage<OutputT>
                                                          AsyncExecuteRequest.Builder executeRequestBuilder,
                                                          TransformingAsyncResponseHandler<Response<OutputT>> responseHandler) {
         MetricCollector metricCollector = context.attemptMetricCollector();
+        boolean collectsMetrics = MetricUtils.collectsMetrics(metricCollector);
         AtomicBoolean responseBodyComplete = new AtomicBoolean(false);
-        ReadMetricsTrackingResponseHandler<Response<OutputT>> wrappedResponseHandler =
-            new ReadMetricsTrackingResponseHandler<>(
-                new BodyCompletionTrackingResponseHandler<>(responseHandler, responseBodyComplete), context);
+        TransformingAsyncResponseHandler<Response<OutputT>> completionTrackingResponseHandler =
+            new BodyCompletionTrackingResponseHandler<>(responseHandler, responseBodyComplete);
+        TransformingAsyncResponseHandler<Response<OutputT>> wrappedResponseHandler =
+            collectsMetrics ? new ReadMetricsTrackingResponseHandler<>(completionTrackingResponseHandler, context)
+                            : completionTrackingResponseHandler;
 
         AsyncExecuteRequest executeRequest = executeRequestBuilder.responseHandler(wrappedResponseHandler)
                                                                   .build();
 
-        long startTime = MetricUtils.resetApiCallAttemptStartNanoTime(context);
+        long startTime = collectsMetrics ? MetricUtils.resetApiCallAttemptStartNanoTime(context) : 0L;
         CompletableFuture<Void> httpClientFuture = sdkAsyncHttpClient.execute(executeRequest);
         abortSignal.whenComplete((ignored, cause) -> {
             if (responseBodyComplete.get()) {
@@ -226,6 +232,13 @@ public final class MakeAsyncHttpRequestStage<OutputT>
                                               cause));
             }
         });
+
+        if (!collectsMetrics) {
+            // The metrics path fails the call when it chains onto a null future; fail it here too instead of leaving it
+            // pending forever.
+            return Validate.notNull(httpClientFuture, "The SdkAsyncHttpClient returned a null future from execute(). "
+                                                      + "It must return a future that completes when the request ends.");
+        }
 
         CompletableFuture<Void> result = httpClientFuture.whenComplete((r, t) -> {
             long d = System.nanoTime() - startTime;

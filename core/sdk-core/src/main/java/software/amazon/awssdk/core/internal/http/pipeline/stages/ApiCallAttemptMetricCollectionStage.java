@@ -16,6 +16,7 @@
 package software.amazon.awssdk.core.internal.http.pipeline.stages;
 
 import static software.amazon.awssdk.core.internal.util.MetricUtils.collectHttpMetrics;
+import static software.amazon.awssdk.core.internal.util.MetricUtils.collectsMetrics;
 import static software.amazon.awssdk.core.internal.util.MetricUtils.createAttemptMetricsCollector;
 
 import java.time.Duration;
@@ -50,6 +51,10 @@ public final class ApiCallAttemptMetricCollectionStage<OutputT> implements Reque
     public Response<OutputT> execute(SdkHttpFullRequest input, RequestExecutionContext context) throws Exception {
         MetricCollector apiCallAttemptMetrics = createAttemptMetricsCollector(context);
         context.attemptMetricCollector(apiCallAttemptMetrics);
+        if (!collectsMetrics(apiCallAttemptMetrics)) {
+            // The stages that read the per-attempt counters make the same check, so the counters are not created.
+            return wrapped.execute(input, context);
+        }
         reportBackoffDelay(context);
 
         resetBytesRead(context);
