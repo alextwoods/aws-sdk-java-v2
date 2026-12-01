@@ -1,0 +1,6 @@
+{
+    "type": "perf-improvement",
+    "category": "AWS SDK for Java v2",
+    "contributor": "",
+    "description": "Execution interceptor chains now invoke each interceptor only for the hooks it implements, instead of calling every hook on every interceptor."
+}
