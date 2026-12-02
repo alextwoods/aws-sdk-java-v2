@@ -1,0 +1,15 @@
+# Basket v1 weights for the weighted geomean. aggregate.py normalises them (these raw weights total 105, so the 50% iterate group is 47.6% after normalising).
+# Group shares come from agent session logs; the split inside a group is stated in the note column.
+item	weight	group	note
+B1	6	cold/warm reactor build (12%)	B1-B2 share split evenly
+B2	6	cold/warm reactor build (12%)	B1-B2 share split evenly
+B3	14	warm single-module install (14%)	
+B4	16.00	iterate (50%)	40 of the 50 points split by agent build hours: sdk-core 3.8 h of 9.5 h
+B5	5	iterate (50%)	utils: assumed 5 points (no agent-hours figure)
+B6	7.58	iterate (50%)	s3 1.8 h of 9.5 h
+B7	16.42	iterate (50%)	codegen-generated-classes-test 3.9 h of 9.5 h
+B8	15.61	single test (23%)	23 points split by module hours: sdk-core 3.8 of 5.6
+B9	7.39	single test (23%)	s3 1.8 of 5.6
+B10	5	iterate (50%)	two-module verify: assumed 5 points
+B11	3	codegen change (assumed)	a few percent by assumption
+B12	3	clean verify (assumed)	a few percent by assumption

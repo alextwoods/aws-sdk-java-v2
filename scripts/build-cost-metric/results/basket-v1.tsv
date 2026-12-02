@@ -1,0 +1,86 @@
+basket	tree	commit	round	item	start_utc	wall_s	parts_s	exit	restore_exit	load1	downloads	devwarn	tests	failed_classes	bytecode	genout	gen_newer	codegen_skip_gen	log_prefix	console_tests	console_failed
+v1	master	8e8ea9638fd	0	B1	2026-12-02T01:55:37Z	102.42	102.41	0		0.09	0	0						0/0	logs/B1-r0		
+v1	master	8e8ea9638fd	0	B12	2026-12-02T02:00:16Z	498.14	181.70+316.43	0		1.29	9	0	core/sdk-core=2422/0/0/282;services/s3=2233/0/0/78				services/s3=737	0/0	logs/B12-r0	sdk-core=2422/0/0/282;s3=2233/0/0/78	
+v1	master	8e8ea9638fd	1	B1	2026-12-02T02:18:24Z	109.37	109.36	0		0.61	0	0						0/0	logs/B1-r1		
+v1	master	8e8ea9638fd	1	B2	2026-12-02T02:22:01Z	103.55	103.54	0		2.42	0	0						0/0	logs/B2-r1		
+v1	master	8e8ea9638fd	1	B3	2026-12-02T02:25:24Z	65.20	65.19	0		2.92	0	0					services/s3=0	0/0	logs/B3-r1		
+v1	master	8e8ea9638fd	1	B4	2026-12-02T02:28:15Z	175.94	175.93	0	0	2.64	0	2	core/sdk-core=2422/0/0/282		ok:d854d5b4142a>320beec3a8bd>d854d5b4142a			0/0	logs/B4-r1	sdk-core=2422/0/0/282	
+v1	master	8e8ea9638fd	1	B5	2026-12-02T02:33:25Z	121.38	121.38	0	0	2.89	1	2	utils=955/0/0/156		ok:19867ea4d169>65ab191c5586>19867ea4d169			0/0	logs/B5-r1	utils=955/0/0/156	
+v1	master	8e8ea9638fd	1	B6	2026-12-02T02:37:08Z	317.26	317.26	0	0	2.57	0	2	services/s3=2233/0/0/78		ok:066b26e56ff1>43382e35d353>066b26e56ff1		services/s3=0	0/0	logs/B6-r1	s3=2233/0/0/78	
+v1	master	8e8ea9638fd	1	B7	2026-12-02T02:46:11Z	533.79	533.78	0		10.24	0	2	test/codegen-generated-classes-test=3753/0/0/1				test/codegen-generated-classes-test=0	0/0	logs/B7-r1	codegen-generated-classes-test=3753/0/0/1	
+v1	master	8e8ea9638fd	1	B8	2026-12-02T02:57:04Z	20.86	20.86	0		5.29	0	2	core/sdk-core=0/0/0/0					0/0	logs/B8-r1	sdk-core=3/0/0/0	
+v1	master	8e8ea9638fd	1	B9	2026-12-02T02:58:11Z	73.73	73.73	0		3.32	0	2	services/s3=0/0/0/0				services/s3=0	0/0	logs/B9-r1	s3=40/0/0/0	
+v1	master	8e8ea9638fd	1	B10	2026-12-02T03:00:24Z	473.60	473.60	0	0	1.92	0	2	core/sdk-core=2422/0/0/282;services/s3=2233/0/0/78		ok:d854d5b4142a>320beec3a8bd>d854d5b4142a		services/s3=0	0/0	logs/B10-r1	sdk-core=2422/0/0/282;s3=2233/0/0/78	
+v1	master	8e8ea9638fd	1	B11	2026-12-02T03:16:12Z	609.38	77.78+531.60	0	0	7.20	0	4	codegen=853/0/0/0;codegen-maven-plugin=none;test/codegen-generated-classes-test=3753/0/0/1		ok:a1448b79ad84>b8565785b232>a1448b79ad84	same:dd33a95866f0	test/codegen-generated-classes-test=0	0/0	logs/B11-r1	codegen=853/0/0/0;codegen-maven-plugin=0/0/0/0;codegen-generated-classes-test=3753/0/0/1	
+v1	master	8e8ea9638fd	1	B12	2026-12-02T03:29:55Z	489.35	176.58+312.76	0		5.92	0	0	core/sdk-core=2422/0/0/282;services/s3=2233/0/0/78				services/s3=737	0/0	logs/B12-r1	sdk-core=2422/0/0/282;s3=2233/0/0/78	
+v1	master	8e8ea9638fd	2	B1	2026-12-02T03:43:47Z	102.76	102.75	0		2.72	0	0						0/0	logs/B1-r2		
+v1	master	8e8ea9638fd	2	B2	2026-12-02T03:47:05Z	104.37	104.37	0		2.71	0	0						0/0	logs/B2-r2		
+v1	master	8e8ea9638fd	2	B3	2026-12-02T03:50:28Z	63.90	63.89	0		3.40	0	0					services/s3=0	0/0	logs/B3-r2		
+v1	master	8e8ea9638fd	2	B4	2026-12-02T03:53:19Z	176.91	176.91	0	0	2.72	0	2	core/sdk-core=2422/0/0/281		ok:d854d5b4142a>320beec3a8bd>d854d5b4142a			0/0	logs/B4-r2	sdk-core=2422/0/0/281	
+v1	master	8e8ea9638fd	2	B5	2026-12-02T03:58:23Z	120.84	120.84	0	0	3.88	0	2	utils=955/0/0/156		ok:19867ea4d169>65ab191c5586>19867ea4d169			0/0	logs/B5-r2	utils=955/0/0/156	
+v1	master	8e8ea9638fd	2	B6	2026-12-02T04:02:02Z	311.74	311.74	0	0	3.73	0	2	services/s3=2233/0/0/78		ok:066b26e56ff1>43382e35d353>066b26e56ff1		services/s3=0	0/0	logs/B6-r2	s3=2233/0/0/78	
+v1	master	8e8ea9638fd	2	B7	2026-12-02T04:11:08Z	534.10	534.09	0		11.57	0	2	test/codegen-generated-classes-test=3753/0/0/1				test/codegen-generated-classes-test=0	0/0	logs/B7-r2	codegen-generated-classes-test=3753/0/0/1	
+v1	master	8e8ea9638fd	2	B8	2026-12-02T04:22:02Z	20.49	20.49	0		4.89	0	2	core/sdk-core=0/0/0/0					0/0	logs/B8-r2	sdk-core=3/0/0/0	
+v1	master	8e8ea9638fd	2	B9	2026-12-02T04:23:10Z	74.13	74.12	0		2.49	0	2	services/s3=0/0/0/0				services/s3=0	0/0	logs/B9-r2	s3=40/0/0/0	
+v1	master	8e8ea9638fd	2	B10	2026-12-02T04:25:22Z	473.50	473.50	0	0	1.86	0	2	core/sdk-core=2422/0/0/282;services/s3=2233/0/0/78		ok:d854d5b4142a>320beec3a8bd>d854d5b4142a		services/s3=0	0/0	logs/B10-r2	sdk-core=2422/0/0/282;s3=2233/0/0/78	
+v1	master	8e8ea9638fd	2	B11	2026-12-02T04:41:08Z	587.93	72.63+515.29	0	0	9.49	0	4	codegen=853/0/0/0;codegen-maven-plugin=none;test/codegen-generated-classes-test=3753/0/0/1		ok:a1448b79ad84>b8565785b232>a1448b79ad84	same:dd33a95866f0	test/codegen-generated-classes-test=0	0/0	logs/B11-r2	codegen=853/0/0/0;codegen-maven-plugin=0/0/0/0;codegen-generated-classes-test=3753/0/0/1	
+v1	master	8e8ea9638fd	2	B12	2026-12-02T04:54:33Z	497.39	176.73+320.66	0		5.88	0	0	core/sdk-core=2422/0/0/282;services/s3=2233/0/0/78				services/s3=737	0/0	logs/B12-r2	sdk-core=2422/0/0/282;s3=2233/0/0/78	
+v1	master	8e8ea9638fd	3	B1	2026-12-02T05:08:22Z	109.27	109.26	0		3.60	0	0						0/0	logs/B1-r3		
+v1	master	8e8ea9638fd	3	B2	2026-12-02T05:11:41Z	105.17	105.17	0		3.03	0	0						0/0	logs/B2-r3		
+v1	master	8e8ea9638fd	3	B3	2026-12-02T05:15:05Z	65.79	65.79	0		3.14	0	0					services/s3=0	0/0	logs/B3-r3		
+v1	master	8e8ea9638fd	3	B4	2026-12-02T05:17:56Z	176.15	176.14	0	0	2.32	0	2	core/sdk-core=2422/0/0/282		ok:d854d5b4142a>320beec3a8bd>d854d5b4142a			0/0	logs/B4-r3	sdk-core=2422/0/0/282	
+v1	master	8e8ea9638fd	3	B5	2026-12-02T05:23:02Z	120.93	120.92	0	0	3.12	0	2	utils=955/0/0/156		ok:19867ea4d169>65ab191c5586>19867ea4d169			0/0	logs/B5-r3	utils=955/0/0/156	
+v1	master	8e8ea9638fd	3	B6	2026-12-02T05:26:41Z	309.98	309.97	0	0	3.66	0	2	services/s3=2233/0/0/78		ok:066b26e56ff1>43382e35d353>066b26e56ff1		services/s3=0	0/0	logs/B6-r3	s3=2233/0/0/78	
+v1	master	8e8ea9638fd	3	B7	2026-12-02T05:35:45Z	527.35	527.35	0		10.18	0	2	test/codegen-generated-classes-test=3753/0/0/1				test/codegen-generated-classes-test=0	0/0	logs/B7-r3	codegen-generated-classes-test=3753/0/0/1	
+v1	master	8e8ea9638fd	3	B8	2026-12-02T05:46:37Z	20.77	20.76	0		5.19	0	2	core/sdk-core=0/0/0/0					0/0	logs/B8-r3	sdk-core=3/0/0/0	
+v1	master	8e8ea9638fd	3	B9	2026-12-02T05:47:47Z	74.45	74.44	0		3.41	0	2	services/s3=0/0/0/0				services/s3=0	0/0	logs/B9-r3	s3=40/0/0/0	
+v1	master	8e8ea9638fd	3	B10	2026-12-02T05:50:02Z	475.71	475.70	0	0	1.80	0	2	core/sdk-core=2422/0/0/282;services/s3=2233/0/0/78		ok:d854d5b4142a>320beec3a8bd>d854d5b4142a		services/s3=0	0/0	logs/B10-r3	sdk-core=2422/0/0/282;s3=2233/0/0/78	
+v1	master	8e8ea9638fd	3	B11	2026-12-02T06:05:50Z	599.10	73.88+525.21	0	0	7.73	0	4	codegen=853/0/0/0;codegen-maven-plugin=none;test/codegen-generated-classes-test=3753/0/0/1		ok:a1448b79ad84>b8565785b232>a1448b79ad84	same:dd33a95866f0	test/codegen-generated-classes-test=0	0/0	logs/B11-r3	codegen=853/0/0/0;codegen-maven-plugin=0/0/0/0;codegen-generated-classes-test=3753/0/0/1	
+v1	master	8e8ea9638fd	3	B12	2026-12-02T06:19:37Z	491.04	177.09+313.94	0		5.08	0	0	core/sdk-core=2422/0/0/282;services/s3=2233/0/0/78				services/s3=737	0/0	logs/B12-r3	sdk-core=2422/0/0/282;s3=2233/0/0/78	
+v1	poc	1c70d93fdd9	0	B1	2026-12-02T01:57:54Z	59.36	59.36	0		1.91	44	0						0/6	logs/B1-r0		
+v1	poc	1c70d93fdd9	0	B12	2026-12-02T02:08:46Z	299.74	123.97+175.76	0		2.88	9	0	core/sdk-core=2422/0/0/282;services/s3=2233/0/0/78				services/s3=737	0/1	logs/B12-r0	sdk-core=2422/0/0/282;s3=2233/0/0/78	
+v1	poc	1c70d93fdd9	1	B1	2026-12-02T02:20:46Z	58.55	58.54	0		1.85	0	0						0/6	logs/B1-r1		
+v1	poc	1c70d93fdd9	1	B2	2026-12-02T02:24:02Z	18.02	18.02	0		2.40	0	0						6/0	logs/B2-r1		
+v1	poc	1c70d93fdd9	1	B3	2026-12-02T02:27:42Z	14.60	14.59	0		3.33	0	0					services/s3=0	1/0	logs/B3-r1		
+v1	poc	1c70d93fdd9	1	B4	2026-12-02T02:32:06Z	41.10	41.09	0	0	1.29	0	0	core/sdk-core=2422/0/0/282		ok:d854d5b4142a>320beec3a8bd>d854d5b4142a			0/0	logs/B4-r1	sdk-core=2422/0/0/282	
+v1	poc	1c70d93fdd9	1	B5	2026-12-02T02:36:11Z	24.75	24.75	0	0	1.62	0	0	utils=955/0/0/156		ok:19867ea4d169>65ab191c5586>19867ea4d169			0/0	logs/B5-r1	utils=955/0/0/156	
+v1	poc	1c70d93fdd9	1	B6	2026-12-02T02:43:49Z	106.56	106.55	0	0	1.88	0	0	services/s3=2233/0/0/78		ok:066b26e56ff1>43382e35d353>066b26e56ff1		services/s3=0	1/0	logs/B6-r1	s3=2233/0/0/78	
+v1	poc	1c70d93fdd9	1	B7	2026-12-02T02:55:26Z	77.11	77.11	0		0.80	0	0	test/codegen-generated-classes-test=3747/0/0/1				test/codegen-generated-classes-test=0	1/0	logs/B7-r1	codegen-generated-classes-test=3769/0/0/1	
+v1	poc	1c70d93fdd9	1	B8	2026-12-02T02:57:38Z	6.85	6.84	0		3.99	0	0	core/sdk-core=3/0/0/0					0/0	logs/B8-r1	sdk-core=3/0/0/0	
+v1	poc	1c70d93fdd9	1	B9	2026-12-02T02:59:50Z	10.27	10.27	0		2.72	0	0	services/s3=40/0/0/0				services/s3=0	1/0	logs/B9-r1	s3=40/0/0/0	
+v1	poc	1c70d93fdd9	1	B10	2026-12-02T03:10:00Z	128.16	128.15	1	0	2.41	0	0	core/sdk-core=2422/0/0/282;services/s3=2233/0/1/78	S3CrtBorrowedBufferChecksumWireMockTest	ok:d854d5b4142a>320beec3a8bd>d854d5b4142a		services/s3=737	0/1	logs/B10-r1	sdk-core=2422/0/0/282;s3=2233/0/1/78	S3CrtBorrowedBufferChecksumWireMockTest
+v1	poc	1c70d93fdd9	1	B10	2026-12-02T03:13:04Z	126.61	126.60	0	0	7.86	0	0	core/sdk-core=2422/0/0/282;services/s3=2233/0/0/78		ok:d854d5b4142a>320beec3a8bd>d854d5b4142a		services/s3=737	0/1	logs/B10-r1-a2	sdk-core=2422/0/0/282;s3=2233/0/0/78	
+v1	poc	1c70d93fdd9	1	B11	2026-12-02T03:26:51Z	145.91	51.87+94.03	0	0	1.71	0	0	codegen=1441/0/0/0;codegen-maven-plugin=119/0/0/0;test/codegen-generated-classes-test=3753/0/0/1		ok:a1448b79ad84>b8565785b232>a1448b79ad84	same:cefb1bf2424f	test/codegen-generated-classes-test=2528	0/1	logs/B11-r1	codegen=1441/0/0/0;codegen-maven-plugin=119/0/0/0;codegen-generated-classes-test=3769/0/0/1	
+v1	poc	1c70d93fdd9	1	B12	2026-12-02T03:38:26Z	295.63	120.77+174.85	0		1.89	0	0	core/sdk-core=2422/0/0/282;services/s3=2233/0/0/78				services/s3=737	0/1	logs/B12-r1	sdk-core=2422/0/0/282;s3=2233/0/0/78	
+v1	poc	1c70d93fdd9	2	B1	2026-12-02T03:45:49Z	58.39	58.39	0		2.24	0	0						0/6	logs/B1-r2		
+v1	poc	1c70d93fdd9	2	B2	2026-12-02T03:49:06Z	18.12	18.12	0		2.75	0	0						6/0	logs/B2-r2		
+v1	poc	1c70d93fdd9	2	B3	2026-12-02T03:52:44Z	14.47	14.47	0		3.61	0	0					services/s3=0	1/0	logs/B3-r2		
+v1	poc	1c70d93fdd9	2	B4	2026-12-02T03:57:07Z	40.88	40.88	0	0	1.66	0	0	core/sdk-core=2422/0/0/282		ok:d854d5b4142a>320beec3a8bd>d854d5b4142a			0/0	logs/B4-r2	sdk-core=2422/0/0/282	
+v1	poc	1c70d93fdd9	2	B5	2026-12-02T04:01:07Z	24.59	24.59	0	0	2.02	0	0	utils=955/0/0/156		ok:19867ea4d169>65ab191c5586>19867ea4d169			0/0	logs/B5-r2	utils=955/0/0/156	
+v1	poc	1c70d93fdd9	2	B6	2026-12-02T04:08:46Z	105.68	105.68	0	0	2.14	0	0	services/s3=2233/0/0/78		ok:066b26e56ff1>43382e35d353>066b26e56ff1		services/s3=0	1/0	logs/B6-r2	s3=2233/0/0/78	
+v1	poc	1c70d93fdd9	2	B7	2026-12-02T04:20:23Z	74.62	74.62	0		0.84	0	0	test/codegen-generated-classes-test=3753/0/0/1				test/codegen-generated-classes-test=0	1/0	logs/B7-r2	codegen-generated-classes-test=3769/0/0/1	
+v1	poc	1c70d93fdd9	2	B8	2026-12-02T04:22:36Z	6.71	6.70	0		3.91	0	0	core/sdk-core=3/0/0/0					0/0	logs/B8-r2	sdk-core=3/0/0/0	
+v1	poc	1c70d93fdd9	2	B9	2026-12-02T04:24:48Z	10.40	10.40	0		2.26	0	0	services/s3=40/0/0/0				services/s3=0	1/0	logs/B9-r2	s3=40/0/0/0	
+v1	poc	1c70d93fdd9	2	B10	2026-12-02T04:34:57Z	127.68	127.68	1	0	3.03	0	0	core/sdk-core=2422/0/0/283;services/s3=2233/0/1/78	S3CrtBorrowedBufferChecksumWireMockTest	ok:d854d5b4142a>320beec3a8bd>d854d5b4142a		services/s3=737	0/1	logs/B10-r2	sdk-core=2422/0/0/283;s3=2233/0/1/78	S3CrtBorrowedBufferChecksumWireMockTest
+v1	poc	1c70d93fdd9	2	B10	2026-12-02T04:38:03Z	129.49	129.48	1	0	9.47	0	0	core/sdk-core=2422/0/0/282;services/s3=2233/0/1/78	S3CrtBorrowedBufferChecksumWireMockTest	ok:d854d5b4142a>320beec3a8bd>d854d5b4142a		services/s3=737	0/1	logs/B10-r2-a2	sdk-core=2422/0/0/282;s3=2233/0/1/78	S3CrtBorrowedBufferChecksumWireMockTest
+v1	poc	1c70d93fdd9	2	B11	2026-12-02T04:51:26Z	144.42	50.28+94.14	0	0	2.09	0	0	codegen=1441/0/0/0;codegen-maven-plugin=119/0/0/0;test/codegen-generated-classes-test=3747/0/0/1		ok:a1448b79ad84>b8565785b232>a1448b79ad84	same:cefb1bf2424f	test/codegen-generated-classes-test=2528	0/1	logs/B11-r2	codegen=1441/0/0/0;codegen-maven-plugin=119/0/0/0;codegen-generated-classes-test=3769/0/0/1	
+v1	poc	1c70d93fdd9	2	B12	2026-12-02T05:03:04Z	298.34	120.63+177.70	0		2.51	0	0	core/sdk-core=2422/0/0/282;services/s3=2233/0/0/78				services/s3=737	0/1	logs/B12-r2	sdk-core=2422/0/0/282;s3=2233/0/0/78	
+v1	poc	1c70d93fdd9	3	B1	2026-12-02T05:10:24Z	57.32	57.32	0		3.12	0	0						0/6	logs/B1-r3		
+v1	poc	1c70d93fdd9	3	B2	2026-12-02T05:13:41Z	18.08	18.07	0		2.40	0	0						6/0	logs/B2-r3		
+v1	poc	1c70d93fdd9	3	B3	2026-12-02T05:17:21Z	14.21	14.21	0		2.84	0	0					services/s3=0	1/0	logs/B3-r3		
+v1	poc	1c70d93fdd9	3	B4	2026-12-02T05:21:45Z	40.91	40.90	0	0	1.74	0	0	core/sdk-core=2422/0/0/282		ok:d854d5b4142a>320beec3a8bd>d854d5b4142a			0/0	logs/B4-r3	sdk-core=2422/0/0/282	
+v1	poc	1c70d93fdd9	3	B5	2026-12-02T05:25:46Z	24.59	24.58	0	0	1.74	0	0	utils=955/0/0/156		ok:19867ea4d169>65ab191c5586>19867ea4d169			0/0	logs/B5-r3	utils=955/0/0/156	
+v1	poc	1c70d93fdd9	3	B6	2026-12-02T05:33:23Z	105.43	105.42	0	0	2.47	0	0	services/s3=2233/0/0/78		ok:066b26e56ff1>43382e35d353>066b26e56ff1		services/s3=0	1/0	logs/B6-r3	s3=2233/0/0/78	
+v1	poc	1c70d93fdd9	3	B7	2026-12-02T05:44:58Z	74.47	74.47	0		1.18	0	0	test/codegen-generated-classes-test=3752/0/0/1				test/codegen-generated-classes-test=0	1/0	logs/B7-r3	codegen-generated-classes-test=3769/0/0/1	
+v1	poc	1c70d93fdd9	3	B8	2026-12-02T05:47:11Z	6.96	6.96	0		5.03	0	0	core/sdk-core=3/0/0/0					0/0	logs/B8-r3	sdk-core=3/0/0/0	
+v1	poc	1c70d93fdd9	3	B9	2026-12-02T05:49:29Z	10.33	10.32	0		2.07	0	0	services/s3=40/0/0/0				services/s3=0	1/0	logs/B9-r3	s3=40/0/0/0	
+v1	poc	1c70d93fdd9	3	B10	2026-12-02T05:59:38Z	128.33	128.32	1	0	3.07	0	0	core/sdk-core=2422/0/0/282;services/s3=2233/0/1/78	S3CrtBorrowedBufferChecksumWireMockTest	ok:d854d5b4142a>320beec3a8bd>d854d5b4142a		services/s3=737	0/1	logs/B10-r3	sdk-core=2422/0/0/282;s3=2233/0/1/78	S3CrtBorrowedBufferChecksumWireMockTest
+v1	poc	1c70d93fdd9	3	B10	2026-12-02T06:02:44Z	126.49	126.48	1	0	9.60	0	0	core/sdk-core=2422/0/0/282;services/s3=2233/1/0/78	UnknownContentLengthAsyncRequestBodySubscriberTckTest	ok:d854d5b4142a>320beec3a8bd>d854d5b4142a		services/s3=737	0/1	logs/B10-r3-a2	sdk-core=2422/0/0/282;s3=2233/1/0/78	UnknownContentLengthAsyncRequestBodySubscriberTckTest
+v1	poc	1c70d93fdd9	3	B11	2026-12-02T06:16:31Z	144.54	51.67+92.86	0	0	1.37	0	0	codegen=1441/0/0/0;codegen-maven-plugin=119/0/0/0;test/codegen-generated-classes-test=3752/0/0/1		ok:a1448b79ad84>b8565785b232>a1448b79ad84	same:cefb1bf2424f	test/codegen-generated-classes-test=2528	0/1	logs/B11-r3	codegen=1441/0/0/0;codegen-maven-plugin=119/0/0/0;codegen-generated-classes-test=3769/0/0/1	
+v1	poc	1c70d93fdd9	3	B12	2026-12-02T06:28:07Z	292.73	120.54+172.18	0		3.19	0	0	core/sdk-core=2422/0/0/282;services/s3=2233/0/0/78				services/s3=737	0/1	logs/B12-r3	sdk-core=2422/0/0/282;s3=2233/0/0/78	
+v1	poc	1c70d93fdd9	2	B10	2026-12-02T06:33:55Z	127.30	127.29	1	0	1.69	0	0	core/sdk-core=2422/0/0/282;services/s3=2233/0/1/78	S3CrtBorrowedBufferChecksumWireMockTest	ok:d854d5b4142a>320beec3a8bd>d854d5b4142a		services/s3=737	0/1	logs/B10-r2-a3	sdk-core=2422/0/0/282;s3=2233/0/1/78	S3CrtBorrowedBufferChecksumWireMockTest
+v1	poc	1c70d93fdd9	2	B10	2026-12-02T06:37:02Z	130.40	130.40	0	0	7.86	0	0	core/sdk-core=2422/0/0/282;services/s3=2233/0/0/78		ok:d854d5b4142a>320beec3a8bd>d854d5b4142a		services/s3=737	0/1	logs/B10-r2-a4	sdk-core=2422/0/0/282;s3=2233/0/0/78	
+v1	poc	1c70d93fdd9	3	B10	2026-12-02T06:40:08Z	129.65	129.65	1	0	9.66	0	0	core/sdk-core=2422/0/0/282;services/s3=2233/0/1/78	S3CrtBorrowedBufferChecksumWireMockTest	ok:d854d5b4142a>320beec3a8bd>d854d5b4142a		services/s3=737	0/1	logs/B10-r3-a3	sdk-core=2422/0/0/282;s3=2233/0/1/78	S3CrtBorrowedBufferChecksumWireMockTest
+v1	poc	1c70d93fdd9	3	B10	2026-12-02T06:43:15Z	130.14	130.13	1	0	7.93	0	0	core/sdk-core=2422/0/0/282;services/s3=2233/1/1/78	S3CrtBorrowedBufferChecksumWireMockTest,S3MultipartClientPutObjectWiremockTest	ok:d854d5b4142a>320beec3a8bd>d854d5b4142a		services/s3=737	0/1	logs/B10-r3-a4	sdk-core=2422/0/0/282;s3=2233/1/1/78	S3CrtBorrowedBufferChecksumWireMockTest,S3MultipartClientPutObjectWiremockTest
+v1	poc	1c70d93fdd9	3	B10	2026-12-02T06:46:21Z	35.04	35.03	1	0	9.48	0	0	core/sdk-core=2422/1/0/282;services/s3=none	RateLimitingTokenBucketTest	ok:d854d5b4142a>320beec3a8bd>d854d5b4142a		services/s3=0	0/0	logs/B10-r3-a5	sdk-core=2422/1/0/282	RateLimitingTokenBucketTest
+v1	poc	1c70d93fdd9	3	B10	2026-12-02T06:48:12Z	128.82	128.81	0	0	3.00	0	0	core/sdk-core=2422/0/0/282;services/s3=2233/0/0/78		ok:d854d5b4142a>320beec3a8bd>d854d5b4142a		services/s3=737	0/1	logs/B10-r3-a6	sdk-core=2422/0/0/282;s3=2233/0/0/78	
